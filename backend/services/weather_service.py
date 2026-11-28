@@ -3,11 +3,17 @@
 Fail-open by design: any error, timeout, or missing data returns None
 ("unknown"), and the generator plans exactly as before. Weather may only
 ever *improve* a plan, never block one.
+
+A failed try logs `weather_check_failed` with the status and the service's
+reason. One that failed quickly, in a way that may not repeat, is tried once
+more.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import re
 import time
 from datetime import date
 
@@ -16,7 +22,19 @@ import httpx
 logger = logging.getLogger(__name__)
 
 _FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+# Each limit covers a whole try, so with the pause the most a failing service
+# can add to a quest's wait is _RETRY_WITHIN_S + _RETRY_PAUSE_S +
+# _RETRY_TIMEOUT_S: 4.3 s. (A quest's lookups are all for one spot, and share
+# one answer.)
 _REQUEST_TIMEOUT_S = 4.0
+# A second try is made only after a connection error, a 429 or a 5xx that came
+# back within this long.
+_RETRY_WITHIN_S = 1.5
+_RETRY_PAUSE_S = 0.3
+_RETRY_TIMEOUT_S = 2.5
+
+# How much of the service's reason goes into a log line.
+_REASON_MAX = 120
 
 # Precipitation probability (%) at or above which we call the window rainy.
 RAIN_PROB_THRESHOLD = 60
@@ -29,6 +47,8 @@ _WINDOW_HOURS = 4
 OUTDOOR_TYPES = frozenset({"park", "zoo", "amusement_park"})
 
 _CACHE_TTL_S = 1800.0
+# A failure is asked again much sooner: it may be over in a moment.
+_FAILURE_TTL_S = 120.0
 # Eight days of forecast: today plus the week a quest can be planned for.
 _FORECAST_DAYS = 8
 _cache: dict[tuple[float, float], tuple[float, dict | None]] = {}
@@ -58,34 +78,92 @@ def _window_max_probability(
     return max_p
 
 
+def _reason(reply: httpx.Response) -> str:
+    """The service's own words for a failure, safe to log. A reason can quote
+    what was sent, and a device's position must never reach the log: every run
+    of digits is masked, and so is any address."""
+    try:
+        try:
+            said = reply.json()["reason"]
+        except Exception:  # noqa: BLE001 - not JSON, or no reason in it
+            said = None
+        if not isinstance(said, str):
+            said = reply.text
+        said = re.sub(r"https?://\S+", "[url]", " ".join(said.split()))
+        # Masked before it is cut, so a cut cannot leave digits unmasked.
+        return re.sub(r"\d+", "#", said)[:_REASON_MAX]
+    except Exception:  # noqa: BLE001 - a log line is never worth a failure
+        return ""
+
+
+async def _ask(params: dict, timeout: float) -> httpx.Response:
+    # A new client for every try: a new connection, which may leave by a
+    # different address.
+    async with httpx.AsyncClient(timeout=httpx.Timeout(timeout)) as client:
+        # httpx times each connect and read separately; this limits the whole.
+        return await asyncio.wait_for(client.get(_FORECAST_URL, params=params), timeout)
+
+
+async def _fetch(params: dict) -> dict | None:
+    """One forecast from the service, in two tries at most. None on any
+    failure."""
+    first_status: int | str | None = None
+    timeout = _REQUEST_TIMEOUT_S
+    for attempt in (1, 2):
+        began = time.monotonic()
+        reply: httpx.Response | None = None
+        try:
+            reply = await _ask(params, timeout)
+            reply.raise_for_status()
+            data = reply.json()
+            if not isinstance(data, dict):
+                raise ValueError("the forecast is not an object")
+        except Exception as exc:  # noqa: BLE001 - weather must never fail a quest
+            status = reply.status_code if reply is not None else None
+            # The address and the parameters are never logged, and an
+            # exception's own message can hold both: only its type goes in.
+            logger.warning(
+                "weather_check_failed err_type=%s status=%s reason=%r attempt=%d",
+                exc.__class__.__name__,
+                status if status is not None else "none",
+                _reason(reply) if reply is not None else "",
+                attempt,
+            )
+            may_pass = isinstance(
+                exc, (httpx.NetworkError, httpx.RemoteProtocolError)
+            ) or (status is not None and (status == 429 or 500 <= status < 600))
+            if attempt == 2 or not may_pass or time.monotonic() - began > _RETRY_WITHIN_S:
+                return None
+            first_status = status if status is not None else "none"
+            await asyncio.sleep(_RETRY_PAUSE_S)
+            timeout = _RETRY_TIMEOUT_S
+        else:
+            if attempt == 2:
+                logger.info("weather_check_retry_ok first_status=%s", first_status)
+            return data
+    return None
+
+
 async def _forecast(lat: float, lng: float) -> dict | None:
     """The hourly forecast for a spot, in its own time zone. Cached; None on
     any failure."""
     key = (round(lat, 1), round(lng, 1))
-    now = time.monotonic()
     hit = _cache.get(key)
-    if hit is not None and now < hit[0]:
+    if hit is not None and time.monotonic() < hit[0]:
         return hit[1]
-    data: dict | None = None
-    try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(_REQUEST_TIMEOUT_S)) as client:
-            r = await client.get(
-                _FORECAST_URL,
-                params={
-                    "latitude": lat,
-                    "longitude": lng,
-                    "hourly": "precipitation_probability,apparent_temperature",
-                    "forecast_days": _FORECAST_DAYS,
-                    "timezone": "auto",
-                },
-            )
-            r.raise_for_status()
-            data = r.json()
-    except Exception as exc:
-        logger.warning("weather_check_failed err_type=%s", exc.__class__.__name__)
+    data = await _fetch(
+        {
+            "latitude": lat,
+            "longitude": lng,
+            "hourly": "precipitation_probability,apparent_temperature",
+            "forecast_days": _FORECAST_DAYS,
+            "timezone": "auto",
+        }
+    )
     if len(_cache) > 500:
         _cache.clear()
-    _cache[key] = (now + _CACHE_TTL_S, data)
+    kept_for = _CACHE_TTL_S if data is not None else _FAILURE_TTL_S
+    _cache[key] = (time.monotonic() + kept_for, data)
     return data
 
 
