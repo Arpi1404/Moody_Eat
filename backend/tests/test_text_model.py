@@ -14,7 +14,7 @@ import quest_templates
 from config import get_settings
 from models import NARRATIVE_MAX, PlaceBlurbIn, QuestGenerationRequest
 from quest_generator import _display_location
-from scripts import check_text_model
+from scripts import check_text_model, sample_intros
 from services import place_blurbs_service as blurbs
 
 URL = "https://model.test/v1/chat/completions"
@@ -437,15 +437,14 @@ def _legs(*legs):
         ([(12, "driving")], "From the first place to the second: a short ride"),
         ([(22, "driving")], "From the first place to the second: a ride"),
         ([(None, None)], ""),
-        ([(3, "walking"), (10, "walking")], "From each place to the next: always a short walk"),
-        ([(3, "walking"), (14, "walking")], "From each place to the next: always a walk"),
-        ([(8, "driving"), (15, "driving"), (4, "driving")], "From each place to the next: always a short ride"),
-        ([(8, "driving"), (30, "transit")], "From each place to the next: always a ride"),
+        # Three places or more: nothing, even when every leg is alike.
+        ([(3, "walking"), (4, "walking")], ""),
+        ([(18, "driving"), (30, "driving")], ""),
         ([(3, "walking"), (8, "driving")], ""),
-        ([(3, "walking"), (None, None)], ""),
+        ([(3, "walking"), (4, "walking"), (5, "walking")], ""),
     ],
 )
-def test_one_thing_is_said_about_the_way_between_places_or_nothing(legs, fact):
+def test_the_way_is_sent_only_between_two_places(legs, fact):
     assert blurbs._connection_fact(_legs(*legs)) == fact
 
 
@@ -670,85 +669,147 @@ def test_a_part_of_the_area_with_no_letters_is_not_set_aside():
 
 
 def _trip(*legs, purposes=("coffee", "sight", "sight")):
-    """Three stops, "Cafe One", "Park Two", "Bar Three"."""
-    names = ["Cafe One", "Park Two", "Bar Three"]
+    """"Cafe One", "Park Two" and, with two legs, "Bar Three"."""
+    names = ["Cafe One", "Park Two", "Bar Three"][: len(legs) + 1]
     stops = [{"name": n, "role": r} for n, r in zip(names, purposes)]
     for stop, (minutes, mode) in zip(stops, legs):
         stop.update(travel_to_next_minutes=minutes, travel_mode=mode)
     return stops
 
 
-_MIXED = ((3, "walking"), (12, "driving"))
-_SHORT_WALKS = ((3, "walking"), (4, "walking"))
-_LONG_WALKS = ((3, "walking"), (14, "walking"))
-_SHORT_RIDES = ((8, "driving"), (9, "driving"))
-_THREE = "Cafe One, Park Two and Bar Three"
+_SHORT_WALK = ((3, "walking"),)
+_LONG_WALK = ((14, "walking"),)
+_SHORT_RIDE = ((8, "driving"),)
+_LONG_RIDE = ((22, "driving"),)
+_THREE_ALIKE = ((3, "walking"), (4, "walking"))
 
 
 @pytest.mark.parametrize(
-    "legs, said",
+    "legs, answer",
     [
-        (_MIXED, "A short walk links them."),
-        (_MIXED, "You walk between them."),
-        (_MIXED, "Take a ride after that."),
-        (_MIXED, "It is an easy drive."),
-        (_LONG_WALKS, "A short walk links them."),
-        (_LONG_WALKS, "It is a short, easy walk."),
-        (_LONG_WALKS, "A ride links them."),
-        (_SHORT_WALKS, "A short ride links them."),
-        (_SHORT_WALKS, "You drive between them."),
-        (_SHORT_RIDES, "A walk links them."),
-        (((22, "driving"), (30, "driving")), "A short drive links them."),
+        (_SHORT_WALK, "Coffee at Cafe One, then a short walk to Park Two."),
+        (_SHORT_WALK, "Coffee at Cafe One. You walk to Park Two."),
+        (_LONG_WALK, "Coffee at Cafe One, then Park Two after walking over."),
+        (_SHORT_RIDE, "Coffee at Cafe One, then a short car ride to Park Two."),
+        (_SHORT_RIDE, "Coffee at Cafe One, then drive to Park Two."),
+        (_LONG_RIDE, "Coffee at Cafe One, then a ride to Park Two."),
+        (_THREE_ALIKE, "Coffee at Cafe One, then Park Two and Bar Three."),
     ],
 )
-async def test_travel_that_was_not_sent_is_refused(settings, provider, logs, legs, said):
-    await _refused(
-        settings, provider, logs, f"{_THREE}. {said}", "wrong_travel", _trip(*legs)
+async def test_travel_that_was_sent_may_be_said_once(settings, provider, legs, answer):
+    await _used(provider, answer, _trip(*legs))
+
+
+@pytest.mark.parametrize(
+    "legs, answer",
+    [
+        # The way to the first place was never sent.
+        (_SHORT_WALK, "You take a short walk to Cafe One, then Park Two."),
+        (_LONG_RIDE, "You ride to Cafe One, then Park Two."),
+        (_LONG_RIDE, "After a ride, coffee at Cafe One, then Park Two."),
+        # Said a second time.
+        (_SHORT_WALK, "Cafe One, a short walk, then a short walk to Park Two."),
+        (_LONG_RIDE, "Cafe One, then ride to Park Two, a ride away."),
+        # Not what was sent.
+        (_LONG_WALK, "Cafe One, then a short walk to Park Two."),
+        (_LONG_WALK, "Cafe One, then a short, easy walk to Park Two."),
+        (_LONG_RIDE, "Cafe One, then a short drive to Park Two."),
+        (_SHORT_WALK, "Cafe One, then a ride to Park Two."),
+        (_SHORT_RIDE, "Cafe One, then a walk to Park Two."),
+        # With three places nothing was sent, however alike the legs.
+        (_THREE_ALIKE, "Cafe One, a short walk to Park Two, then Bar Three."),
+        (_THREE_ALIKE, "Cafe One, Park Two and Bar Three. Short walks link them."),
+        (_THREE_ALIKE, "Cafe One, Park Two and Bar Three. You walk between them."),
+    ],
+)
+async def test_other_travel_is_refused(settings, provider, logs, legs, answer):
+    await _refused(settings, provider, logs, answer, "wrong_travel", _trip(*legs))
+
+
+@pytest.mark.parametrize(
+    "legs, answer",
+    [
+        (_THREE_ALIKE, "Coffee at Cafe One, a walk in Park Two, then Bar Three."),
+        (_THREE_ALIKE, "Coffee at Cafe One, Park Two for a walk, then Bar Three."),
+        # The walk it is for and the way there, once each, in either order.
+        (_SHORT_WALK, "Cafe One, then a short walk to Park Two for a walk."),
+        (_SHORT_WALK, "Cafe One, then Park Two for a walk, a short walk away."),
+        (_SHORT_WALK, "Cafe One, then a walk in Park Two after you walk over."),
+    ],
+)
+async def test_a_walk_a_stop_is_for_does_not_count(settings, provider, legs, answer):
+    await _used(provider, answer, _trip(*legs, purposes=("coffee", "walk", "sight")))
+
+
+async def test_a_first_stop_that_is_a_walk_may_be_called_one(settings, provider):
+    await _used(
+        provider,
+        "You start with a walk in Cafe One, then a short walk to Park Two.",
+        _trip(*_SHORT_WALK, purposes=("walk", "coffee")),
     )
 
 
 @pytest.mark.parametrize(
-    "legs, said",
-    [
-        (_SHORT_WALKS, "A short walk links each of them."),
-        (_SHORT_WALKS, "You walk from each to the next."),
-        (_LONG_WALKS, "You are walking between them."),
-        (_SHORT_RIDES, "A short ride links each of them."),
-        (_SHORT_RIDES, "It is a short car ride each time."),
-        (_SHORT_RIDES, "You drive from each to the next."),
-        (_MIXED, "Nothing else to add."),
-    ],
-)
-async def test_travel_that_was_sent_may_be_said(settings, provider, legs, said):
-    await _used(provider, f"{_THREE}. {said}", _trip(*legs))
-
-
-@pytest.mark.parametrize(
-    "answer",
-    [
-        "Coffee at Cafe One, a walk in Park Two, then Bar Three.",
-        "Coffee at Cafe One, Park Two for a walk, then Bar Three.",
-    ],
-)
-async def test_a_walk_a_stop_is_for_may_be_named(settings, provider, answer):
-    await _used(provider, answer, _trip(*_MIXED, purposes=("coffee", "walk", "sight")))
-
-
-@pytest.mark.parametrize(
-    "answer",
+    "legs, answer",
     [
         # One walk was sent as a purpose, so only one may be named.
-        "Coffee at Cafe One, a walk in Park Two, then a walk and Bar Three.",
+        (_THREE_ALIKE, "Cafe One, a walk in Park Two, then a walk and Bar Three."),
         # And not as the way to get somewhere.
-        "Coffee at Cafe One, then Park Two, then a walk to Bar Three.",
-        "Coffee at Cafe One, then Park Two, a short walk, then Bar Three.",
+        (_THREE_ALIKE, "Cafe One, then Park Two, then a walk to Bar Three."),
+        (_THREE_ALIKE, "Cafe One, then Park Two, a short walk, then Bar Three."),
+        # One for the purpose, one for the way, and no third.
+        (_SHORT_WALK, "Cafe One, a walk, a walk in Park Two and a walk back."),
     ],
 )
-async def test_a_purpose_does_not_excuse_other_walks(settings, provider, logs, answer):
+async def test_a_purpose_does_not_excuse_other_walks(
+    settings, provider, logs, legs, answer
+):
     await _refused(
         settings, provider, logs, answer, "wrong_travel",
-        _trip(*_MIXED, purposes=("coffee", "walk", "sight")),
+        _trip(*legs, purposes=("coffee", "walk", "sight")),
     )
+
+
+# Real answers from the configured model, word for word, to plans in
+# scripts/sample_intros.py (by number). No model is called here.
+_MEASURED_TWO_STOPS = [
+    (1, 'At 7:00 pm, you head to The BougainVillea Hyderabad for dinner. Following a short walk, you arrive at Sobremesa by ROAST for dessert.'),
+    (7, 'You begin your family morning at 9:30 am in Green Park with a look around Nehru Zoological Park, and then you take a ride to Sri Venkateswara Grand Udupi Pure Vegetarian Family Restaurant and Sweet House for lunch.'),
+    (1, 'You begin your date in Jubilee Hills at 7:00 pm with dinner at The BougainVillea Hyderabad. Afterward, a short walk leads you to Sobremesa by ROAST for dessert.'),
+    (7, 'You and your family start at 9:30 am in Green Park for a look around Nehru Zoological Park. Then take a ride to Sri Venkateswara Grand Udupi Pure Vegetarian Family Restaurant and Sweet House for lunch.'),
+]
+# To plans of three stops whose legs were all alike, while the model was still
+# told so: "you ride to" the first place was never among the facts.
+_MEASURED_THREE_STOPS = [
+    (9, 'Your evening with friends in Sector 29, Gurugram, Haryana, India starts at 5:30 pm at Game Yard for games, followed by Tandoor House for dinner, and The Hop Room for drinks. From each place to the next is always a short walk.'),
+    (10, 'At 1:00 pm, you ride to Leaf & Ladle for lunch. From there, a ride takes you to Clay Studio Gallery for a look around, and finally you ride to Meadow Park for a walk.'),
+    (9, 'You and your friends start at 5:30 pm in Sector 29, Gurugram, Haryana, India, heading to Game Yard for games, followed always a short walk to Tandoor House for dinner, and finally always a short walk to The Hop Room for drinks.'),
+    (10, 'Your date starts at 1:00 pm in Koramangala 5th Block, Bengaluru. You take a ride to Leaf & Ladle for lunch, take a ride to Clay Studio Gallery for a look around, and take a ride to Meadow Park for a walk.'),
+]
+
+
+def _judge(number: int, answer: str):
+    args = sample_intros.PLANS[number - 1]["args"]
+    return blurbs._unusable(answer, args["stop_summaries"], args["location"])
+
+
+@pytest.mark.parametrize("number, answer", _MEASURED_TWO_STOPS)
+def test_the_measured_two_stop_answers_pass(number, answer):
+    assert _judge(number, answer) is None
+
+
+@pytest.mark.parametrize("number, answer", _MEASURED_THREE_STOPS)
+def test_the_measured_three_stop_answers_are_refused(number, answer):
+    assert _judge(number, answer)[0] == "wrong_travel"
+
+
+@pytest.mark.parametrize("number, way", [(1, "walk"), (7, "ride")])
+def test_you_travel_to_the_first_place_is_refused(number, way):
+    first, second = (
+        s["name"] for s in sample_intros.PLANS[number - 1]["args"]["stop_summaries"]
+    )
+    refused = _judge(number, f"You {way} to {first} and then reach {second}.")
+    assert refused[0] == "wrong_travel"
 
 
 # ── A quest never fails over its intro ───────────────────────────────────────

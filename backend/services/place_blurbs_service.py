@@ -406,9 +406,11 @@ def _fallback_narrative(
 # ── The facts and the prompt for a model-written intro ───────────────────────
 #
 # The model is given little that it could get wrong: no ratings, prices or
-# lengths, no time but the start, and how the places connect only as words,
-# said once about the whole thing so it cannot land on the wrong pair. (With an
-# end time to place, one answer in 32 gave it to the last stop's start.)
+# lengths, no time but the start, and how two places connect only as words.
+# With three or more places nothing is said about the way between them: given
+# one fact about all the legs, answers also had you ride to the first place.
+# (With an end time to place, one answer in 32 gave it to the last stop's
+# start.)
 
 _TYPE_RE = re.compile(r"[a-z]+(?:_[a-z]+)*")
 # Words in Google's type names that take a capital. Left lowercase, the model
@@ -538,32 +540,21 @@ def _group(people: int) -> str:
     return f"you and {others} other {'person' if others == 1 else 'people'}"
 
 
-def _shared_connection(stops: Sequence[Mapping[str, Any]]) -> tuple[str, bool] | None:
-    """("walk" or "ride", short) when one thing can be said about getting from
-    each stop to the next, or None when it cannot: one stop, a leg that is
-    unknown, or walks and rides mixed."""
-    legs = [
-        _connection(stop.get("travel_to_next_minutes"), stop.get("travel_mode"))
-        for stop in stops[:-1]
-    ]
-    if not legs or not all(legs):
+def _only_connection(stops: Sequence[Mapping[str, Any]]) -> tuple[str, bool] | None:
+    """("walk" or "ride", short) for the way between the two places of a
+    two-stop quest, or None: any other number of stops, or an unknown way."""
+    if len(stops) != 2:
         return None
-    kinds = {leg.split()[-1] for leg in legs}
-    if len(kinds) > 1:
-        return None
-    # "Short" only when it is true of every leg.
-    return kinds.pop(), all("short" in leg for leg in legs)
+    way = _connection(stops[0].get("travel_to_next_minutes"), stops[0].get("travel_mode"))
+    return (way.split()[-1], "short" in way) if way else None
 
 
 def _connection_fact(stops: Sequence[Mapping[str, Any]]) -> str:
-    shared = _shared_connection(stops)
-    if shared is None:
+    connection = _only_connection(stops)
+    if connection is None:
         return ""
-    kind, short = shared
-    words = f"a short {kind}" if short else f"a {kind}"
-    if len(stops) == 2:
-        return f"From the first place to the second: {words}"
-    return f"From each place to the next: always {words}"
+    kind, short = connection
+    return f"From the first place to the second: a {'short ' if short else ''}{kind}"
 
 
 def _stop_facts(number: int, stop: Mapping[str, Any]) -> str:
@@ -700,10 +691,15 @@ def _without_names(said: str, names: list[str], location: str) -> str:
     return said
 
 
-def _wrong_travel(rest: str, stops: Sequence[Mapping[str, Any]]) -> bool:
-    """True when an answer speaks of a way between places that was not sent.
-    `rest` is the answer with the names and the area set aside."""
-    shared = _shared_connection(stops)
+def _wrong_travel(
+    rest: str, stops: Sequence[Mapping[str, Any]], first_named_at: int
+) -> bool:
+    """True when an answer speaks of a walk or ride it may not. The connection,
+    when one was sent, may be said once, after the first place is named: before
+    that it reads as the way to the first place. `rest` is the answer with the
+    names and the area set aside."""
+    connection = _only_connection(stops)
+    connection_said = False
     # "A walk" can be what a stop is for. Each such stop may be called one.
     walks_to_do = sum(
         _purpose(s.get("role"), s.get("primary_type"), s.get("start")) == "a walk"
@@ -711,15 +707,30 @@ def _wrong_travel(rest: str, stops: Sequence[Mapping[str, Any]]) -> bool:
     )
     for said in _TRAVEL_RE.finditer(rest):
         kind = "walk" if said["word"].casefold().startswith("walk") else "ride"
-        sent = shared is not None and shared[0] == kind
-        if said["short"]:
-            if not (sent and shared[1]):
-                return True
-        elif not sent:
-            going = _GOING_RE.match(rest, said.end())
-            if kind != "walk" or going or not walks_to_do:
-                return True
+        short = bool(said["short"])
+        # Whether these words can be the connection, or a stop's own purpose.
+        sent = (
+            connection is not None
+            and connection[0] == kind
+            and (connection[1] or not short)
+        )
+        could_connect = (
+            sent and not connection_said and said.start("word") > first_named_at
+        )
+        could_be_purpose = (
+            kind == "walk"
+            and not short
+            and walks_to_do > 0
+            and not _GOING_RE.match(rest, said.end())
+        )
+        # "Short" or "to ..." can only be the way somewhere; where either
+        # reading fits, the purpose is used up first.
+        if could_be_purpose:
             walks_to_do -= 1
+        elif could_connect:
+            connection_said = True
+        else:
+            return True
     return False
 
 
@@ -763,8 +774,8 @@ def _unusable(
         return "wrong_number", "has a number other than the start time"
     if _LENGTH_IN_WORDS_RE.search(rest) or _LOOSE_TIME_RE.search(rest):
         return "wrong_number", "gives a time or a length in words"
-    if _wrong_travel(rest, stops):
-        return "wrong_travel", "speaks of a walk or ride that was not sent"
+    if _wrong_travel(rest, stops, found_at[0] if found_at else 0):
+        return "wrong_travel", "speaks of a walk or ride that was not sent, or twice"
     return None
 
 
