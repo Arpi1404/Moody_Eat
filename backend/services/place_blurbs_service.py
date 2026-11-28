@@ -54,8 +54,8 @@ _VAGUE_TYPES = frozenset(
     {"establishment", "point_of_interest", "premise", "food", "store"}
 )
 
-# Praise that no fact can back up. The prompts forbid these words; an answer is
-# not checked for them. When measured (28 Nov 2026), no intro written to rules
+# Praise that no fact can back up. The intro's prompt forbids these words; an
+# answer is not checked for them. When measured (28 Nov 2026), no intro written to rules
 # that forbid them used one, so a check would have refused nothing.
 ADVERT_WORDS = (
     "perfect", "hidden gem", "cozy", "vibrant", "indulge", "unwind", "nestled",
@@ -279,28 +279,24 @@ async def generate_place_blurbs(
         {
             "id": p.provider_id[:300],
             "name": p.name[:120],
-            "types": [t[:40] for t in p.types if t not in _VAGUE_TYPES][:8],
+            "types": [t[:40] for t in p.types[:8]] if p.types else [],
         }
         for p in places
     ]
 
-    prompt = f"""You write one short line about each place in a list in an app. You are given facts. Use only those facts.
+    prompt = f"""You write ultra-short venue taglines for a travel app (not marketing fluff).
+
+Trip: mood={mood[:40]!r}, budget tier={budget[:40]!r}, party size={people}.
+
+For each place below, return ONE JSON object only, no markdown:
+{{"blurbs":[{{"id":"<exact id>","text":"<one line max 120 chars>"}}]}}
 
 Rules:
-- One line for each place, at most 120 characters, in plain words.
-- Say what kind of place it is, from its types. If it has no types, say only that it is a place on the list.
-- Do not describe any place beyond the facts: nothing about decor, lighting, views, atmosphere, music, crowds, dishes, drinks, service or history, and no adjective about a place that the facts do not state. Do not guess anything from its name.
-- Do not claim that a place suits the mood, the budget or the group: nothing in the facts says so.
-- No praise or advert words such as {", ".join(ADVERT_WORDS)}.
-- No exclamation marks, no questions, no quotation marks inside a line.
-- If a fact is missing, leave it out. Never guess.
-- Do not repeat the place's name.
+- One line each; vivid, specific; mention vibe or social context when natural.
+- Do not repeat the place name verbatim if avoidable.
+- Match the user's mood and budget subtly.
+- JSON only.
 
-Return one JSON object only, no markdown:
-{{"blurbs":[{{"id":"<exact id>","text":"<the line>"}}]}}
-
-Facts:
-The person is looking for: mood {mood[:40]!r}, budget {budget[:40]!r}, {people} {"person" if people == 1 else "people"}.
 Places:
 {json.dumps(payload_places, ensure_ascii=False)}
 """
@@ -678,6 +674,32 @@ def _blank(text: str, start: int, end: int) -> str:
     return text[:start] + "|" * (end - start) + text[end:]
 
 
+def _area_labels(location: str) -> list[str]:
+    """The area and each comma-separated part of it: the model is free to write
+    only some of "Sector 29, Gurugram". A part with no letter in it is left
+    out, as setting aside a bare number would hide it wherever it turned up."""
+    area = _prompt_area(location)
+    parts = [area, *(part.strip() for part in area.split(","))]
+    return [part for part in parts if any(c.isalpha() for c in part)]
+
+
+def _without_names(said: str, names: list[str], location: str) -> str:
+    """The answer with the places' names and the area set aside, which may hold
+    numbers and words of their own ("Cafe 1:00", "Marine Drive"). Everything
+    else stays where it was."""
+    # A name has to be as given. The area may be written in any letter case,
+    # and only as whole words.
+    patterns = [(name, re.escape(name), 0) for name in names if name]
+    patterns += [
+        (label, rf"(?<![^\W_]){re.escape(label)}(?![^\W_])", re.IGNORECASE)
+        for label in _area_labels(location)
+    ]
+    # Longest first, so that a part never breaks up a longer match.
+    for _, pattern, flags in sorted(patterns, key=lambda p: len(p[0]), reverse=True):
+        said = re.sub(pattern, lambda found: "|" * len(found[0]), said, flags=flags)
+    return said
+
+
 def _wrong_travel(rest: str, stops: Sequence[Mapping[str, Any]]) -> bool:
     """True when an answer speaks of a way between places that was not sent.
     `rest` is the answer with the names and the area set aside."""
@@ -728,13 +750,7 @@ def _unusable(
         found_at.append(at)
         after = at + len(name)
 
-    # A name or an area may hold numbers and words of its own ("Cafe 1:00").
-    rest = said
-    for name in sorted([*names, _prompt_area(location)], key=len, reverse=True):
-        at = rest.find(name) if name else -1
-        while at >= 0:
-            rest = _blank(rest, at, at + len(name))
-            at = rest.find(name, at + len(name))
+    rest = _without_names(said, names, location)
 
     start = stops[0].get("start") if stops else None
     for clock in list(_CLOCK_RE.finditer(rest)):

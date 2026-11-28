@@ -2,7 +2,7 @@
 
 Usage, from backend/
 --------------------
-    python -m scripts.sample_intros            # all eight plans
+    python -m scripts.sample_intros            # all ten plans
     python -m scripts.sample_intros 1 4        # only these
     python -m scripts.sample_intros --facts    # what would be sent; no calls
 
@@ -153,6 +153,28 @@ PLANS = [
             _stop("Shah Ghouse Hotel & Restaurant", "meal", "restaurant",
                   "18:40", "20:10", (8, "driving")),
             _stop("Karachi Bakery", "dessert", "bakery", "20:18", "21:30"),
+        ],
+    ),
+    _plan(
+        "friends, evening, 3 stops, all short walks", "friends", "evening", 3,
+        "mid", "Sector 29, Gurugram, Haryana, India",
+        [
+            _stop("Game Yard", "activity", "video_arcade",
+                  "17:30", "18:45", (4, "walking")),
+            _stop("Tandoor House", "meal", "north_indian_restaurant",
+                  "19:00", "20:20", (6, "walking")),
+            _stop("The Hop Room", "drinks", "pub", "20:26", "21:45"),
+        ],
+    ),
+    _plan(
+        "date, afternoon, 3 stops, all rides", "date", "afternoon", 2, "mid",
+        "Koramangala 5th Block, Bengaluru",
+        [
+            _stop("Leaf & Ladle", "meal", "restaurant",
+                  "13:00", "14:15", (18, "driving")),
+            _stop("Clay Studio Gallery", "sight", "art_gallery",
+                  "14:33", "15:35", (12, "driving")),
+            _stop("Meadow Park", "walk", "park", "15:47", "16:50"),
         ],
     ),
 ]
