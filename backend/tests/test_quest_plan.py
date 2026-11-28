@@ -913,21 +913,25 @@ def test_quest_text_is_given_facts_about_every_stop(fake_narrative) -> None:
     quest = _quest(PoolProvider(_city()), _request(Occasion.solo, DayPart.morning, 3))
 
     [call] = fake_narrative
-    assert call["total_minutes"] == quest.total_duration_minutes
-    assert call["stop_summaries"] == [
+    summaries = call["stop_summaries"]
+    roles = [fact.pop("role") for fact in summaries]
+    assert summaries == [
         {
             "name": s.place.name,
-            "category": s.category.value,
             "primary_type": s.place.primary_type,
             "start": s.time_block_start,
             "end": s.time_block_end,
-            "rating": s.place.rating,
-            "rating_count": s.place.user_ratings_total,
             "travel_to_next_minutes": s.travel_to_next_minutes,
             "travel_mode": s.travel_mode.value if s.travel_mode else None,
         }
         for s in quest.stops
     ]
+    # What each stop was planned for, in the order the stops are visited.
+    assert len(roles) == len(quest.stops)
+    assert "coffee" in roles
+    for role, stop in zip(roles, quest.stops):
+        if role == "coffee":
+            assert stop.category.value == "cafe"
 
 
 def test_frontend_rebuilt_narrative_mirrors_the_backend_phrases() -> None:

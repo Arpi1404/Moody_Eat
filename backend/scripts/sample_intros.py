@@ -4,6 +4,7 @@ Usage, from backend/
 --------------------
     python -m scripts.sample_intros            # all eight plans
     python -m scripts.sample_intros 1 4        # only these
+    python -m scripts.sample_intros --facts    # what would be sent; no calls
 
 Reads TEXT_MODEL_URL, TEXT_MODEL_NAME and TEXT_MODEL_API_KEY as the app does,
 and sends one real request per plan, which the provider may charge for. No
@@ -36,22 +37,18 @@ _PAUSE_SECONDS = 7.0
 
 def _stop(
     name: str,
+    role: str,
     primary_type: str | None,
-    category: str,
     start: str,
     end: str,
-    rating: float | None = None,
-    rating_count: int | None = None,
     travel: tuple[int, str] | None = None,
 ) -> dict[str, Any]:
     return {
         "name": name,
+        "role": role,
         "primary_type": primary_type,
-        "category": category,
         "start": time.fromisoformat(start),
         "end": time.fromisoformat(end),
-        "rating": rating,
-        "rating_count": rating_count,
         "travel_to_next_minutes": travel[0] if travel else None,
         "travel_mode": travel[1] if travel else None,
     }
@@ -64,11 +61,12 @@ def _plan(
     people: int,
     cost: str,
     area: str,
-    total: int,
     stops: list[dict[str, Any]],
 ) -> dict[str, Any]:
     return {
         "label": label,
+        # As quest_generator calls generate_quest_narrative. The cost reaches
+        # only the fallback sentence, never the model.
         "args": {
             "location": area,
             "occasion": occasion,
@@ -76,88 +74,85 @@ def _plan(
             "people": people,
             "stop_summaries": stops,
             "day_part": day_part,
-            "total_minutes": total,
         },
     }
 
 
 PLANS = [
     _plan(
-        "date, evening, 2 stops", "date", "evening", 2, "mid", "Jubilee Hills", 160,
+        "date, evening, 2 stops", "date", "evening", 2, "mid", "Jubilee Hills",
         [
-            _stop("The BougainVillea Hyderabad", "restaurant", "restaurant",
-                  "19:00", "20:30", 4.5, 2140, (5, "walking")),
-            _stop("Sobremesa by ROAST", "cafe", "cafe", "20:35", "21:40", 4.4, 812),
+            _stop("The BougainVillea Hyderabad", "meal", "restaurant",
+                  "19:00", "20:30", (5, "walking")),
+            _stop("Sobremesa by ROAST", "dessert", "cafe", "20:35", "21:40"),
         ],
     ),
     _plan(
-        "date, night, 1 stop", "date", "night", 2, "splurge", "Riverside", 90,
-        [_stop("Olive & Thyme", "italian_restaurant", "restaurant",
-               "20:30", "22:00", 4.6, 1530)],
+        "date, night, 1 stop", "date", "night", 2, "splurge", "Riverside",
+        [_stop("Olive & Thyme", "meal", "italian_restaurant", "20:30", "22:00")],
     ),
     _plan(
-        "friends, night, 3 stops", "friends", "night", 5, "mid", "Old Town", 255,
+        "friends, night, 3 stops", "friends", "night", 5, "mid", "Old Town",
         [
-            _stop("Strike Lanes", "bowling_alley", "activity",
-                  "20:00", "21:15", 4.1, 3302, (12, "driving")),
-            _stop("Biryani Darbar", "indian_restaurant", "restaurant",
-                  "21:27", "22:40", 4.3, 9120, (6, "walking")),
-            _stop("Corner Pub", "pub", "bar", "22:46", "00:15", 4.0, 640),
+            _stop("Strike Lanes", "activity", "bowling_alley",
+                  "20:00", "21:15", (12, "driving")),
+            _stop("Biryani Darbar", "meal", "indian_restaurant",
+                  "21:27", "22:40", (6, "walking")),
+            _stop("Corner Pub", "drinks", "pub", "22:46", "00:15"),
         ],
     ),
     _plan(
         "friends, afternoon, 4 stops", "friends", "afternoon", 4, "cheap",
-        "Lake View", 330,
+        "Lake View",
         [
-            _stop("City Art House", "art_gallery", "attraction",
-                  "13:00", "14:00", 4.4, 388, (9, "walking")),
-            _stop("Dosa Junction", "south_indian_restaurant", "restaurant",
-                  "14:09", "15:09", 4.2, 5110, (14, "driving")),
-            _stop("Lumbini Park", "park", "attraction",
-                  "15:23", "16:38", 4.3, 21044, (4, "walking")),
-            _stop("Scoops 'n' Sundaes", "ice_cream_shop", "cafe",
+            _stop("City Art House", "activity", "art_gallery",
+                  "13:00", "14:00", (9, "walking")),
+            _stop("Dosa Junction", "meal", "south_indian_restaurant",
+                  "14:09", "15:09", (14, "driving")),
+            _stop("Lumbini Park", "walk", "park",
+                  "15:23", "16:38", (4, "walking")),
+            _stop("Scoops 'n' Sundaes", "dessert", "ice_cream_shop",
                   "16:42", "18:30"),
         ],
     ),
     _plan(
-        "solo, morning, 1 stop", "solo", "morning", 1, "cheap", "Gandhi Nagar", 75,
-        [_stop("Third Wave Coffee", "coffee_shop", "cafe",
-               "09:00", "10:15", 4.2, 954)],
+        "solo, morning, 1 stop", "solo", "morning", 1, "cheap", "Gandhi Nagar",
+        [_stop("Third Wave Coffee", "coffee", "coffee_shop", "09:00", "10:15")],
     ),
     _plan(
         "solo, afternoon, 3 stops, no area", "solo", "afternoon", 1, "mid",
-        "your area", 235,
+        "your area",
         [
-            _stop("State Museum", "museum", "attraction",
-                  "14:00", "15:30", 4.3, 7821, (7, "walking")),
-            _stop("PageTurner Books & Cafe", "book_store", "cafe",
-                  "15:37", "16:37", None, None, (18, "driving")),
-            _stop("Sunset Point", None, "attraction", "16:55", "17:55", 4.7, 126),
+            _stop("State Museum", "sight", "museum",
+                  "14:00", "15:30", (7, "walking")),
+            _stop("PageTurner Books & Cafe", "quiet", "book_store",
+                  "15:37", "16:37", (18, "driving")),
+            _stop("Sunset Point", "walk", None, "16:55", "17:55"),
         ],
     ),
     _plan(
         "family, morning, 2 stops, long name", "family", "morning", 4, "mid",
-        "Green Park", 195,
+        "Green Park",
         [
-            _stop("Nehru Zoological Park", "zoo", "attraction",
-                  "09:30", "11:45", 4.4, 58213, (22, "driving")),
+            _stop("Nehru Zoological Park", "activity", "zoo",
+                  "09:30", "11:45", (22, "driving")),
             _stop(
                 "Sri Venkateswara Grand Udupi Pure Vegetarian Family Restaurant "
                 "and Sweet House",
-                "vegetarian_restaurant", "restaurant", "12:07", "12:45", 4.1, 2307),
+                "meal", "vegetarian_restaurant", "12:07", "12:45"),
         ],
     ),
     _plan(
         "family, evening, 4 stops", "family", "evening", 5, "splurge",
-        "Central Market", 300,
+        "Central Market",
         [
-            _stop("The Toy Library", "tourist_attraction", "activity",
-                  "16:30", "17:30", 4.8, 54, (3, "walking")),
-            _stop("Charminar", "historical_landmark", "attraction",
-                  "17:33", "18:30", 4.5, 190482, (10, "walking")),
-            _stop("Shah Ghouse Hotel & Restaurant", "restaurant", "restaurant",
-                  "18:40", "20:10", 4.0, 41876, (8, "driving")),
-            _stop("Karachi Bakery", "bakery", "cafe", "20:18", "21:30", 4.3, 12760),
+            _stop("The Toy Library", "activity", "tourist_attraction",
+                  "16:30", "17:30", (3, "walking")),
+            _stop("Charminar", "activity", "historical_landmark",
+                  "17:33", "18:30", (10, "walking")),
+            _stop("Shah Ghouse Hotel & Restaurant", "meal", "restaurant",
+                  "18:40", "20:10", (8, "driving")),
+            _stop("Karachi Bakery", "dessert", "bakery", "20:18", "21:30"),
         ],
     ),
 ]
@@ -170,17 +165,19 @@ def measure(text: str, stop_names: list[str]) -> dict[str, Any]:
     for name in sorted(stop_names, key=len, reverse=True):
         rest = rest.replace(name, "NAME")
     places = [said.find(name) for name in stop_names]
+
+    def found(words: tuple[str, ...]) -> list[str]:
+        return [w for w in words if re.search(rf"\b{re.escape(w)}", rest, re.I)]
+
     return {
         "words": len(said.split()),
         "sentences": len(re.findall(r"[.!?](?=\s|$)", rest)),
         "names_once": all(said.count(name) == 1 for name in stop_names),
         "in_order": -1 not in places and places == sorted(places),
-        "advert_words": [
-            w for w in blurbs.ADVERT_WORDS
-            if re.search(rf"\b{re.escape(w)}", rest, re.IGNORECASE)
-        ],
-        # A rating is the only number written like 4.5.
-        "ratings_mentioned": len(re.findall(r"(?<![\d.,])[0-5]\.\d(?!\d)", rest)),
+        "advert_words": found(blurbs.ADVERT_WORDS),
+        "banned_words": found(("outing", "plan", "stop", "budget")),
+        # To be read against the facts: only the start and end may be numbers.
+        "numbers": re.findall(r"\d+(?:[:.]\d+)?", rest),
         "marks": sorted({c for c in rest if c in '!?"“”'}),
     }
 
@@ -201,9 +198,8 @@ async def _run(numbers: list[int]) -> int:
         reply = await blurbs.ask_model(
             model,
             blurbs._intro_prompt(
-                args["location"], args["occasion"], args["cost_estimate"],
-                args["people"], args["stop_summaries"], args["day_part"],
-                args["total_minutes"],
+                args["location"], args["occasion"], args["people"],
+                args["stop_summaries"], args["day_part"],
             ),
             blurbs.NARRATIVE_MAX_TOKENS,
             blurbs.NARRATIVE_TIMEOUT_SECONDS,
@@ -213,8 +209,12 @@ async def _run(numbers: list[int]) -> int:
         if problem is None and len(reply.text) > NARRATIVE_MAX:
             problem = "too_long"
         why = reply.detail
-        if problem is None and (why := blurbs._off_brief(reply.text, names)):
-            problem = "off_brief"
+        if problem is None:
+            refused = blurbs._unusable(
+                reply.text, args["stop_summaries"], args["location"]
+            )
+            if refused:
+                problem, why = refused
         print(f"\n{number}. {plan['label']}  ({took:.1f}s)")
         if reply.text:
             print(reply.text)
@@ -228,6 +228,15 @@ async def _run(numbers: list[int]) -> int:
 
 
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["--facts"]:
+        for number in [int(a) for a in argv[1:]] or range(1, len(PLANS) + 1):
+            args = PLANS[number - 1]["args"]
+            prompt = blurbs._intro_prompt(
+                args["location"], args["occasion"], args["people"],
+                args["stop_summaries"], args["day_part"],
+            )
+            print(f"\n== {number}\n" + prompt.split("\nFacts:\n\n")[1])
+        return 0
     numbers = [int(a) for a in argv] or list(range(1, len(PLANS) + 1))
     return asyncio.run(_run(numbers))
 
