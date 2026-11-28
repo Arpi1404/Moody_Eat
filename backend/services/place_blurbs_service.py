@@ -410,8 +410,9 @@ def _fallback_narrative(
 # ── The facts and the prompt for a model-written intro ───────────────────────
 #
 # The model is given little that it could get wrong: no ratings, prices or
-# lengths, no time but the start and the end, and travel as words, not
-# minutes.
+# lengths, no time but the start, and how the places connect only as words,
+# said once about the whole thing so it cannot land on the wrong pair. (With an
+# end time to place, one answer in 32 gave it to the last stop's start.)
 
 _TYPE_RE = re.compile(r"[a-z]+(?:_[a-z]+)*")
 # Words in Google's type names that take a capital. Left lowercase, the model
@@ -541,16 +542,35 @@ def _group(people: int) -> str:
     return f"you and {others} other {'person' if others == 1 else 'people'}"
 
 
-def _outing_times(
-    stops: Sequence[Mapping[str, Any]],
-) -> tuple[time | None, time | None]:
-    """When the whole thing starts and ends: the only times the model is given."""
-    if not stops:
-        return None, None
-    return stops[0].get("start"), stops[-1].get("end")
+def _shared_connection(stops: Sequence[Mapping[str, Any]]) -> tuple[str, bool] | None:
+    """("walk" or "ride", short) when one thing can be said about getting from
+    each stop to the next, or None when it cannot: one stop, a leg that is
+    unknown, or walks and rides mixed."""
+    legs = [
+        _connection(stop.get("travel_to_next_minutes"), stop.get("travel_mode"))
+        for stop in stops[:-1]
+    ]
+    if not legs or not all(legs):
+        return None
+    kinds = {leg.split()[-1] for leg in legs}
+    if len(kinds) > 1:
+        return None
+    # "Short" only when it is true of every leg.
+    return kinds.pop(), all("short" in leg for leg in legs)
 
 
-def _stop_facts(number: int, stop: Mapping[str, Any], last: bool) -> str:
+def _connection_fact(stops: Sequence[Mapping[str, Any]]) -> str:
+    shared = _shared_connection(stops)
+    if shared is None:
+        return ""
+    kind, short = shared
+    words = f"a short {kind}" if short else f"a {kind}"
+    if len(stops) == 2:
+        return f"From the first place to the second: {words}"
+    return f"From each place to the next: always {words}"
+
+
+def _stop_facts(number: int, stop: Mapping[str, Any]) -> str:
     # "Place", not "Stop": the answer must not say stop, and labels get copied.
     lines = [f"Place {number}", f"Name: {' '.join(stop['name'].split())}"]
     purpose = _purpose(stop.get("role"), stop.get("primary_type"), stop.get("start"))
@@ -559,9 +579,6 @@ def _stop_facts(number: int, stop: Mapping[str, Any], last: bool) -> str:
     kind = _plain_kind(stop.get("primary_type"), purpose)
     if kind:
         lines.append(f"Kind of place: {kind}")
-    how = _connection(stop.get("travel_to_next_minutes"), stop.get("travel_mode"))
-    if how and not last:
-        lines.append(f"From here to place {number + 1}: {how}")
     return "\n".join(lines)
 
 
@@ -578,22 +595,23 @@ def _intro_prompt(
     area = _prompt_area(location)
     if area:
         facts.append(f"Area: {area}")
-    start, end = _outing_times(stops)
+    start = stops[0].get("start") if stops else None
     if start is not None:
         facts.append(f"Starts at: {_clock(start)}")
-    if end is not None:
-        facts.append(f"Ends at: {_clock(end)}")
+    if connection := _connection_fact(stops):
+        facts.append(connection)
     blocks = ["\n".join(facts)]
-    blocks += [_stop_facts(i, s, i == len(stops)) for i, s in enumerate(stops, 1)]
+    blocks += [_stop_facts(i, stop) for i, stop in enumerate(stops, 1)]
     facts_text = "\n\n".join(blocks)
     # No example sentences: whatever is quoted here comes back in the answers.
     return f"""You write the opening lines shown above a list of places in an app. Use only the facts given.
 
 Rules:
-- At least two sentences and at most three, never just one; no fewer than 25 words and no more than 45.
+- One to three sentences, at most 45 words. When everything is said, end; never add a sentence to fill space.
 - Say what happens, in order, naming each place exactly as given, once, where you reach it, with what it is there for. Copy each name character for character, symbols included.
-- Then, only if the facts support it, add one thing that helps: how the places connect, or when it starts or ends. With one place, or nothing useful to add, end there. Do not give the way between every pair of places. If you are running long, leave out the connections and the kinds of place. With three or more places, always leave out the kinds of place.
-- The only numbers allowed are the start time and the end time, written as given. The end time is when it is all over, not when you reach or start at the last place. Who is going tells you whom you are writing for: never count them, in digits or in words. Use the connecting words as given; do not turn them into minutes.
+- Then, only if the facts support it, add one thing that helps: how the places connect, or when it starts. With one place, or nothing useful to add, end there. If you are running long, leave out the connection and the kinds of place. With three or more places, always leave out the kinds of place.
+- The only number allowed is the start time, written as given. Who is going tells you whom you are writing for: never count them, in digits or in words.
+- Say how the places connect only if the facts do, once, in the words given, and never as minutes. Say nothing else about distance or travel (nearby, close, around the corner and the like).
 - Nothing about a place beyond the facts: no decor, lighting, views, atmosphere, food, drink, crowds, service, history, ratings or price. No praise or advert words such as {", ".join(ADVERT_WORDS)}.
 - Speak to the reader as "you". No exclamation marks, questions, lists or quotation marks.
 - Never write any of these words: outing, plan, stop, budget.
@@ -615,38 +633,72 @@ _NUMBER_WORDS = (
     "fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|"
     "fifty|sixty|ninety"
 )
-_MINUTES_RE = re.compile(
-    rf"(?:\d+|\b(?:{_NUMBER_WORDS}))[\s\u00a0\u2010-\u2015-]*min(?:ute)?s?\b",
+_LENGTH_IN_WORDS_RE = re.compile(
+    rf"\b(?:{_NUMBER_WORDS}|hundred|half(?:\s+an?)?|an)"
+    r"[\s\u00a0\u2010-\u2015-]+(?:min(?:ute)?s?|hours?|hrs?)\b",
     re.IGNORECASE,
 )
-# "seven o'clock", and a bare "at 7": times this check cannot compare.
+# "seven o'clock", and a bare "at seven": times this check cannot compare.
 _LOOSE_TIME_RE = re.compile(
-    rf"\bo['\u2019]?clock\b|\bat (?:\d{{1,2}}|{_NUMBER_WORDS})"
+    rf"\bo['\u2019]?clock\b|\bat (?:{_NUMBER_WORDS})"
     r"(?=\s*(?:[,.;!?]|$)|\s+(?:in the|tonight|before|after|and then)\b)",
     re.IGNORECASE,
 )
+# A walk, a ride or a drive, with "short" in front when the answer says so.
+_TRAVEL_RE = re.compile(
+    r"(?:\b(?P<short>short(?:er)?)[\s,-]+(?:\w+[\s-]+)?)?"
+    r"\b(?P<word>walk(?:s|ed|ing)?|rid(?:e|es|ing)|rode|driv(?:e|es|ing)|drove)\b",
+    re.IGNORECASE,
+)
+# What follows a "walk" that is a way of getting somewhere, not something to do.
+_GOING_RE = re.compile(
+    r"\s+(?:to|over to|from|away|between|distance|apart)\b", re.IGNORECASE
+)
 
 
-def _is_one_of(said: re.Match[str], allowed: list[time]) -> bool:
-    """True when a clock time in an answer is one of the times that were sent,
-    however it is written ("7pm", "7:00 PM", "19:00")."""
+def _is_time(said: re.Match[str], start: time) -> bool:
+    """True when a clock time in an answer is the start time, however it is
+    written ("7pm", "7:00 PM", "19:00")."""
     word = (said["word"] or "").casefold()
     if word:
-        hour = 0 if word == "midnight" else 12
-        return any(t.hour == hour and t.minute == 0 for t in allowed)
+        return start.minute == 0 and start.hour == (0 if word == "midnight" else 12)
     hour = int(said["h"] or said["h24"])
     minute = int(said["m"] or said["m24"] or 0)
+    if minute != start.minute:
+        return False
     half = (said["half"] or "").casefold()
     if half:
-        if not 1 <= hour <= 12:
-            return False
-        hour = hour % 12 + (12 if half == "p" else 0)
-        return any(t.hour == hour and t.minute == minute for t in allowed)
+        return 1 <= hour <= 12 and start.hour == hour % 12 + (12 if half == "p" else 0)
     # No am or pm: either half of the day will do, or the 24-hour clock.
-    return any(
-        t.minute == minute and (t.hour == hour or t.hour % 12 == hour % 12 and hour <= 12)
-        for t in allowed
+    return start.hour == hour or (hour <= 12 and start.hour % 12 == hour % 12)
+
+
+def _blank(text: str, start: int, end: int) -> str:
+    """`text` with a stretch set aside, everything else where it was."""
+    return text[:start] + "|" * (end - start) + text[end:]
+
+
+def _wrong_travel(rest: str, stops: Sequence[Mapping[str, Any]]) -> bool:
+    """True when an answer speaks of a way between places that was not sent.
+    `rest` is the answer with the names and the area set aside."""
+    shared = _shared_connection(stops)
+    # "A walk" can be what a stop is for. Each such stop may be called one.
+    walks_to_do = sum(
+        _purpose(s.get("role"), s.get("primary_type"), s.get("start")) == "a walk"
+        for s in stops
     )
+    for said in _TRAVEL_RE.finditer(rest):
+        kind = "walk" if said["word"].casefold().startswith("walk") else "ride"
+        sent = shared is not None and shared[0] == kind
+        if said["short"]:
+            if not (sent and shared[1]):
+                return True
+        elif not sent:
+            going = _GOING_RE.match(rest, said.end())
+            if kind != "walk" or going or not walks_to_do:
+                return True
+            walks_to_do -= 1
+    return False
 
 
 def _unusable(
@@ -665,19 +717,38 @@ def _unusable(
     missing = [str(i) for i, name in enumerate(names, 1) if name not in said]
     if missing:
         return "off_brief", f"does not name stop {', '.join(missing)} as given"
+    # Each name after the one before it, so two places that share a name both
+    # have to appear.
+    found_at: list[int] = []
+    after = 0
+    for number, name in enumerate(names, 1):
+        at = said.find(name, after)
+        if at < 0:
+            return "wrong_order", f"does not reach stop {number} in its turn"
+        found_at.append(at)
+        after = at + len(name)
 
-    # A name or an area may hold numbers of its own ("Cafe 1:00").
+    # A name or an area may hold numbers and words of its own ("Cafe 1:00").
     rest = said
     for name in sorted([*names, _prompt_area(location)], key=len, reverse=True):
-        if name:
-            rest = rest.replace(name, " ")
-    if _MINUTES_RE.search(rest):
-        return "wrong_number", "gives a number of minutes"
-    allowed = [t for t in _outing_times(stops) if t is not None]
-    if _LOOSE_TIME_RE.search(rest) or not all(
-        _is_one_of(found, allowed) for found in _CLOCK_RE.finditer(rest)
-    ):
-        return "wrong_number", "gives a time other than the start or the end"
+        at = rest.find(name) if name else -1
+        while at >= 0:
+            rest = _blank(rest, at, at + len(name))
+            at = rest.find(name, at + len(name))
+
+    start = stops[0].get("start") if stops else None
+    for clock in list(_CLOCK_RE.finditer(rest)):
+        if start is None or not _is_time(clock, start):
+            return "wrong_number", "gives a time other than the start"
+        if len(found_at) > 1 and clock.start() > found_at[1]:
+            return "late_start", "gives the start time after the second stop"
+        rest = _blank(rest, clock.start(), clock.end())
+    if any(c.isdigit() for c in rest):
+        return "wrong_number", "has a number other than the start time"
+    if _LENGTH_IN_WORDS_RE.search(rest) or _LOOSE_TIME_RE.search(rest):
+        return "wrong_number", "gives a time or a length in words"
+    if _wrong_travel(rest, stops):
+        return "wrong_travel", "speaks of a walk or ride that was not sent"
     return None
 
 
@@ -689,11 +760,12 @@ async def generate_quest_narrative(
     stop_summaries: Sequence[Mapping[str, Any]],
     day_part: str | None = None,
 ) -> str:
-    """Return the 2-3 sentence opening of a quest.
+    """Return the one to three sentences that open a quest.
 
     stop_summaries: the facts about each stop, in order. "name" is required;
-    "role" (TemplateStop.role), "primary_type", "start", "end" (times),
-    "travel_to_next_minutes" and "travel_mode" are used when known. A fact that
+    "role" (TemplateStop.role), "primary_type", "start" (a time; only the first
+    stop's is sent), "travel_to_next_minutes" and "travel_mode" are used when
+    known. A fact that
     is missing is left out of the prompt. cost_estimate is used only by the
     fallback sentence.
     day_part: "morning" | "afternoon" | "evening" | "night" when known, so the
@@ -706,20 +778,29 @@ async def generate_quest_narrative(
     if model is None:
         return _fallback_narrative(location, occasion, cost_estimate, stop_names, day_part)
 
-    prompt = _intro_prompt(location, occasion, people, stop_summaries, day_part)
-
-    reply = await ask_model(
-        model, prompt, NARRATIVE_MAX_TOKENS, NARRATIVE_TIMEOUT_SECONDS
-    )
-    if reply.problem is None and len(reply.text) > NARRATIVE_MAX:
-        reply = ModelReply(
-            problem="too_long",
-            status=reply.status,
-            detail=f"{len(reply.text)} characters, limit {NARRATIVE_MAX}",
+    # The intro is a nicety: whatever goes wrong in writing it, the quest still
+    # gets its template sentence.
+    status = None
+    try:
+        prompt = _intro_prompt(location, occasion, people, stop_summaries, day_part)
+        reply = await ask_model(
+            model, prompt, NARRATIVE_MAX_TOKENS, NARRATIVE_TIMEOUT_SECONDS
         )
-    if reply.problem is None:
-        if why := _unusable(reply.text, stop_summaries, location):
-            reply = ModelReply(problem=why[0], status=reply.status, detail=why[1])
+        status = reply.status
+        if reply.problem is None and len(reply.text) > NARRATIVE_MAX:
+            reply = ModelReply(
+                problem="too_long",
+                status=status,
+                detail=f"{len(reply.text)} characters, limit {NARRATIVE_MAX}",
+            )
+        if reply.problem is None:
+            if why := _unusable(reply.text, stop_summaries, location):
+                reply = ModelReply(problem=why[0], status=status, detail=why[1])
+    except Exception as exc:  # noqa: BLE001 - a quest must not fail over this
+        # Only the type: a message could quote a place name or the answer.
+        reply = ModelReply(
+            problem="internal_error", status=status, detail=type(exc).__name__
+        )
     if reply.problem:
         _log_fallback("narrative", reply)
         return _fallback_narrative(location, occasion, cost_estimate, stop_names, day_part)

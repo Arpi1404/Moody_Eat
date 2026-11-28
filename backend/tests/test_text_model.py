@@ -295,10 +295,9 @@ async def test_the_facts_are_laid_out_plainly(settings, provider):
 
     assert _facts(provider.prompt) == (
         "Occasion: date\nWho is going: you and 1 other person\n"
-        "Time of day: evening\nArea: Old Town\n"
-        "Starts at: 5:00 pm\nEnds at: 7:30 pm\n\n"
-        "Place 1\nName: Cafe One\nWhat it is for: coffee\n"
-        "From here to place 2: a short walk\n\n"
+        "Time of day: evening\nArea: Old Town\nStarts at: 5:00 pm\n"
+        "From the first place to the second: a short walk\n\n"
+        "Place 1\nName: Cafe One\nWhat it is for: coffee\n\n"
         "Place 2\nName: Park Two\nWhat it is for: a walk\n"
         "Kind of place: park\n"
     )
@@ -314,7 +313,11 @@ async def test_nothing_the_model_could_get_wrong_is_sent(settings, provider):
     )
 
     facts = _facts(provider.prompt)
-    for gone in ["4.8", "9876", "Rated", "splurge", "Budget", "minute", "6:15", "6:19"]:
+    # Only the start is a time: not the end, nor when any stop begins or ends.
+    for gone in [
+        "4.8", "9876", "Rated", "splurge", "Budget", "minute",
+        "6:15", "6:19", "7:30", "Ends",
+    ]:
         assert gone not in facts, gone
 
 
@@ -416,6 +419,36 @@ def test_the_way_to_the_next_stop_is_words(minutes, mode, said):
     assert blurbs._connection(minutes, mode) == said
 
 
+def _legs(*legs):
+    """Stops joined by these (minutes, mode) legs."""
+    stops = [
+        {"name": f"S{i}", "travel_to_next_minutes": m, "travel_mode": mode}
+        for i, (m, mode) in enumerate(legs)
+    ]
+    return [*stops, {"name": "Last"}]
+
+
+@pytest.mark.parametrize(
+    "legs, fact",
+    [
+        ([], ""),
+        ([(5, "walking")], "From the first place to the second: a short walk"),
+        ([(14, "walking")], "From the first place to the second: a walk"),
+        ([(12, "driving")], "From the first place to the second: a short ride"),
+        ([(22, "driving")], "From the first place to the second: a ride"),
+        ([(None, None)], ""),
+        ([(3, "walking"), (10, "walking")], "From each place to the next: always a short walk"),
+        ([(3, "walking"), (14, "walking")], "From each place to the next: always a walk"),
+        ([(8, "driving"), (15, "driving"), (4, "driving")], "From each place to the next: always a short ride"),
+        ([(8, "driving"), (30, "transit")], "From each place to the next: always a ride"),
+        ([(3, "walking"), (8, "driving")], ""),
+        ([(3, "walking"), (None, None)], ""),
+    ],
+)
+def test_one_thing_is_said_about_the_way_between_places_or_nothing(legs, fact):
+    assert blurbs._connection_fact(_legs(*legs)) == fact
+
+
 @pytest.mark.parametrize("people, group", [(5, "you and 4 other people"), (2, "you and 1 other person")])
 def test_the_group_cannot_be_miscounted(people, group):
     prompt = blurbs._intro_prompt("", "friends", people, STOPS, "night")
@@ -436,16 +469,18 @@ def test_the_rules_hold_no_example_to_copy():
     )[0]
     for words in [
         "Use only the facts given.",
-        "At least two sentences and at most three",
-        "no fewer than 25 words and no more than 45",
-        "The only numbers allowed are the start time and the end time",
+        "One to three sentences, at most 45 words.",
+        "never add a sentence to fill space",
+        "The only number allowed is the start time",
         "never count them, in digits or in words",
-        "do not turn them into minutes",
+        "Say how the places connect only if the facts do, once",
+        "nearby, close, around the corner",
         "Never write any of these words: outing, plan, stop, budget.",
         *blurbs.ADVERT_WORDS,
     ]:
         assert words in rules, words
-    assert "for example" not in rules.lower()
+    for gone in ["for example", "never just one", "no fewer than", "end time", "ends"]:
+        assert gone not in rules.lower(), gone
 
 
 # ── What is done with the answer ─────────────────────────────────────────────
@@ -477,63 +512,229 @@ async def test_an_intro_that_does_not_name_every_stop_is_not_used(
 @pytest.mark.parametrize(
     "extra",
     [
-        "It is a 4 minute walk.",
-        "It is a 4-minute walk.",
-        "It is a four-minute walk.",
-        "It is only twenty-two minutes away.",
-        "It is 4 mins away.",
-        "It is 4\u2011min away.",
-        "You reach the park at 6:19 pm.",
-        "Coffee lasts until 6:15 PM.",
+        # The end, and every other time, is no longer the model's to give.
+        "It is all over by 7:30 pm.",
+        "The walk begins at 6:19 pm.",
         "You start at 5:30 pm.",
         "You start at 5 am.",
-        "You finish at 7 pm.",
-        "You finish at 19:45.",
-        "You arrive at 6:19.",
         "You finish at noon.",
         "You finish by midnight.",
         "You start at five o'clock.",
-        "You start at 6.",
         "You start at six in the evening.",
+        # No other digit, whatever it counts.
+        "It is for you and 1 other person.",
+        "It takes 4 minutes.",
+        "It is a 4-min walk.",
+        "Come back on the 12th.",
+        "You start at 5.",
+        # Lengths in words.
+        "It is a four-minute walk.",
+        "It is only twenty-two minutes.",
+        "You have one hour.",
+        "It lasts an hour.",
+        "It lasts half an hour.",
+        "Give it two hrs.",
+        "It is a four\u2011min walk.",
     ],
 )
 async def test_an_intro_with_another_number_is_not_used(settings, provider, logs, extra):
-    provider.respond = lambda request: _answer(f"{GOOD} {extra}")
+    await _refused(settings, provider, logs, f"{GOOD} {extra}", "wrong_number")
+
+
+async def _refused(settings, provider, logs, answer, reason, stops=None):
+    provider.respond = lambda request: _answer(answer)
+    stops = stops or STOPS
+    out = await blurbs.generate_quest_narrative(
+        "Old Town", "date", "mid", 2, stops, day_part="evening"
+    )
+
+    names = [s["name"] for s in stops]
+    assert out == blurbs._fallback_narrative("Old Town", "date", "mid", names, "evening")
+    [line] = _fallback_lines(logs)
+    assert f"narrative_fallback reason={reason} status=200" in line
+    assert not any(name in line for name in names)
+
+
+async def _used(provider, answer, stops=None, location="Old Town"):
+    provider.respond = lambda request: _answer(answer)
+    out = await blurbs.generate_quest_narrative(
+        location, "date", "mid", 2, stops or STOPS, day_part="evening"
+    )
+    assert out == answer
+
+
+@pytest.mark.parametrize(
+    "written", ["5:00 pm", "5 pm", "5pm", "5.00pm", "5:00 p.m.", "5:00 PM", "17:00", "5:00"]
+)
+async def test_the_start_may_be_written_any_way(settings, provider, written):
+    await _used(provider, f"From {written} you have coffee at Cafe One, then Park Two.")
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "You have coffee at Cafe One, then Park Two.",
+        "Coffee at Cafe One, then Park Two.",
+        "You have coffee at Cafe One at 5:00 pm, then Park Two.",
+        "You are at Cafe One, one of two places, then Park Two.",
+    ],
+)
+async def test_what_the_check_lets_through(settings, provider, answer):
+    await _used(provider, answer)
+
+
+async def test_the_start_comes_before_the_second_place(settings, provider, logs):
+    await _refused(
+        settings, provider, logs,
+        "You have coffee at Cafe One, then walk in Park Two from 5:00 pm.", "late_start",
+    )
+
+
+async def test_the_names_come_in_order(settings, provider, logs):
+    await _refused(
+        settings, provider, logs,
+        "You see Park Two after coffee at Cafe One.", "wrong_order",
+    )
+
+
+async def test_two_places_with_one_name_both_have_to_appear(settings, provider, logs):
+    twice = [{**STOPS[0], "name": "Chai Point"}, {**STOPS[1], "name": "Chai Point"}]
+    await _refused(
+        settings, provider, logs, "You have coffee at Chai Point.", "wrong_order", twice
+    )
+
+
+async def test_two_places_with_one_name_can_both_be_named(settings, provider):
+    twice = [{**STOPS[0], "name": "Chai Point"}, {**STOPS[1], "name": "Chai Point"}]
+    await _used(provider, "Coffee at Chai Point, then a walk at Chai Point.", twice)
+
+
+async def test_numbers_and_words_in_a_name_or_area_are_not_counted(settings, provider):
+    stops = [
+        {**STOPS[0], "name": "Studio 5 pm", "travel_to_next_minutes": None},
+        {**STOPS[1], "name": "10 Minute Drive Park", "role": "sight"},
+    ]
+    await _used(
+        provider,
+        "In Sector 17 you start at 5:00 pm at Studio 5 pm, then 10 Minute Drive Park.",
+        stops,
+        "Sector 17",
+    )
+
+
+def _trip(*legs, purposes=("coffee", "sight", "sight")):
+    """Three stops, "Cafe One", "Park Two", "Bar Three"."""
+    names = ["Cafe One", "Park Two", "Bar Three"]
+    stops = [{"name": n, "role": r} for n, r in zip(names, purposes)]
+    for stop, (minutes, mode) in zip(stops, legs):
+        stop.update(travel_to_next_minutes=minutes, travel_mode=mode)
+    return stops
+
+
+_MIXED = ((3, "walking"), (12, "driving"))
+_SHORT_WALKS = ((3, "walking"), (4, "walking"))
+_LONG_WALKS = ((3, "walking"), (14, "walking"))
+_SHORT_RIDES = ((8, "driving"), (9, "driving"))
+_THREE = "Cafe One, Park Two and Bar Three"
+
+
+@pytest.mark.parametrize(
+    "legs, said",
+    [
+        (_MIXED, "A short walk links them."),
+        (_MIXED, "You walk between them."),
+        (_MIXED, "Take a ride after that."),
+        (_MIXED, "It is an easy drive."),
+        (_LONG_WALKS, "A short walk links them."),
+        (_LONG_WALKS, "It is a short, easy walk."),
+        (_LONG_WALKS, "A ride links them."),
+        (_SHORT_WALKS, "A short ride links them."),
+        (_SHORT_WALKS, "You drive between them."),
+        (_SHORT_RIDES, "A walk links them."),
+        (((22, "driving"), (30, "driving")), "A short drive links them."),
+    ],
+)
+async def test_travel_that_was_not_sent_is_refused(settings, provider, logs, legs, said):
+    await _refused(
+        settings, provider, logs, f"{_THREE}. {said}", "wrong_travel", _trip(*legs)
+    )
+
+
+@pytest.mark.parametrize(
+    "legs, said",
+    [
+        (_SHORT_WALKS, "A short walk links each of them."),
+        (_SHORT_WALKS, "You walk from each to the next."),
+        (_LONG_WALKS, "You are walking between them."),
+        (_SHORT_RIDES, "A short ride links each of them."),
+        (_SHORT_RIDES, "It is a short car ride each time."),
+        (_SHORT_RIDES, "You drive from each to the next."),
+        (_MIXED, "Nothing else to add."),
+    ],
+)
+async def test_travel_that_was_sent_may_be_said(settings, provider, legs, said):
+    await _used(provider, f"{_THREE}. {said}", _trip(*legs))
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "Coffee at Cafe One, a walk in Park Two, then Bar Three.",
+        "Coffee at Cafe One, Park Two for a walk, then Bar Three.",
+    ],
+)
+async def test_a_walk_a_stop_is_for_may_be_named(settings, provider, answer):
+    await _used(provider, answer, _trip(*_MIXED, purposes=("coffee", "walk", "sight")))
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        # One walk was sent as a purpose, so only one may be named.
+        "Coffee at Cafe One, a walk in Park Two, then a walk and Bar Three.",
+        # And not as the way to get somewhere.
+        "Coffee at Cafe One, then Park Two, then a walk to Bar Three.",
+        "Coffee at Cafe One, then Park Two, a short walk, then Bar Three.",
+    ],
+)
+async def test_a_purpose_does_not_excuse_other_walks(settings, provider, logs, answer):
+    await _refused(
+        settings, provider, logs, answer, "wrong_travel",
+        _trip(*_MIXED, purposes=("coffee", "walk", "sight")),
+    )
+
+
+# ── A quest never fails over its intro ───────────────────────────────────────
+
+
+def _boom(*args, **kwargs):
+    raise KeyError("Cafe One said something")
+
+
+@pytest.mark.parametrize("broken, status", [("_intro_prompt", "none"), ("_unusable", "200")])
+async def test_a_fault_in_our_own_code_gives_the_template_sentence(
+    settings, provider, logs, monkeypatch, broken, status
+):
+    monkeypatch.setattr(blurbs, broken, _boom)
 
     assert await _narrative() == _expected_fallback()
 
     [line] = _fallback_lines(logs)
-    assert "narrative_fallback reason=wrong_number status=200" in line
-    assert "Cafe" not in line
+    assert f"narrative_fallback reason=internal_error status={status}" in line
+    assert "KeyError" in line
+    assert "Cafe" not in line and "said something" not in line
 
 
-@pytest.mark.parametrize(
-    "times",
-    [
-        "It runs from 5:00 pm to 7:30 pm.",
-        "It runs from 5 pm until 7:30 PM.",
-        "It runs from 5pm until 7.30pm.",
-        "It runs from 5:00 p.m. to 7:30 p.m.",
-        "It runs from 17:00 to 19:30.",
-        "You begin at 5:00 and finish at 7:30.",
-        "It is a short walk, a few minutes at most.",
-        "You are at one of them until 7:30 pm.",
-        "There is nothing amazing to add about 2 other people.",
-    ],
-)
-async def test_the_start_and_end_may_be_written_any_way(settings, provider, times):
-    provider.respond = lambda request: _answer(f"{GOOD} {times}")
-    assert await _narrative() == f"{GOOD} {times}"
+async def test_a_fact_of_the_wrong_kind_does_not_fail_the_quest(settings, provider, logs):
+    broken = [{**STOPS[0], "start": "17:00"}, STOPS[1]]
 
+    out = await blurbs.generate_quest_narrative(
+        "Old Town", "date", "mid", 2, broken, day_part="evening"
+    )
 
-async def test_numbers_in_a_name_are_not_times(settings, provider):
-    stops = [{**STOPS[0], "name": "Studio 5 pm"}, {**STOPS[1], "name": "10 Minute Park"}]
-    answer = "You start at Studio 5 pm, then walk to 10 Minute Park."
-    provider.respond = lambda request: _answer(answer)
-
-    out = await blurbs.generate_quest_narrative("Old Town", "date", "mid", 2, stops)
-
-    assert out == answer
+    assert out == _expected_fallback()
+    assert "reason=internal_error" in _fallback_lines(logs)[0]
+    assert provider.requests == []
 
 
 async def test_a_name_split_over_two_lines_still_counts(settings, provider):

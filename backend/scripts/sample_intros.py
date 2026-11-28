@@ -176,7 +176,7 @@ def measure(text: str, stop_names: list[str]) -> dict[str, Any]:
         "in_order": -1 not in places and places == sorted(places),
         "advert_words": found(blurbs.ADVERT_WORDS),
         "banned_words": found(("outing", "plan", "stop", "budget")),
-        # To be read against the facts: only the start and end may be numbers.
+        # To be read against the facts: only the start time may be a number.
         "numbers": re.findall(r"\d+(?:[:.]\d+)?", rest),
         "marks": sorted({c for c in rest if c in '!?"“”'}),
     }

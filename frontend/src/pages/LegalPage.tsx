@@ -46,10 +46,10 @@ export function PrivacyPage() {
           different ones) are sent to our server, which asks Google for
           matching places. When a quest is built, the occasion, time of day,
           number of people, the area name as you typed or picked it, the
-          quest's start and end time, and the chosen places' names, with what
-          kind of place each is, what it is there for and whether the way to
-          the next is a walk or a ride, are sent to a text-generation service
-          to write the quest's opening lines. Nothing that says who you are is
+          quest's start time, and the chosen places' names, with what kind of
+          place each is, what it is there for and whether the way between
+          them is a walk or a ride, are sent to a text-generation service to
+          write the quest's opening lines. Nothing that says who you are is
           sent to it, and nor are your coordinates. Place suggestions outside
           a quest send it the mood, budget, number of people and the places'
           names and types, to describe them. We don't save your request or
