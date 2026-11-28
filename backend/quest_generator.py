@@ -1808,11 +1808,25 @@ async def assemble_quest(
         req.variety_seed,
     )
 
+    # Total quest duration: first stop start → last stop end (crossing midnight handled)
+    first_min = stops[0].time_block_start.hour * 60 + stops[0].time_block_start.minute
+    last_min = stops[-1].time_block_end.hour * 60 + stops[-1].time_block_end.minute
+    if last_min < first_min:
+        last_min += 24 * 60  # crossed midnight
+    total_duration_minutes = last_min - first_min
+
+    # The facts the intro is written from. The model is told to use no others.
     stop_summaries = [
         {
             "name": s.place.name,
             "category": s.category.value,
-            "why": s.why_this_place,
+            "primary_type": s.place.primary_type,
+            "start": s.time_block_start,
+            "end": s.time_block_end,
+            "rating": s.place.rating,
+            "rating_count": s.place.user_ratings_total,
+            "travel_to_next_minutes": s.travel_to_next_minutes,
+            "travel_mode": s.travel_mode.value if s.travel_mode else None,
         }
         for s in stops
     ]
@@ -1824,14 +1838,8 @@ async def assemble_quest(
         people=req.people,
         stop_summaries=stop_summaries,
         day_part=day_part.value,
+        total_minutes=total_duration_minutes,
     )
-
-    # Total quest duration: first stop start → last stop end (crossing midnight handled)
-    first_min = stops[0].time_block_start.hour * 60 + stops[0].time_block_start.minute
-    last_min = stops[-1].time_block_end.hour * 60 + stops[-1].time_block_end.minute
-    if last_min < first_min:
-        last_min += 24 * 60  # crossed midnight
-    total_duration_minutes = last_min - first_min
 
     return Quest(
         title=_quest_title(

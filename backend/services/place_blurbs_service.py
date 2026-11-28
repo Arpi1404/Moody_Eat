@@ -16,7 +16,9 @@ import hashlib
 import json
 import logging
 import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import time
 from typing import Any
 
 import httpx
@@ -45,6 +47,19 @@ _ERROR_SNIPPET_MAX = 200
 _ECHO_WINDOW = 24
 # A stretch of the key this long is hidden, for messages that quote part of it.
 _KEY_PIECE = 8
+
+# Tags that say nothing about what a place is.
+_VAGUE_TYPES = frozenset(
+    {"establishment", "point_of_interest", "premise", "food", "store"}
+)
+
+# Praise that no fact can back up. The prompts forbid these words; an answer is
+# not checked for them. When measured (28 Nov 2026), none of 32 intros written
+# to the rules used one, so a check would have refused nothing.
+ADVERT_WORDS = (
+    "perfect", "hidden gem", "cozy", "vibrant", "indulge", "unwind", "nestled",
+    "delight", "artisanal", "decadent", "twinkling", "lush", "charming",
+)
 
 
 def _fallback_blurb(place: PlaceBlurbIn, mood: str, budget: str) -> str:
@@ -263,24 +278,28 @@ async def generate_place_blurbs(
         {
             "id": p.provider_id[:300],
             "name": p.name[:120],
-            "types": [t[:40] for t in p.types[:8]] if p.types else [],
+            "types": [t[:40] for t in p.types if t not in _VAGUE_TYPES][:8],
         }
         for p in places
     ]
 
-    prompt = f"""You write ultra-short venue taglines for a travel app (not marketing fluff).
-
-Trip: mood={mood[:40]!r}, budget tier={budget[:40]!r}, party size={people}.
-
-For each place below, return ONE JSON object only, no markdown:
-{{"blurbs":[{{"id":"<exact id>","text":"<one line max 120 chars>"}}]}}
+    prompt = f"""You write one short line about each place in a list in an app. You are given facts. Use only those facts.
 
 Rules:
-- One line each; vivid, specific; mention vibe or social context when natural.
-- Do not repeat the place name verbatim if avoidable.
-- Match the user's mood and budget subtly.
-- JSON only.
+- One line for each place, at most 120 characters, in plain words.
+- Say what kind of place it is, from its types. If it has no types, say only that it is a place on the list.
+- Do not describe any place beyond the facts: nothing about decor, lighting, views, atmosphere, music, crowds, dishes, drinks, service or history, and no adjective about a place that the facts do not state. Do not guess anything from its name.
+- Do not claim that a place suits the mood, the budget or the group: nothing in the facts says so.
+- No praise or advert words such as {", ".join(ADVERT_WORDS)}.
+- No exclamation marks, no questions, no quotation marks inside a line.
+- If a fact is missing, leave it out. Never guess.
+- Do not repeat the place's name.
 
+Return one JSON object only, no markdown:
+{{"blurbs":[{{"id":"<exact id>","text":"<the line>"}}]}}
+
+Facts:
+The person is looking for: mood {mood[:40]!r}, budget {budget[:40]!r}, {people} {"person" if people == 1 else "people"}.
 Places:
 {json.dumps(payload_places, ensure_ascii=False)}
 """
@@ -387,17 +406,152 @@ def _fallback_narrative(
     return f"{intro}: start at {first}, move on to {middle}, then finish at {last}."
 
 
+# ── The facts and the prompt for a model-written intro ───────────────────────
+
+_TYPE_RE = re.compile(r"[a-z]+(?:_[a-z]+)*")
+# Words in Google's type names that take a capital. Left lowercase, the model
+# copies them as "italian restaurant".
+_PROPER_ADJECTIVES = frozenset(
+    "afghani african american asian brazilian chinese french greek indian "
+    "indonesian italian japanese korean lebanese mediterranean mexican spanish "
+    "thai turkish vietnamese".split()
+) | {"north", "south"}
+_BUDGET_TIERS = {"cheap": "low", "mid": "mid-range", "splurge": "high"}
+_TRAVEL_WORDS = {
+    "walking": "on foot",
+    "driving": "by car",
+    "cycling": "by bike",
+    "transit": "by public transport",
+}
+
+
+def _plain_kind(primary_type: str | None, category: str | None) -> str:
+    """What a place is, in words, or "" when nothing says."""
+    kind = (primary_type or "").strip().casefold()
+    if kind in _VAGUE_TYPES or len(kind) > 60 or not _TYPE_RE.fullmatch(kind):
+        kind = "" if category in (None, "other") else str(category)
+    return " ".join(
+        word.capitalize() if word in _PROPER_ADJECTIVES else word
+        for word in kind.split("_")
+        if word
+    )
+
+
+def _clock(at: time) -> str:
+    return f"{at.hour % 12 or 12}:{at.minute:02d} {'am' if at.hour < 12 else 'pm'}"
+
+
+def _count(number: int, word: str) -> str:
+    return f"{number:,} {word}{'' if number == 1 else 's'}"
+
+
+def _length(minutes: int) -> str:
+    hours, rest = divmod(minutes, 60)
+    parts = [_count(hours, "hour") if hours else "", _count(rest, "minute") if rest else ""]
+    return " ".join(part for part in parts if part)
+
+
+def _stop_facts(number: int, stop: Mapping[str, Any]) -> str:
+    lines = [f"Stop {number}", f"Name: {' '.join(stop['name'].split())}"]
+    kind = _plain_kind(stop.get("primary_type"), stop.get("category"))
+    if kind:
+        lines.append(f"What it is: {kind}")
+    start, end = stop.get("start"), stop.get("end")
+    if start is not None:
+        lines.append(f"Starts: {_clock(start)}")
+    if end is not None:
+        lines.append(f"Ends: {_clock(end)}")
+    if stop.get("rating"):
+        count = stop.get("rating_count")
+        from_count = f" from {_count(count, 'rating')}" if count else ""
+        lines.append(f"Rating: {stop['rating']:.1f} out of 5{from_count}")
+    minutes = stop.get("travel_to_next_minutes")
+    if minutes is not None:
+        how = _TRAVEL_WORDS.get(stop.get("travel_mode") or "")
+        lines.append(
+            f"To the next stop: {_count(minutes, 'minute')}{f' {how}' if how else ''}"
+        )
+    return "\n".join(lines)
+
+
+def _intro_prompt(
+    location: str,
+    occasion: str,
+    cost_estimate: str,
+    people: int,
+    stops: Sequence[Mapping[str, Any]],
+    day_part: str | None,
+    total_minutes: int | None,
+) -> str:
+    # A head count ("People: 5") came back as "your five friends", six people.
+    others = people - 1
+    group = (
+        f"you and {others} other {'person' if others == 1 else 'people'}"
+        if others
+        else "just you"
+    )
+    facts = [f"Occasion: {occasion}", f"Group: {group}"]
+    if day_part:
+        facts.append(f"Time of day: {day_part}")
+    area = _prompt_area(location)
+    if area:
+        facts.append(f"Area: {area}")
+    if cost_estimate in _BUDGET_TIERS:
+        facts.append(f"Budget: {_BUDGET_TIERS[cost_estimate]}")
+    if total_minutes:
+        facts.append(f"Total length: {_length(total_minutes)}")
+    blocks = ["\n".join(facts)]
+    blocks += [_stop_facts(i, stop) for i, stop in enumerate(stops, 1)]
+    facts_text = "\n\n".join(blocks)
+    return f"""You write the short opening for an outing plan in an app. You are given facts. Use only those facts.
+
+Rules:
+- 2 or 3 sentences, 40 to 70 words in total, plain prose.
+- Say what the plan is, in order, with the time each stop starts. With two or more stops, give one reason the order works that follows from the facts (for example: the next stop is only a five-minute walk away). A long journey is not a reason. If the facts give no good reason, or there is one stop, give none.
+- Write every place's name exactly as given, once each. Name each place where the plan reaches it and never leave a name out. If you mention it again, say "there" or "from there".
+- Do not describe any place beyond the facts: nothing about decor, lighting, views, atmosphere, music, crowds, dishes, drinks, service or history, and no adjective about a place that the facts do not state.
+- No praise or advert words such as {", ".join(ADVERT_WORDS)}.
+- You may mention a rating at most once.
+- Speak to the reader as "you". No exclamation marks, no questions, no lists, no quotation marks.
+- If a fact is missing, leave it out. Never guess.
+
+Facts:
+
+{facts_text}
+"""
+
+
+def _off_brief(text: str, stop_names: list[str]) -> str:
+    """Why an intro cannot be used for these stops, or "" when it can."""
+
+    def spaced(value: str) -> str:
+        return " ".join(value.split())
+
+    said = spaced(text)
+    missing = [
+        str(i) for i, name in enumerate(stop_names, 1) if spaced(name) not in said
+    ]
+    if missing:
+        # Numbers, not names: nothing from the prompt goes into the log.
+        return f"does not name stop {', '.join(missing)} as given"
+    return ""
+
+
 async def generate_quest_narrative(
     location: str,
     occasion: str,
     cost_estimate: str,
     people: int,
-    stop_summaries: list[dict[str, str]],
+    stop_summaries: Sequence[Mapping[str, Any]],
     day_part: str | None = None,
+    total_minutes: int | None = None,
 ) -> str:
-    """Return a 2-3 sentence scene-setting narrative for the whole quest.
+    """Return the 2-3 sentence opening of a quest.
 
-    stop_summaries: list of {"name": ..., "category": ..., "why": ...}
+    stop_summaries: the facts about each stop, in order. "name" is required;
+    "primary_type", "category", "start", "end" (times), "rating",
+    "rating_count", "travel_to_next_minutes" and "travel_mode" are used when
+    known. A fact that is missing is left out of the prompt.
     day_part: "morning" | "afternoon" | "evening" | "night" when known, so the
     text does not call a morning plan a night out.
     Falls back to a heuristic string when no model is configured or its
@@ -408,26 +562,9 @@ async def generate_quest_narrative(
     if model is None:
         return _fallback_narrative(location, occasion, cost_estimate, stop_names, day_part)
 
-    stops_text = "\n".join(
-        f"  {i + 1}. {s['name']} ({s['category']}) — {s['why']}"
-        for i, s in enumerate(stop_summaries)
+    prompt = _intro_prompt(
+        location, occasion, cost_estimate, people, stop_summaries, day_part, total_minutes
     )
-    if not day_part:
-        when = ""
-    elif day_part == "night":
-        when = ", starting at night"
-    else:
-        when = f", starting in the {day_part}"
-    area = _prompt_area(location)
-    in_area = f", in {area}" if area else ""
-    specific_to = "the stops and city" if area else "the stops"
-    prompt = f"""You write the opening narrative for a curated city quest in a travel app.
-
-Quest: {occasion} outing{when}, {cost_estimate} budget, {people} {'person' if people == 1 else 'people'}{in_area}.
-Stops:
-{stops_text}
-
-Write exactly 2-3 sentences that set the scene for this outing. Be vivid and specific to {specific_to}. No marketing language, no bullet points, no headers — plain prose only."""
 
     reply = await ask_model(
         model, prompt, NARRATIVE_MAX_TOKENS, NARRATIVE_TIMEOUT_SECONDS
@@ -438,6 +575,8 @@ Write exactly 2-3 sentences that set the scene for this outing. Be vivid and spe
             status=reply.status,
             detail=f"{len(reply.text)} characters, limit {NARRATIVE_MAX}",
         )
+    if reply.problem is None and (why := _off_brief(reply.text, stop_names)):
+        reply = ModelReply(problem="off_brief", status=reply.status, detail=why)
     if reply.problem:
         _log_fallback("narrative", reply)
         return _fallback_narrative(location, occasion, cost_estimate, stop_names, day_part)
