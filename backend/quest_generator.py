@@ -1808,13 +1808,18 @@ async def assemble_quest(
         req.variety_seed,
     )
 
+    # The facts the intro is written from. The model is told to use no others.
     stop_summaries = [
         {
             "name": s.place.name,
-            "category": s.category.value,
-            "why": s.why_this_place,
+            "role": slot.tmpl.role,
+            "primary_type": s.place.primary_type,
+            "start": s.time_block_start,
+            "end": s.time_block_end,
+            "travel_to_next_minutes": s.travel_to_next_minutes,
+            "travel_mode": s.travel_mode.value if s.travel_mode else None,
         }
-        for s in stops
+        for slot, s in zip(slots, stops)
     ]
     day_part = _spoken_day_part(req, start_hm)
     narrative = await generate_quest_narrative(
