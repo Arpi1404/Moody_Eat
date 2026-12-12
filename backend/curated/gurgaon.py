@@ -1,6 +1,6 @@
-"""Gurgaon — seven hand-authored quests against real venues.
+"""Gurgaon — eight hand-authored quests against real venues.
 
-Two date, three friends, one solo, one family; no venue appears twice. Place
+Three date, three friends, one solo, one family; no venue appears twice. Place
 names, addresses and coordinates are accurate, ratings and review counts
 reflect each venue's Google Maps profile at the time of writing, and every
 provider_id is a real Google Place ID (checked by scripts/verify_curated.py).
@@ -135,6 +135,62 @@ QUESTS: list[Quest] = [
                 time(13, 20),
                 time(14, 45),
                 "Nothing like the menus around it: samosa soup, tea leaf salad, khow suey, and a tea list worth reading. Lunch runs 12 to 3:30pm on weekdays and to 4pm at weekends, and tables go fast, so book.",
+            ),
+        ],
+    ),
+    # No sessions on Mondays. The studio itself is open on Mondays on Google, so
+    # `closed_days` (which the hours check compares with Google) has nothing to
+    # declare; the stop note says it instead. Session days and times are from
+    # the studio's booking page on District, read on 12 Dec 2026.
+    Quest(
+        id=uuid.UUID("20000000-0000-4000-8000-000000000024"),
+        title="Pottery for Two",
+        audience_line="For a daytime date with something to do with your hands.",
+        occasion=Occasion.date,
+        total_duration_minutes=210,
+        total_cost_estimate=CostEstimate.mid,
+        narrative=(
+            "A daytime date with something to make before you eat. Book two seats in the 11am "
+            "session at Potters' Hub in Sector 59. You shape clay by hand, with a teacher "
+            "guiding you, until about 12:45. Sessions run Tuesday to Sunday and they are small, "
+            "so book before you plan the day. Spezia Bistro is close by at Magnum Global Park, "
+            "five minutes by car or about ten on foot, for pizza, pasta and garlic knots. From "
+            "Tuesday to Saturday there is a 2pm session too, if you would rather have lunch first."
+        ),
+        created_at=CREATED_AT,
+        stops=[
+            stop(
+                place(
+                    "ChIJj74XKwAhDTkRI1gPbtkwWWw",
+                    "Potters' Hub",
+                    "Ascott Ireo City Central, Gate No. 2, Sector 59, Gurugram 122098",
+                    28.4081,
+                    77.1037,
+                    4.9,
+                    ["art_studio"],
+                    user_ratings_total=123,
+                ),
+                StopCategory.activity,
+                time(11, 0),
+                time(12, 45),
+                "At Gate 2 of Ireo City Central (unit UG-60). The guided session is hand-building: pinch, coil and slab. Clay, tools and tea are included; glazing and firing cost extra. Book on the District app or with the studio. No sessions on Mondays.",
+                travel_to_next_minutes=5,
+            ),
+            stop(
+                place(
+                    "ChIJRUOwQQAhDTkR5jXzhcaSQlA",
+                    "Spezia Bistro",
+                    "Ground Floor, Magnum Global Park Tower 2, Sector 58, Gurugram 122098",
+                    28.4109,
+                    77.1076,
+                    4.8,
+                    ["restaurant"],
+                    user_ratings_total=636,
+                ),
+                StopCategory.restaurant,
+                time(13, 0),
+                time(14, 30),
+                "A branch of Delhi's Spezia Bistro on the ground floor of Magnum Global Park, open noon to 11pm every day. Italian first (pizzas, pasta, garlic knots), with sushi and dim sum on the same menu. People in Gurgaon recommend it for dates.",
             ),
         ],
     ),

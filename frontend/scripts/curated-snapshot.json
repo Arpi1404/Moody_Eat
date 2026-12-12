@@ -2061,6 +2061,91 @@
           "created_at": "2026-05-05T18:00:00"
         },
         {
+          "id": "20000000-0000-4000-8000-000000000024",
+          "title": "Pottery for Two",
+          "occasion": "date",
+          "stops": [
+            {
+              "place": {
+                "name": "Potters' Hub",
+                "address": "Ascott Ireo City Central, Gate No. 2, Sector 59, Gurugram 122098",
+                "lat": 28.4081,
+                "lng": 77.1037,
+                "distance_meters": 0.0,
+                "rating": 4.9,
+                "user_ratings_total": 123,
+                "price_level": null,
+                "price_range_start_inr": null,
+                "price_range_end_inr": null,
+                "business_status": "OPERATIONAL",
+                "types": [
+                  "art_studio"
+                ],
+                "primary_type": null,
+                "provider_id": "ChIJj74XKwAhDTkRI1gPbtkwWWw",
+                "opens_today": null,
+                "closes_today": null,
+                "open_24h_today": false,
+                "phone": null,
+                "website": null
+              },
+              "category": "activity",
+              "time_block_start": "11:00:00",
+              "time_block_end": "12:45:00",
+              "travel_to_next_minutes": 5,
+              "travel_mode": "driving",
+              "why_this_place": "At Gate 2 of Ireo City Central (unit UG-60). The guided session is hand-building: pinch, coil and slab. Clay, tools and tea are included; glazing and firing cost extra. Book on the District app or with the studio. No sessions on Mondays.",
+              "est_cost_per_person_min_inr": null,
+              "est_cost_per_person_max_inr": null,
+              "price_source": null
+            },
+            {
+              "place": {
+                "name": "Spezia Bistro",
+                "address": "Ground Floor, Magnum Global Park Tower 2, Sector 58, Gurugram 122098",
+                "lat": 28.4109,
+                "lng": 77.1076,
+                "distance_meters": 0.0,
+                "rating": 4.8,
+                "user_ratings_total": 636,
+                "price_level": null,
+                "price_range_start_inr": null,
+                "price_range_end_inr": null,
+                "business_status": "OPERATIONAL",
+                "types": [
+                  "restaurant"
+                ],
+                "primary_type": null,
+                "provider_id": "ChIJRUOwQQAhDTkR5jXzhcaSQlA",
+                "opens_today": null,
+                "closes_today": null,
+                "open_24h_today": false,
+                "phone": null,
+                "website": null
+              },
+              "category": "restaurant",
+              "time_block_start": "13:00:00",
+              "time_block_end": "14:30:00",
+              "travel_to_next_minutes": null,
+              "travel_mode": null,
+              "why_this_place": "A branch of Delhi's Spezia Bistro on the ground floor of Magnum Global Park, open noon to 11pm every day. Italian first (pizzas, pasta, garlic knots), with sushi and dim sum on the same menu. People in Gurgaon recommend it for dates.",
+              "est_cost_per_person_min_inr": null,
+              "est_cost_per_person_max_inr": null,
+              "price_source": null
+            }
+          ],
+          "total_duration_minutes": 210,
+          "total_cost_estimate": "mid",
+          "est_total_per_person_min_inr": null,
+          "est_total_per_person_max_inr": null,
+          "weather_note": null,
+          "audience_line": "For a daytime date with something to do with your hands.",
+          "created_by": null,
+          "origin": "curated",
+          "narrative": "A daytime date with something to make before you eat. Book two seats in the 11am session at Potters' Hub in Sector 59. You shape clay by hand, with a teacher guiding you, until about 12:45. Sessions run Tuesday to Sunday and they are small, so book before you plan the day. Spezia Bistro is close by at Magnum Global Park, five minutes by car or about ten on foot, for pizza, pasta and garlic knots. From Tuesday to Saturday there is a 2pm session too, if you would rather have lunch first.",
+          "created_at": "2026-05-05T18:00:00"
+        },
+        {
           "id": "20000000-0000-4000-8000-000000000013",
           "title": "Sector 29, Two Breweries Deep",
           "occasion": "friends",
