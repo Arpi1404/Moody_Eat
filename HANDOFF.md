@@ -489,8 +489,14 @@ verified in a real browser before push.
       `backend/.data/gurgaon-date-2026-12-12/` (not in git);
       `catalogue_places.json` there is the 28 Nov file plus these two, for
       `verify_curated --saved ... --offline`.
-    - The catalogue keeps prices out of its copy. The session was ₹799 a
-      person on District on 12 Dec 2026, glazing and firing extra.
+    - The catalogue keeps prices out of its copy. On 12 Dec 2026 the
+      session was ₹799 a person on District (glazing and firing extra) and
+      Zomato put lunch at about ₹2,500 for two: about ₹2,050 a head, just
+      over the ₹2,000 where the app's own tiers turn to splurge
+      (`costTierFromTotal`), so the quest is marked splurge.
+    - "About ten on foot" in the intro is OpenStreetMap's walking route
+      (670 m); by car it is 1.3 km. Nobody has walked it. The menu words
+      (pizza, pasta, sushi, Asian) are Zomato's cuisine tags for the place.
 
 Also merged during this period (by the owner, not this engagement):
 **`51645a2`** — dark editorial share-card redesign PR + `/api/quest-og`

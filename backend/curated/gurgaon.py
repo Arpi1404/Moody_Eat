@@ -148,14 +148,14 @@ QUESTS: list[Quest] = [
         audience_line="For a daytime date with something to do with your hands.",
         occasion=Occasion.date,
         total_duration_minutes=210,
-        total_cost_estimate=CostEstimate.mid,
+        total_cost_estimate=CostEstimate.splurge,
         narrative=(
             "A daytime date with something to make before you eat. Book two seats in the 11am "
             "session at Potters' Hub in Sector 59. You shape clay by hand, with a teacher "
             "guiding you, until about 12:45. Sessions run Tuesday to Sunday and they are small, "
             "so book before you plan the day. Spezia Bistro is close by at Magnum Global Park, "
-            "five minutes by car or about ten on foot, for pizza, pasta and garlic knots. From "
-            "Tuesday to Saturday there is a 2pm session too, if you would rather have lunch first."
+            "five minutes by car or about ten on foot, for pizza and pasta. From Tuesday to "
+            "Saturday there is a 2pm session too, if you would rather have lunch first."
         ),
         created_at=CREATED_AT,
         stops=[
@@ -190,7 +190,7 @@ QUESTS: list[Quest] = [
                 StopCategory.restaurant,
                 time(13, 0),
                 time(14, 30),
-                "A branch of Delhi's Spezia Bistro on the ground floor of Magnum Global Park, open noon to 11pm every day. Italian first (pizzas, pasta, garlic knots), with sushi and dim sum on the same menu. People in Gurgaon recommend it for dates.",
+                "A branch of Delhi's Spezia Bistro on the ground floor of Magnum Global Park, five minutes from the studio and open noon to 11pm every day. Italian first (pizza and pasta), with sushi and other Asian dishes on the same menu. Tables can be booked on Zomato.",
             ),
         ],
     ),
