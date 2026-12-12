@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { CONTACT_URL } from '../lib/contact'
+import { CONTACT_EMAIL, CONTACT_MAILTO, CONTACT_URL } from '../lib/contact'
 import '../App.css'
 
 function LegalShell({
@@ -153,8 +153,9 @@ export function PrivacyPage() {
 
       <h2>Questions</h2>
       <p>
+        Contact us at <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>, or{' '}
         <a href={CONTACT_URL} target="_blank" rel="noopener noreferrer">
-          Reach us on Instagram
+          reach us on Instagram
         </a>
         . We're a small team and we read everything.
       </p>
@@ -164,12 +165,21 @@ export function PrivacyPage() {
 
 export function TermsPage() {
   return (
-    <LegalShell title="Terms" updated="July 2026">
+    <LegalShell title="Terms" updated="December 2026">
       <h2>What MoodyEat is</h2>
       <p>
         MoodyEat suggests multi-stop outings built from public place data. It
         is a planning aid, not a booking service — we have no relationship
         with the venues we suggest.
+      </p>
+
+      <h2>Booking links</h2>
+      <p>
+        A place to eat or drink may show links to Zomato, Swiggy and
+        EazyDiner. They open a search for that place on those services. Any
+        booking, offer or discount is theirs, not ours: we are not connected
+        to them, earn nothing from the links, and can't promise a place is
+        listed or that an offer applies.
       </p>
 
       <h2>Accuracy</h2>
@@ -196,6 +206,11 @@ export function TermsPage() {
       <p>
         We may update these terms as the product evolves; the date above
         reflects the latest revision.
+      </p>
+
+      <h2>Contact</h2>
+      <p>
+        Contact us at <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>.
       </p>
     </LegalShell>
   )

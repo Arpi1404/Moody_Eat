@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
-import { CONTACT_URL } from '../lib/contact'
+import { CONTACT_EMAIL, CONTACT_MAILTO, CONTACT_URL } from '../lib/contact'
+import { track } from '../lib/analytics'
 
 export function Footer() {
   const year = new Date().getFullYear()
@@ -8,6 +9,15 @@ export function Footer() {
       <div className="site-footer-inner">
         <span className="site-footer-copy">
           © {year} MoodyEat — made with care.
+          <span className="site-footer-contact">
+            Contact us at{' '}
+            <a
+              href={CONTACT_MAILTO}
+              onClick={() => track('contact_email_tapped', { surface: 'footer' })}
+            >
+              {CONTACT_EMAIL}
+            </a>
+          </span>
         </span>
         <nav className="site-footer-links" aria-label="Footer navigation">
           {/* Plain <a>: /guides/ is prerendered static HTML outside the SPA */}

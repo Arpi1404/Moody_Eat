@@ -14,6 +14,7 @@ export const QUEST_HINTS = [
   'swap',
   'reorder',
   'addremove',
+  'changeplan',
   'shuffle',
 ] as const
 export type QuestHint = (typeof QUEST_HINTS)[number]
@@ -25,6 +26,7 @@ export const QUEST_HINTS_REPLAY_ORDER: readonly QuestHint[] = [
   'swap',
   'reorder',
   'addremove',
+  'changeplan',
   'shuffle',
   'share',
 ]

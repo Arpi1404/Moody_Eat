@@ -405,6 +405,46 @@ verified in a real browser before push.
       recorded, and neither is a removed stop, because stops cannot be
       removed yet. The Umami `stop_swapped` event is unchanged.
 
+18. **Change plan, booking links, contact email (Dec 2026).** Frontend
+    only; the backend is untouched.
+    - **Change plan.** On a quest that was just generated, a "Change plan"
+      chip next to Shuffle opens the planner's questions again (occasion,
+      when, budget, stops), already answered the way that quest was made
+      (`components/ChangePlanSheet.tsx`). "Update my quest" draws a new
+      quest for the same area and opens it; the old one stays one step back
+      in the browser's history, and a toast offers "Back to the last one".
+      Nothing is searched until the button is pressed, and the button stays
+      off until an answer differs. Shown where Shuffle is: only while the
+      page still holds the request the quest came from (`state.request`),
+      so not on shared links, catalogue quests or build-your-own.
+      The home sheet and this one share their fields
+      (`components/PlanFields.tsx`) and the request they build
+      (`lib/planOptions.ts`, tested in `tests/planOptions.test.mjs`).
+      New hint `changeplan`; events `quest_plan_changed` (occasion, budget,
+      `changed`: which answers, joined with "+") and
+      `quest_plan_change_empty`.
+    - **Booking links.** A restaurant, cafe or bar stop in India shows
+      "Book a table or check offers on" Zomato / Swiggy / EazyDiner
+      (`lib/bookingLinks.ts`, `tests/bookingLinks.test.mjs`). We only know
+      a place by its Google id, and none of the three has a public address
+      that opens a place by name (Zomato and EazyDiner ignore search text
+      in the address and list the whole city). So each link is a Google
+      search for the place's name and area kept to that one site: the
+      place's own page comes first when the site lists it. Not affiliate
+      links; the Terms page says the offers are theirs. Event
+      `booking_opened` (platform, stop_index, category). To link straight
+      to a listing we would need each service's own id for a place.
+    - **Contact us.** `contact.moodyeat@gmail.com` (`lib/contact.ts`) in
+      the footer, at the bottom of the home page on phones (which have no
+      footer), and on the Privacy and Terms pages. Event
+      `contact_email_tapped` (surface).
+    - **How it was checked.** Lint, build and `npm test` (109) pass. The
+      screens were clicked through at phone and desktop widths against a
+      local stand-in server that answers with the catalogue quests, not
+      the real engine: `backend/.env` on that machine had no Google key,
+      and the live API does not accept a browser on localhost. The request
+      Change plan sends is built by the same function as the home sheet's.
+
 Also merged during this period (by the owner, not this engagement):
 **`51645a2`** — dark editorial share-card redesign PR + `/api/quest-og`
 crawler preview function.

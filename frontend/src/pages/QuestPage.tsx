@@ -14,6 +14,7 @@ import { TooManyQuestsError } from '../lib/tooManyQuests'
 import { isSavedQuestId, useSavedQuests } from '../hooks/useSavedQuests'
 import { useJournal } from '../hooks/useJournal'
 import { useQuestHints } from '../hooks/useQuestHints'
+import { ChangePlanSheet } from '../components/ChangePlanSheet'
 import { CoachMark } from '../components/CoachMark'
 import { ErrorState, LoadingState } from '../components/states'
 import { track } from '../lib/analytics'
@@ -23,7 +24,9 @@ import { CONTACT_URL } from '../lib/contact'
 import { addMyQuest, CreatorError, isDeadKey } from '../lib/creatorApi'
 import { forgetKeys, storedKey } from '../lib/creatorKey'
 import { withoutLinks } from '../lib/creatorText'
+import { OCCASION_LABELS } from '../lib/occasions'
 import { QUEST_HINTS, QUEST_HINTS_REPLAY_ORDER } from '../lib/onboarding'
+import { type PlanChange, shortfallMessage } from '../lib/planOptions'
 import { MAX_STOPS } from '../lib/questBuild'
 import { recordQuestPlaces } from '../lib/questHistory'
 import { makeQuestShareUrl, readQuestFromLocationHash } from '../lib/questShare'
@@ -268,6 +271,10 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   } | null>(null)
   const [createdBanner, setCreatedBanner] = useState(false)
   const [shuffling, setShuffling] = useState(false)
+  // "Change plan": the planner's questions again, without leaving the quest.
+  const [changePlanOpen, setChangePlanOpen] = useState(false)
+  const [redrawing, setRedrawing] = useState(false)
+  const [redrawError, setRedrawError] = useState<string | null>(null)
   const [swapSheetOpen, setSwapSheetOpen] = useState(false)
   // Set once a memory is saved: the moment to point at Share.
   const [sharePrompt, setSharePrompt] = useState(false)
@@ -462,10 +469,16 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       swap: canEdit,
       reorder: canEdit && stopCount > 1,
       addremove: canEdit && stopCount < MAX_STOPS,
+      changeplan: canEdit && !preview && Boolean(state?.request),
       shuffle: canEdit && !preview && Boolean(state?.request),
     },
     // One thing at a time: hints wait for sheets and toasts to clear.
-    questLoading || swapSheetOpen || journalOpen || shareMenuOpen || toast != null,
+    questLoading ||
+      swapSheetOpen ||
+      journalOpen ||
+      shareMenuOpen ||
+      changePlanOpen ||
+      toast != null,
     replaying ? QUEST_HINTS_REPLAY_ORDER : QUEST_HINTS,
   )
 
@@ -668,6 +681,87 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       )
     } finally {
       setShuffling(false)
+    }
+  }
+
+  const openChangePlan = () => {
+    hintUsed('changeplan')
+    setRedrawError(null)
+    setChangePlanOpen(true)
+  }
+
+  const closeChangePlan = () => {
+    setChangePlanOpen(false)
+    setRedrawError(null)
+  }
+
+  // The same area, drawn again for other answers. The quest on screen stays
+  // one step back in the browser's history, so nothing is lost by looking.
+  const handlePlanChange = async (
+    nextRequest: QuestGenerationRequest,
+    changed: PlanChange[],
+  ) => {
+    if (redrawing) return
+    setRedrawing(true)
+    setRedrawError(null)
+    try {
+      const nextQuest = await generateQuest(nextRequest)
+      const wanted = nextRequest.stop_count ?? nextQuest.stops.length
+      // An empty plan is no plan: stay on this one and say so in the sheet.
+      if (nextQuest.stops.length === 0) {
+        track('quest_plan_change_empty', {
+          occasion: nextRequest.occasion,
+          budget: nextRequest.cost_estimate,
+        })
+        setRedrawError(
+          "We couldn't find places for that plan here. Try another time of day or budget.",
+        )
+        return
+      }
+      track('quest_plan_changed', {
+        occasion: nextRequest.occasion,
+        budget: nextRequest.cost_estimate,
+        // Which answers changed, never the answers typed anywhere.
+        changed: changed.join('+'),
+        stops_requested: wanted,
+        stop_count: nextQuest.stops.length,
+      })
+      recordQuestPlaces(nextQuest)
+      localStorage.setItem(`quest_${nextQuest.id}`, JSON.stringify(nextQuest))
+      setChangePlanOpen(false)
+      navigate(`/quest/${nextQuest.id}`, {
+        state: {
+          quest: nextQuest,
+          request: nextRequest,
+          softMessage: shortfallMessage(
+            nextQuest.stops.length,
+            wanted,
+            nextRequest.start_time ?? '',
+          ),
+          from: state?.from,
+          fromLabel: state?.fromLabel,
+        },
+      })
+      showToast(
+        changed.includes('occasion')
+          ? `Here's your ${OCCASION_LABELS[nextRequest.occasion]} plan.`
+          : "Here's your new plan.",
+        {
+          actionLabel: 'Back to the last one',
+          onAction: () => navigate(-1),
+          durationMs: 8000,
+        },
+      )
+    } catch (err) {
+      // The server's own words when it gave any: at the limit it says how
+      // long to wait.
+      setRedrawError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Couldn't draw a new plan. Try again.",
+      )
+    } finally {
+      setRedrawing(false)
     }
   }
 
@@ -1022,6 +1116,30 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                 <button
                   type="button"
                   className="qp-chip qp-chip--shuffle"
+                  onClick={openChangePlan}
+                  aria-haspopup="dialog"
+                  title="Switch the occasion, time, budget or number of stops without starting over"
+                >
+                  ✏️ Change plan
+                </button>
+                {hint === 'changeplan' && (
+                  <CoachMark
+                    placement="below"
+                    title="Different mood?"
+                    onDismiss={() => dismissHint('changeplan')}
+                    reveal={replaying}
+                  >
+                    Change plan switches the occasion, time or budget. Same
+                    area, no starting over.
+                  </CoachMark>
+                )}
+              </span>
+            )}
+            {generationRequest && !preview && (
+              <span className="qp-shuffle-anchor">
+                <button
+                  type="button"
+                  className="qp-chip qp-chip--shuffle"
                   onClick={handleShuffle}
                   disabled={shuffling}
                   title="Get a different mix of stops for the same plan"
@@ -1257,6 +1375,16 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
             quest={{ ...quest, title: title.trim() || quest.title }}
             onSave={handleSaveMemory}
             onCancel={() => setJournalOpen(false)}
+          />
+        )}
+
+        {changePlanOpen && generationRequest && (
+          <ChangePlanSheet
+            request={generationRequest}
+            busy={redrawing}
+            error={redrawError}
+            onSubmit={handlePlanChange}
+            onClose={closeChangePlan}
           />
         )}
 

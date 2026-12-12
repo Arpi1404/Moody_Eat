@@ -5,6 +5,7 @@ import { fetchStopAdditions, fetchStopAlternatives, getApiBase } from '../api'
 import type { Quest, Stop, StopAlternative, StopKind } from '../types/quest'
 import { CoachMark } from '../components/CoachMark'
 import { PlaceLink } from '../components/PlaceLink'
+import { bookingLinks } from '../lib/bookingLinks'
 import { phoneLink, websiteLink } from '../lib/placeContact'
 import { EmptyState } from '../components/states'
 import { track } from '../lib/analytics'
@@ -208,6 +209,7 @@ function StopCard({
   )
   const call = phoneLink(stop.place.phone)
   const website = websiteLink(stop.place.website)
+  const booking = bookingLinks(stop.place, stop.category)
   return (
     <li
       className={`qp-stop-card${previewing ? ' qp-stop-card--preview' : ''}`}
@@ -384,6 +386,36 @@ function StopCard({
               </button>
             )}
           </div>
+          {booking.length > 0 && (
+            <div className="qp-stop-book">
+              <span className="qp-stop-book-label">
+                Book a table or check offers on
+              </span>
+              <div className="qp-stop-book-links">
+                {booking.map((link) => (
+                  <a
+                    key={link.platform}
+                    className="qp-stop-book-link"
+                    href={link.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={`Opens a search for this place on ${link.name}`}
+                    aria-label={`Find ${stop.place.name} on ${link.name}, opens a search in a new tab`}
+                    onClick={() =>
+                      track('booking_opened', {
+                        platform: link.platform,
+                        stop_index: index,
+                        category: stop.category,
+                      })
+                    }
+                  >
+                    {link.label}
+                    <span aria-hidden> ↗</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
       {(stop.travel_to_next_minutes != null || (!locked && onAddAfter)) && (

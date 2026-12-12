@@ -4,24 +4,27 @@ import { fetchCuratedQuests, generateQuest } from '../api'
 import type { Quest } from '../types/quest'
 import { HeroPlan, QuestCardButton } from '../components/CatalogueQuest'
 import { LocationInput } from '../components/LocationInput'
+import {
+  BudgetField,
+  OccasionField,
+  StopsField,
+  WhenField,
+} from '../components/PlanFields'
 import { EmptyState, ErrorState, LoadingState } from '../components/states'
 import { TourSheet, WelcomeNudge } from '../components/WelcomeTour'
 import { track } from '../lib/analytics'
 import { pickHeroQuest } from '../lib/catalogue'
-import {
-  DAY_PART_START,
-  type Start,
-  dayChoices,
-  isoDay,
-  keepStartValid,
-  maxStopsFor,
-  spokenDayPart,
-  startForDayPart,
-  timeChoices,
-  timeLabel,
-} from '../lib/startTime'
+import { MAX_STOPS, type Start, maxStopsFor } from '../lib/startTime'
 import { closedTodayLast, indiaWeekday } from '../lib/closedDays'
+import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact'
 import { OCCASIONS, type OccasionKey } from '../lib/occasions'
+import {
+  type Budget,
+  DEFAULT_STOPS,
+  resolvePlan,
+  shortfallMessage,
+  startOnShow,
+} from '../lib/planOptions'
 import {
   CURATED_CITIES,
   DEFAULT_CITY,
@@ -45,47 +48,6 @@ const OCCASION_TINTS: Record<OccasionKey, string> = {
   friends: 'rgba(232, 176, 75, 0.16)',
   solo: 'rgba(92, 113, 72, 0.14)',
   family: 'rgba(199, 82, 42, 0.09)',
-}
-
-const BUDGET_OPTIONS = [
-  { value: 'cheap', label: 'Cheap' },
-  { value: 'mid', label: 'Mid' },
-  { value: 'splurge', label: 'Splurge' },
-] as const
-
-type Budget = (typeof BUDGET_OPTIONS)[number]['value']
-
-// Stops are the honest size question ("how big an evening?"); duration is an
-// output of the plan, not an input. 1 = "just pick me one good place".
-const MIN_STOPS = 1
-const MAX_STOPS = 4
-
-// One tap for the usual start of each part of the day; the day and time
-// pickers under them set anything else.
-const DAY_PART_OPTIONS = [
-  { value: 'morning', label: 'Morning' },
-  { value: 'afternoon', label: 'Afternoon' },
-  { value: 'evening', label: 'Evening' },
-  { value: 'night', label: 'Night' },
-] as const
-
-type DayPart = (typeof DAY_PART_OPTIONS)[number]['value']
-
-// Mirrors the backend's per-occasion default start times, so the preselected
-// pill matches what the engine would do anyway.
-const DAY_PART_DEFAULT_BY_OCCASION: Record<OccasionKey, DayPart> = {
-  date: 'evening',
-  friends: 'night',
-  solo: 'morning',
-  family: 'afternoon',
-}
-
-// Solo trips always count as 1 person; family trips as 4
-const PEOPLE_BY_OCCASION: Record<OccasionKey, number> = {
-  date: 2,
-  friends: 4,
-  solo: 1,
-  family: 4,
 }
 
 // ── Geolocation helpers ───────────────────────────────────────────────────────
@@ -144,7 +106,7 @@ export function HomePage() {
   const [geoLoading, setGeoLoading] = useState(false)
   const [geoError, setGeoError] = useState<string | null>(null)
   const [budget, setBudget] = useState<Budget>('mid')
-  const [stopCount, setStopCount] = useState(2)
+  const [stopCount, setStopCount] = useState(DEFAULT_STOPS)
   // null = the occasion's usual start, today (or tomorrow once it is past).
   const [startChoice, setStartChoice] = useState<Start | null>(null)
   // First visit: 'nudge' is the small "New here?" card, 'open' the one-card
@@ -401,10 +363,7 @@ export function HomePage() {
   // on.
   const now = new Date()
   const start: Start | null = activeOccasion
-    ? keepStartValid(
-        now,
-        startChoice ?? startForDayPart(now, 0, DAY_PART_DEFAULT_BY_OCCASION[activeOccasion]),
-      )
+    ? startOnShow(now, activeOccasion, startChoice)
     : null
   const stopsMax =
     activeOccasion && start ? maxStopsFor(activeOccasion, start.time) : MAX_STOPS
@@ -422,14 +381,12 @@ export function HomePage() {
 
     // The day and time as chosen, moved on if they passed while the sheet
     // was open. The server checks again at the place's own clock.
-    const submitNow = new Date()
-    const chosen = keepStartValid(
-      submitNow,
-      startChoice ??
-        startForDayPart(submitNow, 0, DAY_PART_DEFAULT_BY_OCCASION[activeOccasion]),
-    )
-    const dayPart = spokenDayPart(chosen.time)
-    const stopsWanted = Math.min(stopCount, maxStopsFor(activeOccasion, chosen.time))
+    const plan = resolvePlan(new Date(), {
+      occasion: activeOccasion,
+      budget,
+      stopCount,
+      start: startChoice,
+    })
     const typedLocation = location.trim()
     const request = {
       // A 📍 or picked location is searched around its coordinates, not
@@ -444,14 +401,7 @@ export function HomePage() {
       ...(geoCoords && typedLocation !== GEO_FALLBACK_LABEL
         ? { location_label: typedLocation }
         : {}),
-      occasion: activeOccasion,
-      cost_estimate: budget,
-      people: PEOPLE_BY_OCCASION[activeOccasion],
-      stop_count: stopsWanted,
-      day_part: dayPart,
-      // The day in this device's calendar and the start time there.
-      start_date: isoDay(submitNow, chosen.offset),
-      start_time: chosen.time,
+      ...plan.fields,
       // Avoid repeating places from recent quests (soft exclusion).
       exclude_place_ids: getRecentPlaceIds(),
     }
@@ -461,23 +411,20 @@ export function HomePage() {
       track('quest_generated', {
         occasion: activeOccasion,
         budget,
-        day_part: dayPart,
+        day_part: plan.dayPart,
         // How many days ahead and the hour: never a date or anything typed.
-        day_offset: chosen.offset,
-        start_hour: Number(chosen.time.slice(0, 2)),
-        stops_requested: stopsWanted,
+        day_offset: plan.start.offset,
+        start_hour: Number(plan.start.time.slice(0, 2)),
+        stops_requested: plan.stops,
         stop_count: quest.stops.length,
       })
       // Only flag a shortfall against what the user actually asked for — a
       // 1- or 2-stop quest is a deliberate choice now, not a failure.
-      const found = quest.stops.length
-      const plural = found === 1 ? '' : 's'
-      const softMessage =
-        found > 0 && found < stopsWanted
-          ? Number(chosen.time.slice(0, 2)) >= 21
-            ? `It's late, so fewer places are open: found ${found} stop${plural}.`
-            : `Found ${found} great stop${plural} — couldn't fill all ${stopsWanted} at this time and place.`
-          : undefined
+      const softMessage = shortfallMessage(
+        quest.stops.length,
+        plan.stops,
+        plan.start.time,
+      )
       recordQuestPlaces(quest)
       // They found their way to a quest; no need to offer the tour again.
       markTourSeen()
@@ -708,6 +655,17 @@ export function HomePage() {
             </div>
           )}
         </section>
+
+        {/* Phones have no footer, so the way to reach us is here too. */}
+        <p className="home-contact">
+          Questions or feedback? Contact us at{' '}
+          <a
+            href={CONTACT_MAILTO}
+            onClick={() => track('contact_email_tapped', { surface: 'home' })}
+          >
+            {CONTACT_EMAIL}
+          </a>
+        </p>
       </main>
 
       {activeOccasion && activeData && (
@@ -755,23 +713,7 @@ export function HomePage() {
             </div>
 
             <form className="sheet-fields" onSubmit={handleSubmit}>
-              {/* Occasion */}
-              <div>
-                <span className="sheet-field-label">Occasion</span>
-                <div className="sheet-pill-row" role="group" aria-label="Occasion">
-                  {OCCASIONS.map((o) => (
-                    <button
-                      key={o.key}
-                      type="button"
-                      className={`sheet-pill${activeOccasion === o.key ? ' sheet-pill--active' : ''}`}
-                      aria-pressed={activeOccasion === o.key}
-                      onClick={() => setActiveOccasion(o.key)}
-                    >
-                      {o.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <OccasionField value={activeOccasion} onChange={setActiveOccasion} />
 
               {/* Location */}
               <div>
@@ -831,119 +773,15 @@ export function HomePage() {
                 )}
               </div>
 
-              {/* When: a part of the day in one tap, then the day and time */}
-              <div>
-                <span className="sheet-field-label">When?</span>
-                <div
-                  className="sheet-pill-row sheet-pill-row--four"
-                  role="group"
-                  aria-label="Time of day"
-                >
-                  {DAY_PART_OPTIONS.map((d) => {
-                    const selected = start !== null && spokenDayPart(start.time) === d.value
-                    return (
-                      <button
-                        key={d.value}
-                        type="button"
-                        className={`sheet-pill${selected ? ' sheet-pill--active' : ''}`}
-                        aria-pressed={selected}
-                        title={`Starts ${timeLabel(DAY_PART_START[d.value])}`}
-                        onClick={() =>
-                          setStartChoice(startForDayPart(now, start?.offset ?? 0, d.value))
-                        }
-                      >
-                        {d.label}
-                      </button>
-                    )
-                  })}
-                </div>
-                {start && (
-                  <div className="sheet-when-row">
-                    <select
-                      className="sheet-select"
-                      aria-label="Day"
-                      value={start.offset}
-                      onChange={(e) =>
-                        setStartChoice(
-                          keepStartValid(now, {
-                            offset: Number(e.target.value),
-                            time: start.time,
-                          }),
-                        )
-                      }
-                    >
-                      {dayChoices(now).map((d) => (
-                        <option key={d.offset} value={d.offset} disabled={d.disabled}>
-                          {d.label}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      className="sheet-select"
-                      aria-label="Start time"
-                      value={start.time}
-                      onChange={(e) =>
-                        setStartChoice({ offset: start.offset, time: e.target.value })
-                      }
-                    >
-                      {timeChoices(now, start.offset).map((t) => (
-                        <option key={t} value={t}>
-                          {timeLabel(t)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </div>
-
-              {/* Budget */}
-              <div>
-                <span className="sheet-field-label">Budget</span>
-                <div className="sheet-pill-row" role="group" aria-label="Budget">
-                  {BUDGET_OPTIONS.map((b) => (
-                    <button
-                      key={b.value}
-                      type="button"
-                      className={`sheet-pill${budget === b.value ? ' sheet-pill--active' : ''}`}
-                      aria-pressed={budget === b.value}
-                      onClick={() => setBudget(b.value)}
-                    >
-                      {b.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Stop count */}
-              <div>
-                <span className="sheet-field-label">How many stops?</span>
-                <div className="sheet-stepper" role="group" aria-label="Number of stops">
-                  <button
-                    type="button"
-                    className="sheet-stepper-btn"
-                    aria-label="Fewer stops"
-                    disabled={stopsShown <= MIN_STOPS}
-                    onClick={() => setStopCount(Math.max(MIN_STOPS, stopsShown - 1))}
-                  >
-                    −
-                  </button>
-                  <span className="sheet-stepper-value" aria-live="polite">
-                    {stopsShown} {stopsShown === 1 ? 'stop' : 'stops'}
-                  </span>
-                  <button
-                    type="button"
-                    className="sheet-stepper-btn"
-                    aria-label="More stops"
-                    disabled={stopsShown >= stopsMax}
-                    onClick={() => setStopCount(Math.min(stopsMax, stopsShown + 1))}
-                  >
-                    +
-                  </button>
-                </div>
-                {stopsMax < MAX_STOPS && (
-                  <p className="sheet-hint">A family night is three stops at most.</p>
-                )}
-              </div>
+              {start && (
+                <WhenField now={now} start={start} onChange={setStartChoice} />
+              )}
+              <BudgetField value={budget} onChange={setBudget} />
+              <StopsField
+                shown={stopsShown}
+                max={stopsMax}
+                onChange={setStopCount}
+              />
 
               {/* Submit */}
               <button

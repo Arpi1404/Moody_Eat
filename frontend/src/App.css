@@ -8101,3 +8101,165 @@ button.hero-plan:focus-visible,
     display: none;
   }
 }
+
+
+/* ── Quest page: "Change plan" sheet ───────────────────────────────────── */
+
+/* Above the quest page's fixed bar and its toasts' resting place. */
+.change-plan-sheet:focus {
+  outline: none;
+}
+
+.change-plan-head {
+  margin-bottom: 20px;
+  padding-right: 40px;
+}
+
+.change-plan-title {
+  margin: 0 0 6px;
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-h);
+}
+
+.change-plan-sub {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.change-plan-sub strong {
+  color: var(--text-h);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.change-plan-hint {
+  margin: -8px 0 0;
+  text-align: center;
+}
+
+.change-plan-sheet .sheet-error {
+  font-size: 13px;
+}
+
+.change-plan-cancel {
+  margin-top: -6px;
+  min-height: 44px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.change-plan-cancel:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+.change-plan-cancel:disabled,
+.change-plan-sheet .sheet-close:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+@media (max-width: 767px) {
+  .change-plan-head {
+    padding-right: 0;
+  }
+}
+
+/* ── Quest page: book a table (Zomato, Swiggy, EazyDiner) ──────────────── */
+
+.qp-stop-book {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.qp-stop-book-label {
+  font-size: 0.78rem;
+  color: var(--text);
+}
+
+/* Tight enough that all three sit on one line of a 375px phone. */
+.qp-stop-book-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.qp-stop-book-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    border-color 0.14s ease,
+    background 0.14s ease;
+}
+
+.qp-stop-book-link:hover {
+  border-color: var(--accent);
+  background: rgba(199, 82, 42, 0.14);
+}
+
+/* ── Contact us ────────────────────────────────────────────────────────── */
+
+/* Two lines now, so they need a shared left edge. */
+.site-footer-copy {
+  text-align: left;
+}
+
+.site-footer-contact {
+  display: block;
+  margin-top: 4px;
+}
+
+.site-footer-contact a,
+.home-contact a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.site-footer-contact a:hover,
+.home-contact a:hover {
+  text-decoration: underline;
+}
+
+/* The footer carries it from 768px up. */
+.home-contact {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--text);
+}
+
+@media (min-width: 768px) {
+  .home-contact {
+    display: none;
+  }
+}
