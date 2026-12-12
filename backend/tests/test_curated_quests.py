@@ -26,18 +26,6 @@ from main import app
 from models import AUDIENCE_LINE_MAX, ClosedDay, Occasion, Quest
 
 EXPECTED_MIX = {Occasion.date: 3, Occasion.friends: 3, Occasion.solo: 1, Occasion.family: 1}
-# Gurgaon has seven on purpose: its third date ("CyberHub, in the Right Order")
-# was retired because both its venues were inside one complex and the dinner
-# stop was the only reason to go. It was retired on 12 Dec 2026; a new date
-# is to be written in a later change. Until then Gurgaon has two dates and the
-# test below says so. Hyderabad and Bangalore keep the full mix of eight.
-GURGAON_MIX = {Occasion.date: 2, Occasion.friends: 3, Occasion.solo: 1, Occasion.family: 1}
-EXPECTED_MIX_BY_CITY = {
-    "hyderabad": EXPECTED_MIX,
-    "bangalore": EXPECTED_MIX,
-    "gurgaon": GURGAON_MIX,
-}
-EXPECTED_COUNT_BY_CITY = {key: sum(mix.values()) for key, mix in EXPECTED_MIX_BY_CITY.items()}
 MAX_KM_FROM_CENTRE = 40
 MAX_WAIT_MINUTES = 30
 
@@ -92,9 +80,8 @@ def test_quest_ids_are_unique_across_cities() -> None:
 
 @per_city
 def test_city_has_its_quests_in_the_agreed_mix(city: CuratedCity) -> None:
-    assert len(city.quests) == EXPECTED_COUNT_BY_CITY[city.key]
-    assert len(city.quests) <= QUESTS_PER_CITY
-    assert Counter(q.occasion for q in city.quests) == EXPECTED_MIX_BY_CITY[city.key]
+    assert len(city.quests) == QUESTS_PER_CITY
+    assert Counter(q.occasion for q in city.quests) == EXPECTED_MIX
     titles = [q.title for q in city.quests]
     assert len(titles) == len(set(titles))
 
@@ -349,7 +336,7 @@ def test_curated_list_for_a_city(name: str) -> None:
 
     assert res.status_code == 200
     body = res.json()
-    assert len(body) == EXPECTED_COUNT_BY_CITY[find_city(name).key]
+    assert len(body) == QUESTS_PER_CITY
     first = body[0]
     assert set(first) >= {
         "id",

@@ -454,8 +454,8 @@ verified in a real browser before push.
     Burma Burma in CyberHub). A dropped place stays as one plain sentence
     at the end of the narrative. "CyberHub, in the Right Order" was removed
     and its id (`20000000-0000-4000-8000-000000000011`) is retired: do not
-    reuse it. Gurgaon has seven quests (two dates) until a new date is
-    written; the tests say so on purpose.
+    reuse it. Gurgaon had seven quests (two dates) until item 20 added a new
+    date.
     - Tests: no quest keeps all its stops in one building (read from the
       address), and each city has at least two two-stop quests.
     - Plan pages: `gurgaon/cyberhub-in-the-right-order` forwards to
@@ -468,6 +468,35 @@ verified in a real browser before push.
     - `verify_curated --saved ... --offline` could not cover Mystery Rooms
       (both cities), Chutneys, the gallery and The Only Place, ISKATE or
       Carnatic Cafe: their hours were not in the 28 Nov file.
+
+20. **Gurgaon's third date: "Pottery for Two" (Dec 2026).** Replaces the
+    retired CyberHub quest and puts Gurgaon back at eight in the standard
+    mix, so the tests' Gurgaon exception is gone. Two stops: the 11am
+    session at Potters' Hub (Ireo City Central, Sector 59), then lunch at
+    Spezia Bistro (Magnum Global Park, Sector 58), five minutes away by car.
+    Id `20000000-0000-4000-8000-000000000024`.
+    - Session days and times (Tuesday to Sunday; 11:00 to 12:45; a 2pm
+      session Tuesday to Saturday) come from the studio's booking page on
+      District and its own posts, read on 12 Dec 2026. They are not on
+      Google, so `verify_curated` cannot tell when they change: re-read the
+      booking page when re-checking this quest.
+    - There are no sessions on Mondays, but the studio is open on Mondays on
+      Google, so the quest declares no `closed_days` (the hours check would
+      call a declared Monday wrong). The stop note and the intro say which
+      days work. A visitor is not shown "Not on Mondays" for this quest.
+    - Both places were looked up once with Text Search on 12 Dec 2026 (two
+      billed calls). The answers are in
+      `backend/.data/gurgaon-date-2026-12-12/` (not in git);
+      `catalogue_places.json` there is the 28 Nov file plus these two, for
+      `verify_curated --saved ... --offline`.
+    - The catalogue keeps prices out of its copy. On 12 Dec 2026 the
+      session was ₹799 a person on District (glazing and firing extra) and
+      Zomato put lunch at about ₹2,500 for two: about ₹2,050 a head, just
+      over the ₹2,000 where the app's own tiers turn to splurge
+      (`costTierFromTotal`), so the quest is marked splurge.
+    - "About ten on foot" in the intro is OpenStreetMap's walking route
+      (670 m); by car it is 1.3 km. Nobody has walked it. The menu words
+      (pizza, pasta, sushi, Asian) are Zomato's cuisine tags for the place.
 
 Also merged during this period (by the owner, not this engagement):
 **`51645a2`** — dark editorial share-card redesign PR + `/api/quest-og`
