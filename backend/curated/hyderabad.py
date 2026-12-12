@@ -405,16 +405,16 @@ QUESTS: list[Quest] = [
     Quest(
         id=uuid.UUID("10000000-0000-4000-8000-000000000007"),
         title="Banjara Quiet Hours",
-        audience_line="For time alone with good coffee, green paths and chai.",
+        audience_line="For time alone with good coffee and green paths.",
         occasion=Occasion.solo,
         total_duration_minutes=150,
         total_cost_estimate=CostEstimate.mid,
         narrative=(
-            "A solo route built around the small luxuries Hyderabad does well: good coffee, public "
-            "greenery, neighbourhood chai. Roastery for an hour with a book — the garden tables are "
+            "A solo route built around two small luxuries Hyderabad does well: good coffee and "
+            "public greenery. Roastery for an hour with a book — the garden tables are "
             "forgiving and nobody rushes you out. KBR is actual forest in the middle of the city; "
-            "peacocks if you're lucky. Cafe Niloufer is a 35 minute drive across town for Irani chai "
-            "at the counter, and it stays open till 1am."
+            "peacocks if you're lucky. If you want Irani chai after, Cafe Niloufer is a 35-minute drive "
+            "across town and stays open till 1am."
         ),
         created_at=CREATED_AT,
         stops=[

@@ -17,8 +17,9 @@ Curation rules (enforced by tests/test_curated_quests.py and the verifier):
     * Eight quests per city: three date, three friends, one solo, one family
       (Gurgaon has seven, two dates, until a new date is written).
       No quest keeps all its stops in one building, and each city has at
-      least two quests with two stops. At least one friends quest has no brewery or bar stop, and at
-      least one date does not start in the early evening.
+      least two quests with two stops. At least one friends quest has no
+      brewery or bar stop, and at least one date does not start in the
+      early evening.
     * No venue appears twice within a city.
     * No place rated under 4.0, none permanently closed.
     * Each `why_this_place` justifies *this* venue over nearby alternatives.

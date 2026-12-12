@@ -28,9 +28,9 @@ from models import AUDIENCE_LINE_MAX, ClosedDay, Occasion, Quest
 EXPECTED_MIX = {Occasion.date: 3, Occasion.friends: 3, Occasion.solo: 1, Occasion.family: 1}
 # Gurgaon has seven on purpose: its third date ("CyberHub, in the Right Order")
 # was retired because both its venues were inside one complex and the dinner
-# stop was the only reason to go. A new date is written in a later change
-# (planned for 12 Dec 2026); until then Gurgaon has two dates and the test
-# below says so. Hyderabad and Bangalore keep the full mix of eight.
+# stop was the only reason to go. It was retired on 12 Dec 2026; a new date
+# is to be written in a later change. Until then Gurgaon has two dates and the
+# test below says so. Hyderabad and Bangalore keep the full mix of eight.
 GURGAON_MIX = {Occasion.date: 2, Occasion.friends: 3, Occasion.solo: 1, Occasion.family: 1}
 EXPECTED_MIX_BY_CITY = {
     "hyderabad": EXPECTED_MIX,

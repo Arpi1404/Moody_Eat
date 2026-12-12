@@ -152,7 +152,7 @@ QUESTS: list[Quest] = [
             "white mansion with sculpture standing in its garden — walk the galleries, then the lawn, and "
             "tell each other what you'd take home. Ride across town to The Only Place, an old-school "
             "steakhouse whose story goes back to 1965, for a lunch nobody needs to rush. Lakeview Milk "
-            "Bar is a 17 minute walk up to MG Road if you want ice cream, and it stays open late."
+            "Bar is a 17-minute walk up to MG Road if you want ice cream, and it stays open late."
         ),
         closed_days=[
             ClosedDay(day="monday", stop_index=0),

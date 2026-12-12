@@ -135,7 +135,7 @@ QUESTS: list[Quest] = [
                 time(13, 20),
                 time(14, 45),
                 "Nothing like the menus around it: samosa soup, tea leaf salad, khow suey, and a tea list worth reading. Lunch runs 12 to 3:30pm on weekdays and to 4pm at weekends, and tables go fast, so book.",
-                            ),
+            ),
         ],
     ),
     # ── FRIENDS ──
@@ -292,8 +292,8 @@ QUESTS: list[Quest] = [
             "A friends plan that never needs a pitcher. Start at Mystery Rooms on Golf Course Road and "
             "spend an hour finding out who reads the clues and who just rattles the furniture. Then drive "
             "across to 32nd Avenue for dinner at Carnatic Cafe: South Indian, all vegetarian, and easy to "
-            "order for a crowd. The open-air lane at 32nd Avenue is a three-minute walk on if you want "
-            "something sweet, and it stays open late."
+            "order for a crowd. 32nd Avenue itself is an open-air lane of cafes and shops that stays "
+            "open late, if you want something sweet after dinner."
         ),
         created_at=CREATED_AT,
         stops=[
@@ -456,7 +456,7 @@ QUESTS: list[Quest] = [
                 time(17, 0),
                 time(18, 15),
                 "Pizza is the dinner nobody at the table argues with, and after the trampolines nobody wants a long menu. Order for sharing and get one more than seems sensible.",
-                            ),
+            ),
         ],
     ),
 ]
