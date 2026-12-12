@@ -445,6 +445,30 @@ verified in a real browser before push.
       and the live API does not accept a browser on localhost. The request
       Change plan sends is built by the same function as the home sheet's.
 
+19. **Hand-made quests of mixed lengths (Dec 2026).** The catalogue was
+    always three stops, and two Gurgaon quests never left one building.
+    Eight quests were cut to two stops by dropping the filler or the far
+    stop: Locked In on Road 36, Banjara Quiet Hours, HITEC City Game Night,
+    Lalbagh Light, Modern Art, Puzzle Room, Sohna Road (now "Jump, Then
+    Pizza") and On Ice, Then Lunch (now skating in Ambience Mall, lunch at
+    Burma Burma in CyberHub). A dropped place stays as one plain sentence
+    at the end of the narrative. "CyberHub, in the Right Order" was removed
+    and its id (`20000000-0000-4000-8000-000000000011`) is retired: do not
+    reuse it. Gurgaon has seven quests (two dates) until a new date is
+    written; the tests say so on purpose.
+    - Tests: no quest keeps all its stops in one building (read from the
+      address), and each city has at least two two-stop quests.
+    - Plan pages: `gurgaon/cyberhub-in-the-right-order` forwards to
+      `/guides/gurgaon/`, and the old Sohna Road address forwards to the new
+      one (`LEGACY_REDIRECTS`). The other addresses are unchanged.
+    - Someone who saved a changed quest earlier keeps their saved copy:
+      saved quests are stored whole in the browser. The retired quest's
+      link (`/quest/<id>`) shows "Quest unavailable" unless the browser
+      holds a saved copy.
+    - `verify_curated --saved ... --offline` could not cover Mystery Rooms
+      (both cities), Chutneys, the gallery and The Only Place, ISKATE or
+      Carnatic Cafe: their hours were not in the 28 Nov file.
+
 Also merged during this period (by the owner, not this engagement):
 **`51645a2`** — dark editorial share-card redesign PR + `/api/quest-og`
 crawler preview function.

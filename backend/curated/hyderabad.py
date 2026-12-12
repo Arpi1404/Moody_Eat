@@ -233,14 +233,14 @@ QUESTS: list[Quest] = [
         title="HITEC City Game Night",
         audience_line="For the group that can never agree on what to do.",
         occasion=Occasion.friends,
-        total_duration_minutes=270,
+        total_duration_minutes=210,
         total_cost_estimate=CostEstimate.mid,
         narrative=(
             "For the group that says 'let's just hang' but never agrees on what. Smaaash takes "
             "care of the first hour and a half — bowling, arcade machines, VR; whoever loses pays "
-            "for the first round. Am Aha is one floor down: Telugu food done properly, with a bar, "
-            "which settles the where-do-we-eat argument before it starts. Finish a short walk from "
-            "the mall at Akan, a brewpub with house beers and enough room that nobody has to stand."
+            "for the first round. Finish a short walk from the mall at Akan, a brewpub with house beers "
+            "and enough room that nobody has to stand. You can eat there as well as drink. Am Aha is "
+            "one floor down from Smaaash if you'd rather have Telugu food with a bar."
         ),
         created_at=CREATED_AT,
         stops=[
@@ -259,25 +259,7 @@ QUESTS: list[Quest] = [
                 time(18, 0),
                 time(19, 30),
                 "Bowling, arcade and VR under one roof on the mall's top floor — it gives a mixed group something to do with their hands before anyone has to make conversation.",
-                travel_to_next_minutes=4,
-                travel_mode=TravelMode.walking,
-            ),
-            stop(
-                place(
-                    "ChIJ9VO8kviRyzsRGOR_Ak74IA8",
-                    "Am Aha Telugu Kitchen and Bar",
-                    "4th Floor, Inorbit Mall, HITEC City, Madhapur, Hyderabad 500081",
-                    17.4338,
-                    78.3863,
-                    4.7,
-                    ["south_indian_restaurant", "indian_restaurant", "restaurant"],
-                    user_ratings_total=4419,
-                ),
-                StopCategory.restaurant,
-                time(19, 34),
-                time(21, 10),
-                "One of the highest-rated tables in the mall, and for once it's regional — Telugu staples built for sharing, plus a bar, so nobody has to compromise.",
-                travel_to_next_minutes=6,
+                travel_to_next_minutes=8,
                 travel_mode=TravelMode.walking,
             ),
             stop(
@@ -292,9 +274,9 @@ QUESTS: list[Quest] = [
                     user_ratings_total=5266,
                 ),
                 StopCategory.bar,
-                time(21, 16),
-                time(22, 30),
-                "A proper brewpub a couple of minutes from the mall doors, open till midnight and till 1am on Fridays and Saturdays — order a tasting flight for the table instead of arguing over pints.",
+                time(19, 40),
+                time(21, 30),
+                "A proper brewpub a short walk from the mall, open till midnight and till 1am on Fridays and Saturdays. It serves food as well as beer, so dinner can happen here. Order a tasting flight for the table.",
             ),
         ],
     ),
@@ -372,14 +354,14 @@ QUESTS: list[Quest] = [
         title="Locked In on Road 36",
         audience_line="For friends who'd rather crack a puzzle than sit at a bar.",
         occasion=Occasion.friends,
-        total_duration_minutes=195,
+        total_duration_minutes=145,
         total_cost_estimate=CostEstimate.mid,
         narrative=(
             "A late start for friends who'd rather do something than sit over drinks. Begin at Mystery "
             "Rooms, where you get about an hour to work your way out of a locked room and everyone finds "
             "out who takes charge. Head along Road 36 to Chutneys for steamed dosas and the row of "
-            "chutneys the place is named for, which gives you a table to argue about the last clue. Then "
-            "Cream Stone, close by, for ice cream before it shuts at eleven."
+            "chutneys the place is named for, which gives you a table to argue about the last clue. Cream "
+            "Stone is a five-minute walk on if you want ice cream, and it shuts at eleven."
         ),
         created_at=CREATED_AT,
         stops=[
@@ -416,24 +398,6 @@ QUESTS: list[Quest] = [
                 time(20, 40),
                 time(21, 40),
                 "All vegetarian, and the steamed dosa is the thing to try. Order a few plates for the middle of the table and taste every chutney before anyone picks a favourite.",
-                travel_to_next_minutes=5,
-                travel_mode=TravelMode.walking,
-            ),
-            stop(
-                place(
-                    "ChIJ91yvFUiRyzsRu0xxJudkYGI",
-                    "Cream Stone",
-                    "Sami Complex, Jubilee Hills, Hyderabad 500033",
-                    17.4307,
-                    78.4079,
-                    4.3,
-                    ["ice_cream_shop", "dessert_restaurant", "cafe"],
-                    user_ratings_total=2641,
-                ),
-                StopCategory.cafe,
-                time(21, 45),
-                time(22, 30),
-                "One each, or two to fight over. It closes at eleven, so don't let dinner run long, and finish the post-mortem on the way out.",
             ),
         ],
     ),
@@ -443,14 +407,14 @@ QUESTS: list[Quest] = [
         title="Banjara Quiet Hours",
         audience_line="For time alone with good coffee, green paths and chai.",
         occasion=Occasion.solo,
-        total_duration_minutes=230,
+        total_duration_minutes=150,
         total_cost_estimate=CostEstimate.mid,
         narrative=(
             "A solo route built around the small luxuries Hyderabad does well: good coffee, public "
             "greenery, neighbourhood chai. Roastery for an hour with a book — the garden tables are "
             "forgiving and nobody rushes you out. KBR is actual forest in the middle of the city; "
-            "peacocks if you're lucky. Niloufer's tea is the unfussy reward — you stand at the "
-            "counter, you don't sit, you watch the city do its evening commute."
+            "peacocks if you're lucky. Cafe Niloufer is a 35 minute drive across town for Irani chai "
+            "at the counter, and it stays open till 1am."
         ),
         created_at=CREATED_AT,
         stops=[
@@ -486,23 +450,6 @@ QUESTS: list[Quest] = [
                 time(16, 38),
                 time(18, 0),
                 "A walking loop through real forest, peacocks included. Evening entry runs 4 to 6:30pm, so this is the one stop with a clock on it.",
-                travel_to_next_minutes=35,
-            ),
-            stop(
-                place(
-                    "ChIJVy0-aGiXyzsRWMiIWZ1fC30",
-                    "Cafe Niloufer",
-                    "Red Hills Road, Lakdikapul, Hyderabad 500004",
-                    17.4007,
-                    78.4628,
-                    4.4,
-                    ["cafe", "bakery"],
-                    user_ratings_total=25611,
-                ),
-                StopCategory.cafe,
-                time(18, 35),
-                time(19, 20),
-                "Stand at the counter for Irani chai and Osmania biscuits — the standing crowd is the regulars. Open till 1am, so there's no hurry getting across town.",
             ),
         ],
     ),

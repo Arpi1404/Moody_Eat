@@ -1,6 +1,6 @@
-"""Gurgaon — eight hand-authored quests against real venues.
+"""Gurgaon — seven hand-authored quests against real venues.
 
-Three date, three friends, one solo, one family; no venue appears twice. Place
+Two date, three friends, one solo, one family; no venue appears twice. Place
 names, addresses and coordinates are accurate, ratings and review counts
 reflect each venue's Google Maps profile at the time of writing, and every
 provider_id is a real Google Place ID (checked by scripts/verify_curated.py).
@@ -16,77 +16,6 @@ from models import ClosedDay, CostEstimate, Occasion, Quest, StopCategory, Trave
 
 QUESTS: list[Quest] = [
     # ── DATE ──
-    Quest(
-        id=uuid.UUID("20000000-0000-4000-8000-000000000011"),
-        title="CyberHub, in the Right Order",
-        audience_line="For a date that wants a plan, not a queue.",
-        occasion=Occasion.date,
-        total_duration_minutes=200,
-        total_cost_estimate=CostEstimate.mid,
-        narrative=(
-            "CyberHub is easy to do badly: wander in at eight, join a queue, settle for whichever "
-            "chain has a table. Do it in this order instead. A drink first at Olly, because dinner "
-            "is dry — Burma Burma is vegetarian and pours no alcohol, and it's still one of the "
-            "best tables in the complex. Split the samosa soup, the tea leaf salad and a khow "
-            "suey, then walk it off across the courtyard to The Big Chill's dessert counter for a "
-            "slice of something you'll pretend to share."
-        ),
-        created_at=CREATED_AT,
-        stops=[
-            stop(
-                place(
-                    "ChIJt7k-XjgZDTkRz4b0XF5ozDk",
-                    "Olly",
-                    "First Floor, DLF CyberHub, DLF Cyber City, Gurugram 122002",
-                    28.4947,
-                    77.0882,
-                    4.3,
-                    ["cafe", "italian_restaurant"],
-                    user_ratings_total=1007,
-                ),
-                StopCategory.bar,
-                time(18, 0),
-                time(19, 5),
-                "The Olive group's all-day cafe-bar, upstairs and a notch calmer than the ground-floor chains. Get the drink in now — the next stop doesn't pour.",
-                travel_to_next_minutes=3,
-                travel_mode=TravelMode.walking,
-            ),
-            stop(
-                place(
-                    "ChIJF6QrXDgZDTkRXOymqHJU35o",
-                    "Burma Burma Restaurant & Tea Room",
-                    "Ground Floor, DLF CyberHub, DLF Cyber City, Gurugram 122002",
-                    28.4946,
-                    77.0885,
-                    4.6,
-                    ["burmese_restaurant", "tea_house", "restaurant"],
-                    user_ratings_total=3782,
-                ),
-                StopCategory.restaurant,
-                time(19, 8),
-                time(20, 40),
-                "Nothing like the menus around it: samosa soup, tea leaf salad, khow suey, and a tea list worth reading. Dinner service starts at 6:30 and tables go fast, so book.",
-                travel_to_next_minutes=3,
-                travel_mode=TravelMode.walking,
-            ),
-            stop(
-                place(
-                    "ChIJ_6-KOpwfDTkRd-BEi_zLNfM",
-                    "The Big Chill Cakery & Creamery",
-                    "Ground Floor, DLF CyberHub, DLF Cyber City, Gurugram 122002",
-                    28.4949,
-                    77.0885,
-                    4.3,
-                    ["bakery", "food_store"],
-                    user_ratings_total=595,
-                ),
-                StopCategory.cafe,
-                time(20, 43),
-                time(21, 20),
-                "Dessert only, which is the point — the blueberry cheesecake or the Mississippi mud pie, taken out into the courtyard while the amphitheatre crowd does its thing.",
-            ),
-        ],
-    ),
     Quest(
         id=uuid.UUID("20000000-0000-4000-8000-000000000012"),
         title="Golf Course Road, Dressed Up",
@@ -162,14 +91,15 @@ QUESTS: list[Quest] = [
         title="On Ice, Then Lunch",
         audience_line="For a daytime date that would rather wobble before it sits.",
         occasion=Occasion.date,
-        total_duration_minutes=200,
+        total_duration_minutes=165,
         total_cost_estimate=CostEstimate.splurge,
         narrative=(
-            "A daytime date that stays under one roof. Be at ISKATE, on the sixth floor of Ambience Mall, "
-            "as it opens at noon, and get on the ice before lunch. Whoever finds their feet first does "
-            "the steadying. Then head down to Punjab Grill for a long North Indian lunch with the dal "
-            "makhani in the middle, and finish on the ground floor at PAUL, a French bakery, with "
-            "something sweet and coffee while you argue over who fell more gracefully."
+            "A daytime date with the skating first and lunch after. Be at ISKATE, on the sixth floor of "
+            "Ambience Mall, as it opens at noon, and get on the ice before lunch. Whoever finds their "
+            "feet first does the steadying. Then drive to Burma Burma in DLF CyberHub for a long lunch "
+            "of samosa soup, tea leaf salad and khow suey. It is vegetarian and pours no alcohol. The "
+            "Big Chill's dessert counter is a three-minute walk on from Burma Burma if you want "
+            "something sweet."
         ),
         created_at=CREATED_AT,
         stops=[
@@ -188,43 +118,24 @@ QUESTS: list[Quest] = [
                 time(12, 0),
                 time(13, 5),
                 "An indoor rink, so the weather doesn't come into it. Skating is sold in time slots: book the first you can, and bring a warm layer, because a rink is a cold room. Hold the rail as long as you like.",
-                travel_to_next_minutes=5,
-                travel_mode=TravelMode.walking,
+                travel_to_next_minutes=15,
             ),
             stop(
                 place(
-                    "ChIJD-UYiE4ZDTkRxSzteYNsIk4",
-                    "Punjab Grill",
-                    "Level 3, Ambience Mall, NH 48, Gurugram 122010",
-                    28.5031,
-                    77.0975,
-                    4.7,
-                    ["north_indian_restaurant", "restaurant"],
-                    user_ratings_total=9051,
+                    "ChIJF6QrXDgZDTkRXOymqHJU35o",
+                    "Burma Burma Restaurant & Tea Room",
+                    "Ground Floor, DLF CyberHub, DLF Cyber City, Gurugram 122002",
+                    28.4946,
+                    77.0885,
+                    4.6,
+                    ["burmese_restaurant", "tea_house", "restaurant"],
+                    user_ratings_total=3782,
                 ),
                 StopCategory.restaurant,
-                time(13, 15),
-                time(14, 35),
-                "Order the dal makhani for the table, with garlic naan and a plate of kebabs to start, and share all of it. Your legs will be glad of the sit, so don't rush the second naan.",
-                travel_to_next_minutes=8,
-                travel_mode=TravelMode.walking,
-            ),
-            stop(
-                place(
-                    "ChIJDZn_h_sZDTkR1xJSxz18B7E",
-                    "PAUL",
-                    "Ground Floor, Ambience Mall, NH 48, Gurugram 122010",
-                    28.5058,
-                    77.0961,
-                    4.1,
-                    ["cafe", "bakery"],
-                    user_ratings_total=3252,
-                ),
-                StopCategory.cafe,
+                time(13, 20),
                 time(14, 45),
-                time(15, 20),
-                "A French bakery and cafe on the ground floor, on your way out. Choose one pastry each, swap halfway through, and decide who picked better.",
-            ),
+                "Nothing like the menus around it: samosa soup, tea leaf salad, khow suey, and a tea list worth reading. Lunch runs 12 to 3:30pm on weekdays and to 4pm at weekends, and tables go fast, so book.",
+                            ),
         ],
     ),
     # ── FRIENDS ──
@@ -375,14 +286,14 @@ QUESTS: list[Quest] = [
         title="Puzzle Room, Then Dosas",
         audience_line="For friends who'd rather argue over dosas than another round.",
         occasion=Occasion.friends,
-        total_duration_minutes=240,
+        total_duration_minutes=185,
         total_cost_estimate=CostEstimate.mid,
         narrative=(
             "A friends plan that never needs a pitcher. Start at Mystery Rooms on Golf Course Road and "
             "spend an hour finding out who reads the clues and who just rattles the furniture. Then drive "
             "across to 32nd Avenue for dinner at Carnatic Cafe: South Indian, all vegetarian, and easy to "
-            "order for a crowd. When the plates are cleared, step outside and walk the open-air lane, "
-            "picking up something sweet on the way."
+            "order for a crowd. The open-air lane at 32nd Avenue is a three-minute walk on if you want "
+            "something sweet, and it stays open late."
         ),
         created_at=CREATED_AT,
         stops=[
@@ -418,24 +329,6 @@ QUESTS: list[Quest] = [
                 time(18, 20),
                 time(19, 35),
                 "Order dosas and a few things to pass around, with filter coffee to finish. It fills up in the evening and there can be a wait, so don't linger on the way over.",
-                travel_to_next_minutes=3,
-                travel_mode=TravelMode.walking,
-            ),
-            stop(
-                place(
-                    "ChIJYxeFb08YDTkRDNXoZQqcpVU",
-                    "32nd Avenue",
-                    "NH 48, Sector 15, Gurugram 122001",
-                    28.4617,
-                    77.0501,
-                    4.6,
-                    ["tourist_attraction"],
-                    user_ratings_total=28900,
-                ),
-                StopCategory.attraction,
-                time(19, 40),
-                time(20, 30),
-                "An open-air street of cafes and shops that's free to wander. Pick up a dessert and do a slow lap — it stays open late, so the evening ends when the group does.",
             ),
         ],
     ),
@@ -516,19 +409,18 @@ QUESTS: list[Quest] = [
     # ── FAMILY ──
     Quest(
         id=uuid.UUID("20000000-0000-4000-8000-000000000016"),
-        title="Sohna Road: Jump, Bowl, Pizza",
+        title="Sohna Road: Jump, Then Pizza",
         audience_line="For families with kids who need to bounce before they sit.",
         occasion=Occasion.family,
-        total_duration_minutes=270,
+        total_duration_minutes=165,
         total_cost_estimate=CostEstimate.mid,
         narrative=(
             "A family evening that keeps moving, so nobody ends up bored in a food court. Start at "
             "SkyJumper on Sohna Road, where more than a hundred trampolines take the edge off the "
-            "kids before anyone asks them to sit still. A short drive south, Airia Mall settles "
-            "the family rivalry over a game of bowling at Smaaash — the one sport grandparents and "
-            "eight-year-olds lose at equally. Then across to Joy Street for pizza at Tossin, and "
-            "one last stop at Dach & Nona, because an evening like this is supposed to end with "
-            "ice cream."
+            "kids before anyone asks them to sit still. Then across to Joy Street for pizza at "
+            "Tossin. Smaaash at Airia Mall is a short drive south of SkyJumper if the family wants a "
+            "game of bowling. Dach & Nona is an ice-cream shop a few minutes from Joy Street, open "
+            "till midnight."
         ),
         created_at=CREATED_AT,
         stops=[
@@ -551,23 +443,6 @@ QUESTS: list[Quest] = [
             ),
             stop(
                 place(
-                    "ChIJN_co5HMjDTkRp6zmZGWOKCg",
-                    "Smaaash Airia Mall",
-                    "2nd Floor, Airia Mall, Sohna Road, Sector 68, Gurugram 122101",
-                    28.3825,
-                    77.0528,
-                    4.6,
-                    ["bowling_alley", "sports_complex"],
-                    user_ratings_total=4634,
-                ),
-                StopCategory.activity,
-                time(17, 0),
-                time(18, 0),
-                "Bowling is the rare activity the whole family can play together, including whoever sat out the trampolines. One game is enough — the arcade machines are there if someone wants a rematch.",
-                travel_to_next_minutes=7,
-            ),
-            stop(
-                place(
                     "ChIJ86Qv_wkjDTkRxLAEP8grZl0",
                     "Tossin Pizza",
                     "Ground Floor, AIPL Joy Street, Sector 66, Gurugram 122101",
@@ -578,27 +453,10 @@ QUESTS: list[Quest] = [
                     user_ratings_total=617,
                 ),
                 StopCategory.restaurant,
-                time(18, 7),
-                time(19, 20),
-                "Pizza is the dinner nobody at the table argues with, and after two activities nobody wants a long menu. Order for sharing and get one more than seems sensible.",
-                travel_to_next_minutes=5,
-            ),
-            stop(
-                place(
-                    "ChIJqVkfl3IjDTkRwxZ8KoHXRZ0",
-                    "Dach & Nona, The Ice Cream Factory",
-                    "Ramgarh Road, opposite M3M Urbana Premium, Gurugram 122101",
-                    28.3912,
-                    77.0677,
-                    4.8,
-                    ["ice_cream_shop", "dessert_shop"],
-                    user_ratings_total=460,
-                ),
-                StopCategory.cafe,
-                time(19, 25),
-                time(20, 0),
-                "A proper ice-cream shop a few minutes from Joy Street, not a mall kiosk, and open till midnight. Let everyone choose their own and call it a night.",
-            ),
+                time(17, 0),
+                time(18, 15),
+                "Pizza is the dinner nobody at the table argues with, and after the trampolines nobody wants a long menu. Order for sharing and get one more than seems sensible.",
+                            ),
         ],
     ),
 ]

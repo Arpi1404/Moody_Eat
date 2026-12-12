@@ -419,45 +419,9 @@
               "category": "activity",
               "time_block_start": "18:00:00",
               "time_block_end": "19:30:00",
-              "travel_to_next_minutes": 4,
+              "travel_to_next_minutes": 8,
               "travel_mode": "walking",
               "why_this_place": "Bowling, arcade and VR under one roof on the mall's top floor — it gives a mixed group something to do with their hands before anyone has to make conversation.",
-              "est_cost_per_person_min_inr": null,
-              "est_cost_per_person_max_inr": null,
-              "price_source": null
-            },
-            {
-              "place": {
-                "name": "Am Aha Telugu Kitchen and Bar",
-                "address": "4th Floor, Inorbit Mall, HITEC City, Madhapur, Hyderabad 500081",
-                "lat": 17.4338,
-                "lng": 78.3863,
-                "distance_meters": 0.0,
-                "rating": 4.7,
-                "user_ratings_total": 4419,
-                "price_level": null,
-                "price_range_start_inr": null,
-                "price_range_end_inr": null,
-                "business_status": "OPERATIONAL",
-                "types": [
-                  "south_indian_restaurant",
-                  "indian_restaurant",
-                  "restaurant"
-                ],
-                "primary_type": null,
-                "provider_id": "ChIJ9VO8kviRyzsRGOR_Ak74IA8",
-                "opens_today": null,
-                "closes_today": null,
-                "open_24h_today": false,
-                "phone": null,
-                "website": null
-              },
-              "category": "restaurant",
-              "time_block_start": "19:34:00",
-              "time_block_end": "21:10:00",
-              "travel_to_next_minutes": 6,
-              "travel_mode": "walking",
-              "why_this_place": "One of the highest-rated tables in the mall, and for once it's regional — Telugu staples built for sharing, plus a bar, so nobody has to compromise.",
               "est_cost_per_person_min_inr": null,
               "est_cost_per_person_max_inr": null,
               "price_source": null
@@ -488,17 +452,17 @@
                 "website": null
               },
               "category": "bar",
-              "time_block_start": "21:16:00",
-              "time_block_end": "22:30:00",
+              "time_block_start": "19:40:00",
+              "time_block_end": "21:30:00",
               "travel_to_next_minutes": null,
               "travel_mode": null,
-              "why_this_place": "A proper brewpub a couple of minutes from the mall doors, open till midnight and till 1am on Fridays and Saturdays — order a tasting flight for the table instead of arguing over pints.",
+              "why_this_place": "A proper brewpub a short walk from the mall, open till midnight and till 1am on Fridays and Saturdays. It serves food as well as beer, so dinner can happen here. Order a tasting flight for the table.",
               "est_cost_per_person_min_inr": null,
               "est_cost_per_person_max_inr": null,
               "price_source": null
             }
           ],
-          "total_duration_minutes": 270,
+          "total_duration_minutes": 210,
           "total_cost_estimate": "mid",
           "est_total_per_person_min_inr": null,
           "est_total_per_person_max_inr": null,
@@ -506,7 +470,7 @@
           "audience_line": "For the group that can never agree on what to do.",
           "created_by": null,
           "origin": "curated",
-          "narrative": "For the group that says 'let's just hang' but never agrees on what. Smaaash takes care of the first hour and a half — bowling, arcade machines, VR; whoever loses pays for the first round. Am Aha is one floor down: Telugu food done properly, with a bar, which settles the where-do-we-eat argument before it starts. Finish a short walk from the mall at Akan, a brewpub with house beers and enough room that nobody has to stand.",
+          "narrative": "For the group that says 'let's just hang' but never agrees on what. Smaaash takes care of the first hour and a half — bowling, arcade machines, VR; whoever loses pays for the first round. Finish a short walk from the mall at Akan, a brewpub with house beers and enough room that nobody has to stand. You can eat there as well as drink. Am Aha is one floor down from Smaaash if you'd rather have Telugu food with a bar.",
           "created_at": "2026-05-05T18:00:00"
         },
         {
@@ -699,51 +663,15 @@
               "category": "restaurant",
               "time_block_start": "20:40:00",
               "time_block_end": "21:40:00",
-              "travel_to_next_minutes": 5,
-              "travel_mode": "walking",
-              "why_this_place": "All vegetarian, and the steamed dosa is the thing to try. Order a few plates for the middle of the table and taste every chutney before anyone picks a favourite.",
-              "est_cost_per_person_min_inr": null,
-              "est_cost_per_person_max_inr": null,
-              "price_source": null
-            },
-            {
-              "place": {
-                "name": "Cream Stone",
-                "address": "Sami Complex, Jubilee Hills, Hyderabad 500033",
-                "lat": 17.4307,
-                "lng": 78.4079,
-                "distance_meters": 0.0,
-                "rating": 4.3,
-                "user_ratings_total": 2641,
-                "price_level": null,
-                "price_range_start_inr": null,
-                "price_range_end_inr": null,
-                "business_status": "OPERATIONAL",
-                "types": [
-                  "ice_cream_shop",
-                  "dessert_restaurant",
-                  "cafe"
-                ],
-                "primary_type": null,
-                "provider_id": "ChIJ91yvFUiRyzsRu0xxJudkYGI",
-                "opens_today": null,
-                "closes_today": null,
-                "open_24h_today": false,
-                "phone": null,
-                "website": null
-              },
-              "category": "cafe",
-              "time_block_start": "21:45:00",
-              "time_block_end": "22:30:00",
               "travel_to_next_minutes": null,
               "travel_mode": null,
-              "why_this_place": "One each, or two to fight over. It closes at eleven, so don't let dinner run long, and finish the post-mortem on the way out.",
+              "why_this_place": "All vegetarian, and the steamed dosa is the thing to try. Order a few plates for the middle of the table and taste every chutney before anyone picks a favourite.",
               "est_cost_per_person_min_inr": null,
               "est_cost_per_person_max_inr": null,
               "price_source": null
             }
           ],
-          "total_duration_minutes": 195,
+          "total_duration_minutes": 145,
           "total_cost_estimate": "mid",
           "est_total_per_person_min_inr": null,
           "est_total_per_person_max_inr": null,
@@ -751,7 +679,7 @@
           "audience_line": "For friends who'd rather crack a puzzle than sit at a bar.",
           "created_by": null,
           "origin": "curated",
-          "narrative": "A late start for friends who'd rather do something than sit over drinks. Begin at Mystery Rooms, where you get about an hour to work your way out of a locked room and everyone finds out who takes charge. Head along Road 36 to Chutneys for steamed dosas and the row of chutneys the place is named for, which gives you a table to argue about the last clue. Then Cream Stone, close by, for ice cream before it shuts at eleven.",
+          "narrative": "A late start for friends who'd rather do something than sit over drinks. Begin at Mystery Rooms, where you get about an hour to work your way out of a locked room and everyone finds out who takes charge. Head along Road 36 to Chutneys for steamed dosas and the row of chutneys the place is named for, which gives you a table to argue about the last clue. Cream Stone is a five-minute walk on if you want ice cream, and it shuts at eleven.",
           "created_at": "2026-05-05T18:00:00"
         },
         {
@@ -823,50 +751,15 @@
               "category": "attraction",
               "time_block_start": "16:38:00",
               "time_block_end": "18:00:00",
-              "travel_to_next_minutes": 35,
-              "travel_mode": "driving",
-              "why_this_place": "A walking loop through real forest, peacocks included. Evening entry runs 4 to 6:30pm, so this is the one stop with a clock on it.",
-              "est_cost_per_person_min_inr": null,
-              "est_cost_per_person_max_inr": null,
-              "price_source": null
-            },
-            {
-              "place": {
-                "name": "Cafe Niloufer",
-                "address": "Red Hills Road, Lakdikapul, Hyderabad 500004",
-                "lat": 17.4007,
-                "lng": 78.4628,
-                "distance_meters": 0.0,
-                "rating": 4.4,
-                "user_ratings_total": 25611,
-                "price_level": null,
-                "price_range_start_inr": null,
-                "price_range_end_inr": null,
-                "business_status": "OPERATIONAL",
-                "types": [
-                  "cafe",
-                  "bakery"
-                ],
-                "primary_type": null,
-                "provider_id": "ChIJVy0-aGiXyzsRWMiIWZ1fC30",
-                "opens_today": null,
-                "closes_today": null,
-                "open_24h_today": false,
-                "phone": null,
-                "website": null
-              },
-              "category": "cafe",
-              "time_block_start": "18:35:00",
-              "time_block_end": "19:20:00",
               "travel_to_next_minutes": null,
               "travel_mode": null,
-              "why_this_place": "Stand at the counter for Irani chai and Osmania biscuits — the standing crowd is the regulars. Open till 1am, so there's no hurry getting across town.",
+              "why_this_place": "A walking loop through real forest, peacocks included. Evening entry runs 4 to 6:30pm, so this is the one stop with a clock on it.",
               "est_cost_per_person_min_inr": null,
               "est_cost_per_person_max_inr": null,
               "price_source": null
             }
           ],
-          "total_duration_minutes": 230,
+          "total_duration_minutes": 150,
           "total_cost_estimate": "mid",
           "est_total_per_person_min_inr": null,
           "est_total_per_person_max_inr": null,
@@ -874,7 +767,7 @@
           "audience_line": "For time alone with good coffee, green paths and chai.",
           "created_by": null,
           "origin": "curated",
-          "narrative": "A solo route built around the small luxuries Hyderabad does well: good coffee, public greenery, neighbourhood chai. Roastery for an hour with a book — the garden tables are forgiving and nobody rushes you out. KBR is actual forest in the middle of the city; peacocks if you're lucky. Niloufer's tea is the unfussy reward — you stand at the counter, you don't sit, you watch the city do its evening commute.",
+          "narrative": "A solo route built around the small luxuries Hyderabad does well: good coffee, public greenery, neighbourhood chai. Roastery for an hour with a book — the garden tables are forgiving and nobody rushes you out. KBR is actual forest in the middle of the city; peacocks if you're lucky. Cafe Niloufer is a 35 minute drive across town for Irani chai at the counter, and it stays open till 1am.",
           "created_at": "2026-05-05T18:00:00"
         },
         {
@@ -1037,46 +930,11 @@
                 "website": null
               },
               "category": "attraction",
-              "time_block_start": "16:45:00",
-              "time_block_end": "18:00:00",
-              "travel_to_next_minutes": 10,
+              "time_block_start": "17:15:00",
+              "time_block_end": "18:30:00",
+              "travel_to_next_minutes": 14,
               "travel_mode": "walking",
               "why_this_place": "Do the Glass House loop first, then climb the rock with the old watchtower for sunset — the one view in the city worth timing an evening around. Gates close at seven, so don't start late.",
-              "est_cost_per_person_min_inr": null,
-              "est_cost_per_person_max_inr": null,
-              "price_source": null
-            },
-            {
-              "place": {
-                "name": "MTR (Mavalli Tiffin Rooms)",
-                "address": "14 Lalbagh Road, Mavalli, Bengaluru 560027",
-                "lat": 12.9552,
-                "lng": 77.5856,
-                "distance_meters": 0.0,
-                "rating": 4.3,
-                "user_ratings_total": 40071,
-                "price_level": null,
-                "price_range_start_inr": null,
-                "price_range_end_inr": null,
-                "business_status": "OPERATIONAL",
-                "types": [
-                  "vegetarian_restaurant",
-                  "south_indian_restaurant"
-                ],
-                "primary_type": null,
-                "provider_id": "ChIJaaWjpN0VrjsRAsmfiafDlN4",
-                "opens_today": null,
-                "closes_today": null,
-                "open_24h_today": false,
-                "phone": null,
-                "website": null
-              },
-              "category": "restaurant",
-              "time_block_start": "18:10:00",
-              "time_block_end": "19:00:00",
-              "travel_to_next_minutes": 7,
-              "travel_mode": "driving",
-              "why_this_place": "The original Mavalli Tiffin Rooms, not a mall branch — filter coffee in silver tumblers and the rava idli this kitchen is credited with inventing. Order light; you're eating again in twenty minutes.",
               "est_cost_per_person_min_inr": null,
               "est_cost_per_person_max_inr": null,
               "price_source": null
@@ -1107,8 +965,8 @@
                 "website": null
               },
               "category": "restaurant",
-              "time_block_start": "19:07:00",
-              "time_block_end": "20:15:00",
+              "time_block_start": "18:45:00",
+              "time_block_end": "20:00:00",
               "travel_to_next_minutes": null,
               "travel_mode": null,
               "why_this_place": "A whole street of vegetarian stalls beats any single restaurant for a date — you share everything and nobody commits to a menu. Butter-soaked dosas, hot holige, and gulkand over ice cream to finish.",
@@ -1117,22 +975,15 @@
               "price_source": null
             }
           ],
-          "total_duration_minutes": 210,
+          "total_duration_minutes": 165,
           "total_cost_estimate": "cheap",
           "est_total_per_person_min_inr": null,
           "est_total_per_person_max_inr": null,
           "weather_note": null,
-          "closed_days": [
-            {
-              "stop_index": 1,
-              "place_id": "ChIJaaWjpN0VrjsRAsmfiafDlN4",
-              "day": "monday"
-            }
-          ],
           "audience_line": "For two who'd share vegetarian plates, stall to stall.",
           "created_by": null,
           "origin": "curated",
-          "narrative": "South Bangalore, the way the city did date night before the breweries arrived. Walk Lalbagh in the last hour of light — the Glass House loop, then up the rock for the view — and come out by the main gate to MTR, where the coffee arrives in a silver tumbler and the rava idli is the house invention. Split one dosa, not two, because the real eating is ten minutes away at VV Puram: a single all-vegetarian lane where you graze stall to stall and argue about who found the better holige.",
+          "narrative": "South Bangalore, the way the city did date night before the breweries arrived. Walk Lalbagh in the last hour of light — the Glass House loop, then up the rock for the view — and then go on to VV Puram, a single all-vegetarian lane where you graze stall to stall. MTR is a ten-minute walk from Lalbagh if you want filter coffee in a silver tumbler and the rava idli.",
           "created_at": "2026-05-05T18:00:00"
         },
         {
@@ -1332,50 +1183,15 @@
               "category": "restaurant",
               "time_block_start": "13:00:00",
               "time_block_end": "14:20:00",
-              "travel_to_next_minutes": 17,
-              "travel_mode": "walking",
-              "why_this_place": "Known for its steaks and apple pie, so order one big thing each and share the pie. Lunch stops a little after three and the doors don't reopen until seven.",
-              "est_cost_per_person_min_inr": null,
-              "est_cost_per_person_max_inr": null,
-              "price_source": null
-            },
-            {
-              "place": {
-                "name": "Lakeview Milk Bar",
-                "address": "89 MG Road, Bengaluru 560001",
-                "lat": 12.9759,
-                "lng": 77.6038,
-                "distance_meters": 0.0,
-                "rating": 4.1,
-                "user_ratings_total": 12407,
-                "price_level": null,
-                "price_range_start_inr": null,
-                "price_range_end_inr": null,
-                "business_status": "OPERATIONAL",
-                "types": [
-                  "ice_cream_shop",
-                  "dessert_shop"
-                ],
-                "primary_type": null,
-                "provider_id": "ChIJXxn4iXwWrjsR7mjtEslOP8I",
-                "opens_today": null,
-                "closes_today": null,
-                "open_24h_today": false,
-                "phone": null,
-                "website": null
-              },
-              "category": "cafe",
-              "time_block_start": "14:40:00",
-              "time_block_end": "15:15:00",
               "travel_to_next_minutes": null,
               "travel_mode": null,
-              "why_this_place": "Order one sundae and two spoons. It stays open late into the night, so there's no clock on the end of this one.",
+              "why_this_place": "Known for its steaks and apple pie, so order one big thing each and share the pie. Lunch stops a little after three and the doors don't reopen until seven.",
               "est_cost_per_person_min_inr": null,
               "est_cost_per_person_max_inr": null,
               "price_source": null
             }
           ],
-          "total_duration_minutes": 255,
+          "total_duration_minutes": 200,
           "total_cost_estimate": "mid",
           "est_total_per_person_min_inr": null,
           "est_total_per_person_max_inr": null,
@@ -1390,7 +1206,7 @@
           "audience_line": "For a daytime date with time to look, eat and linger.",
           "created_by": null,
           "origin": "curated",
-          "narrative": "A daytime date with room to linger. Start at eleven at the National Gallery of Modern Art, a white mansion with sculpture standing in its garden — walk the galleries, then the lawn, and tell each other what you'd take home. Ride across town to The Only Place, an old-school steakhouse whose story goes back to 1965, for a lunch nobody needs to rush. Then stroll up to MG Road and finish at Lakeview Milk Bar, which has been serving ice cream since the 1930s.",
+          "narrative": "A daytime date with room to linger. Start at eleven at the National Gallery of Modern Art, a white mansion with sculpture standing in its garden — walk the galleries, then the lawn, and tell each other what you'd take home. Ride across town to The Only Place, an old-school steakhouse whose story goes back to 1965, for a lunch nobody needs to rush. Lakeview Milk Bar is a 17 minute walk up to MG Road if you want ice cream, and it stays open late.",
           "created_at": "2026-05-05T18:00:00"
         },
         {
@@ -2036,129 +1852,6 @@
       "name": "Gurgaon",
       "quests": [
         {
-          "id": "20000000-0000-4000-8000-000000000011",
-          "title": "CyberHub, in the Right Order",
-          "occasion": "date",
-          "stops": [
-            {
-              "place": {
-                "name": "Olly",
-                "address": "First Floor, DLF CyberHub, DLF Cyber City, Gurugram 122002",
-                "lat": 28.4947,
-                "lng": 77.0882,
-                "distance_meters": 0.0,
-                "rating": 4.3,
-                "user_ratings_total": 1007,
-                "price_level": null,
-                "price_range_start_inr": null,
-                "price_range_end_inr": null,
-                "business_status": "OPERATIONAL",
-                "types": [
-                  "cafe",
-                  "italian_restaurant"
-                ],
-                "primary_type": null,
-                "provider_id": "ChIJt7k-XjgZDTkRz4b0XF5ozDk",
-                "opens_today": null,
-                "closes_today": null,
-                "open_24h_today": false,
-                "phone": null,
-                "website": null
-              },
-              "category": "bar",
-              "time_block_start": "18:00:00",
-              "time_block_end": "19:05:00",
-              "travel_to_next_minutes": 3,
-              "travel_mode": "walking",
-              "why_this_place": "The Olive group's all-day cafe-bar, upstairs and a notch calmer than the ground-floor chains. Get the drink in now — the next stop doesn't pour.",
-              "est_cost_per_person_min_inr": null,
-              "est_cost_per_person_max_inr": null,
-              "price_source": null
-            },
-            {
-              "place": {
-                "name": "Burma Burma Restaurant & Tea Room",
-                "address": "Ground Floor, DLF CyberHub, DLF Cyber City, Gurugram 122002",
-                "lat": 28.4946,
-                "lng": 77.0885,
-                "distance_meters": 0.0,
-                "rating": 4.6,
-                "user_ratings_total": 3782,
-                "price_level": null,
-                "price_range_start_inr": null,
-                "price_range_end_inr": null,
-                "business_status": "OPERATIONAL",
-                "types": [
-                  "burmese_restaurant",
-                  "tea_house",
-                  "restaurant"
-                ],
-                "primary_type": null,
-                "provider_id": "ChIJF6QrXDgZDTkRXOymqHJU35o",
-                "opens_today": null,
-                "closes_today": null,
-                "open_24h_today": false,
-                "phone": null,
-                "website": null
-              },
-              "category": "restaurant",
-              "time_block_start": "19:08:00",
-              "time_block_end": "20:40:00",
-              "travel_to_next_minutes": 3,
-              "travel_mode": "walking",
-              "why_this_place": "Nothing like the menus around it: samosa soup, tea leaf salad, khow suey, and a tea list worth reading. Dinner service starts at 6:30 and tables go fast, so book.",
-              "est_cost_per_person_min_inr": null,
-              "est_cost_per_person_max_inr": null,
-              "price_source": null
-            },
-            {
-              "place": {
-                "name": "The Big Chill Cakery & Creamery",
-                "address": "Ground Floor, DLF CyberHub, DLF Cyber City, Gurugram 122002",
-                "lat": 28.4949,
-                "lng": 77.0885,
-                "distance_meters": 0.0,
-                "rating": 4.3,
-                "user_ratings_total": 595,
-                "price_level": null,
-                "price_range_start_inr": null,
-                "price_range_end_inr": null,
-                "business_status": "OPERATIONAL",
-                "types": [
-                  "bakery",
-                  "food_store"
-                ],
-                "primary_type": null,
-                "provider_id": "ChIJ_6-KOpwfDTkRd-BEi_zLNfM",
-                "opens_today": null,
-                "closes_today": null,
-                "open_24h_today": false,
-                "phone": null,
-                "website": null
-              },
-              "category": "cafe",
-              "time_block_start": "20:43:00",
-              "time_block_end": "21:20:00",
-              "travel_to_next_minutes": null,
-              "travel_mode": null,
-              "why_this_place": "Dessert only, which is the point — the blueberry cheesecake or the Mississippi mud pie, taken out into the courtyard while the amphitheatre crowd does its thing.",
-              "est_cost_per_person_min_inr": null,
-              "est_cost_per_person_max_inr": null,
-              "price_source": null
-            }
-          ],
-          "total_duration_minutes": 200,
-          "total_cost_estimate": "mid",
-          "est_total_per_person_min_inr": null,
-          "est_total_per_person_max_inr": null,
-          "weather_note": null,
-          "audience_line": "For a date that wants a plan, not a queue.",
-          "created_by": null,
-          "origin": "curated",
-          "narrative": "CyberHub is easy to do badly: wander in at eight, join a queue, settle for whichever chain has a table. Do it in this order instead. A drink first at Olly, because dinner is dry — Burma Burma is vegetarian and pours no alcohol, and it's still one of the best tables in the complex. Split the samosa soup, the tea leaf salad and a khow suey, then walk it off across the courtyard to The Big Chill's dessert counter for a slice of something you'll pretend to share.",
-          "created_at": "2026-05-05T18:00:00"
-        },
-        {
           "id": "20000000-0000-4000-8000-000000000012",
           "title": "Golf Course Road, Dressed Up",
           "occasion": "date",
@@ -2312,8 +2005,8 @@
               "category": "activity",
               "time_block_start": "12:00:00",
               "time_block_end": "13:05:00",
-              "travel_to_next_minutes": 5,
-              "travel_mode": "walking",
+              "travel_to_next_minutes": 15,
+              "travel_mode": "driving",
               "why_this_place": "An indoor rink, so the weather doesn't come into it. Skating is sold in time slots: book the first you can, and bring a warm layer, because a rink is a cold room. Hold the rail as long as you like.",
               "est_cost_per_person_min_inr": null,
               "est_cost_per_person_max_inr": null,
@@ -2321,23 +2014,24 @@
             },
             {
               "place": {
-                "name": "Punjab Grill",
-                "address": "Level 3, Ambience Mall, NH 48, Gurugram 122010",
-                "lat": 28.5031,
-                "lng": 77.0975,
+                "name": "Burma Burma Restaurant & Tea Room",
+                "address": "Ground Floor, DLF CyberHub, DLF Cyber City, Gurugram 122002",
+                "lat": 28.4946,
+                "lng": 77.0885,
                 "distance_meters": 0.0,
-                "rating": 4.7,
-                "user_ratings_total": 9051,
+                "rating": 4.6,
+                "user_ratings_total": 3782,
                 "price_level": null,
                 "price_range_start_inr": null,
                 "price_range_end_inr": null,
                 "business_status": "OPERATIONAL",
                 "types": [
-                  "north_indian_restaurant",
+                  "burmese_restaurant",
+                  "tea_house",
                   "restaurant"
                 ],
                 "primary_type": null,
-                "provider_id": "ChIJD-UYiE4ZDTkRxSzteYNsIk4",
+                "provider_id": "ChIJF6QrXDgZDTkRXOymqHJU35o",
                 "opens_today": null,
                 "closes_today": null,
                 "open_24h_today": false,
@@ -2345,52 +2039,17 @@
                 "website": null
               },
               "category": "restaurant",
-              "time_block_start": "13:15:00",
-              "time_block_end": "14:35:00",
-              "travel_to_next_minutes": 8,
-              "travel_mode": "walking",
-              "why_this_place": "Order the dal makhani for the table, with garlic naan and a plate of kebabs to start, and share all of it. Your legs will be glad of the sit, so don't rush the second naan.",
-              "est_cost_per_person_min_inr": null,
-              "est_cost_per_person_max_inr": null,
-              "price_source": null
-            },
-            {
-              "place": {
-                "name": "PAUL",
-                "address": "Ground Floor, Ambience Mall, NH 48, Gurugram 122010",
-                "lat": 28.5058,
-                "lng": 77.0961,
-                "distance_meters": 0.0,
-                "rating": 4.1,
-                "user_ratings_total": 3252,
-                "price_level": null,
-                "price_range_start_inr": null,
-                "price_range_end_inr": null,
-                "business_status": "OPERATIONAL",
-                "types": [
-                  "cafe",
-                  "bakery"
-                ],
-                "primary_type": null,
-                "provider_id": "ChIJDZn_h_sZDTkR1xJSxz18B7E",
-                "opens_today": null,
-                "closes_today": null,
-                "open_24h_today": false,
-                "phone": null,
-                "website": null
-              },
-              "category": "cafe",
-              "time_block_start": "14:45:00",
-              "time_block_end": "15:20:00",
+              "time_block_start": "13:20:00",
+              "time_block_end": "14:45:00",
               "travel_to_next_minutes": null,
               "travel_mode": null,
-              "why_this_place": "A French bakery and cafe on the ground floor, on your way out. Choose one pastry each, swap halfway through, and decide who picked better.",
+              "why_this_place": "Nothing like the menus around it: samosa soup, tea leaf salad, khow suey, and a tea list worth reading. Lunch runs 12 to 3:30pm on weekdays and to 4pm at weekends, and tables go fast, so book.",
               "est_cost_per_person_min_inr": null,
               "est_cost_per_person_max_inr": null,
               "price_source": null
             }
           ],
-          "total_duration_minutes": 200,
+          "total_duration_minutes": 165,
           "total_cost_estimate": "splurge",
           "est_total_per_person_min_inr": null,
           "est_total_per_person_max_inr": null,
@@ -2398,7 +2057,7 @@
           "audience_line": "For a daytime date that would rather wobble before it sits.",
           "created_by": null,
           "origin": "curated",
-          "narrative": "A daytime date that stays under one roof. Be at ISKATE, on the sixth floor of Ambience Mall, as it opens at noon, and get on the ice before lunch. Whoever finds their feet first does the steadying. Then head down to Punjab Grill for a long North Indian lunch with the dal makhani in the middle, and finish on the ground floor at PAUL, a French bakery, with something sweet and coffee while you argue over who fell more gracefully.",
+          "narrative": "A daytime date with the skating first and lunch after. Be at ISKATE, on the sixth floor of Ambience Mall, as it opens at noon, and get on the ice before lunch. Whoever finds their feet first does the steadying. Then drive to Burma Burma in DLF CyberHub for a long lunch of samosa soup, tea leaf salad and khow suey. It is vegetarian and pours no alcohol. The Big Chill's dessert counter is a three-minute walk on from Burma Burma if you want something sweet.",
           "created_at": "2026-05-05T18:00:00"
         },
         {
@@ -2716,49 +2375,15 @@
               "category": "restaurant",
               "time_block_start": "18:20:00",
               "time_block_end": "19:35:00",
-              "travel_to_next_minutes": 3,
-              "travel_mode": "walking",
-              "why_this_place": "Order dosas and a few things to pass around, with filter coffee to finish. It fills up in the evening and there can be a wait, so don't linger on the way over.",
-              "est_cost_per_person_min_inr": null,
-              "est_cost_per_person_max_inr": null,
-              "price_source": null
-            },
-            {
-              "place": {
-                "name": "32nd Avenue",
-                "address": "NH 48, Sector 15, Gurugram 122001",
-                "lat": 28.4617,
-                "lng": 77.0501,
-                "distance_meters": 0.0,
-                "rating": 4.6,
-                "user_ratings_total": 28900,
-                "price_level": null,
-                "price_range_start_inr": null,
-                "price_range_end_inr": null,
-                "business_status": "OPERATIONAL",
-                "types": [
-                  "tourist_attraction"
-                ],
-                "primary_type": null,
-                "provider_id": "ChIJYxeFb08YDTkRDNXoZQqcpVU",
-                "opens_today": null,
-                "closes_today": null,
-                "open_24h_today": false,
-                "phone": null,
-                "website": null
-              },
-              "category": "attraction",
-              "time_block_start": "19:40:00",
-              "time_block_end": "20:30:00",
               "travel_to_next_minutes": null,
               "travel_mode": null,
-              "why_this_place": "An open-air street of cafes and shops that's free to wander. Pick up a dessert and do a slow lap — it stays open late, so the evening ends when the group does.",
+              "why_this_place": "Order dosas and a few things to pass around, with filter coffee to finish. It fills up in the evening and there can be a wait, so don't linger on the way over.",
               "est_cost_per_person_min_inr": null,
               "est_cost_per_person_max_inr": null,
               "price_source": null
             }
           ],
-          "total_duration_minutes": 240,
+          "total_duration_minutes": 185,
           "total_cost_estimate": "mid",
           "est_total_per_person_min_inr": null,
           "est_total_per_person_max_inr": null,
@@ -2766,7 +2391,7 @@
           "audience_line": "For friends who'd rather argue over dosas than another round.",
           "created_by": null,
           "origin": "curated",
-          "narrative": "A friends plan that never needs a pitcher. Start at Mystery Rooms on Golf Course Road and spend an hour finding out who reads the clues and who just rattles the furniture. Then drive across to 32nd Avenue for dinner at Carnatic Cafe: South Indian, all vegetarian, and easy to order for a crowd. When the plates are cleared, step outside and walk the open-air lane, picking up something sweet on the way.",
+          "narrative": "A friends plan that never needs a pitcher. Start at Mystery Rooms on Golf Course Road and spend an hour finding out who reads the clues and who just rattles the furniture. Then drive across to 32nd Avenue for dinner at Carnatic Cafe: South Indian, all vegetarian, and easy to order for a crowd. The open-air lane at 32nd Avenue is a three-minute walk on if you want something sweet, and it stays open late.",
           "created_at": "2026-05-05T18:00:00"
         },
         {
@@ -2898,7 +2523,7 @@
         },
         {
           "id": "20000000-0000-4000-8000-000000000016",
-          "title": "Sohna Road: Jump, Bowl, Pizza",
+          "title": "Sohna Road: Jump, Then Pizza",
           "occasion": "family",
           "stops": [
             {
@@ -2938,41 +2563,6 @@
             },
             {
               "place": {
-                "name": "Smaaash Airia Mall",
-                "address": "2nd Floor, Airia Mall, Sohna Road, Sector 68, Gurugram 122101",
-                "lat": 28.3825,
-                "lng": 77.0528,
-                "distance_meters": 0.0,
-                "rating": 4.6,
-                "user_ratings_total": 4634,
-                "price_level": null,
-                "price_range_start_inr": null,
-                "price_range_end_inr": null,
-                "business_status": "OPERATIONAL",
-                "types": [
-                  "bowling_alley",
-                  "sports_complex"
-                ],
-                "primary_type": null,
-                "provider_id": "ChIJN_co5HMjDTkRp6zmZGWOKCg",
-                "opens_today": null,
-                "closes_today": null,
-                "open_24h_today": false,
-                "phone": null,
-                "website": null
-              },
-              "category": "activity",
-              "time_block_start": "17:00:00",
-              "time_block_end": "18:00:00",
-              "travel_to_next_minutes": 7,
-              "travel_mode": "driving",
-              "why_this_place": "Bowling is the rare activity the whole family can play together, including whoever sat out the trampolines. One game is enough — the arcade machines are there if someone wants a rematch.",
-              "est_cost_per_person_min_inr": null,
-              "est_cost_per_person_max_inr": null,
-              "price_source": null
-            },
-            {
-              "place": {
                 "name": "Tossin Pizza",
                 "address": "Ground Floor, AIPL Joy Street, Sector 66, Gurugram 122101",
                 "lat": 28.3922,
@@ -2997,52 +2587,17 @@
                 "website": null
               },
               "category": "restaurant",
-              "time_block_start": "18:07:00",
-              "time_block_end": "19:20:00",
-              "travel_to_next_minutes": 5,
-              "travel_mode": "driving",
-              "why_this_place": "Pizza is the dinner nobody at the table argues with, and after two activities nobody wants a long menu. Order for sharing and get one more than seems sensible.",
-              "est_cost_per_person_min_inr": null,
-              "est_cost_per_person_max_inr": null,
-              "price_source": null
-            },
-            {
-              "place": {
-                "name": "Dach & Nona, The Ice Cream Factory",
-                "address": "Ramgarh Road, opposite M3M Urbana Premium, Gurugram 122101",
-                "lat": 28.3912,
-                "lng": 77.0677,
-                "distance_meters": 0.0,
-                "rating": 4.8,
-                "user_ratings_total": 460,
-                "price_level": null,
-                "price_range_start_inr": null,
-                "price_range_end_inr": null,
-                "business_status": "OPERATIONAL",
-                "types": [
-                  "ice_cream_shop",
-                  "dessert_shop"
-                ],
-                "primary_type": null,
-                "provider_id": "ChIJqVkfl3IjDTkRwxZ8KoHXRZ0",
-                "opens_today": null,
-                "closes_today": null,
-                "open_24h_today": false,
-                "phone": null,
-                "website": null
-              },
-              "category": "cafe",
-              "time_block_start": "19:25:00",
-              "time_block_end": "20:00:00",
+              "time_block_start": "17:00:00",
+              "time_block_end": "18:15:00",
               "travel_to_next_minutes": null,
               "travel_mode": null,
-              "why_this_place": "A proper ice-cream shop a few minutes from Joy Street, not a mall kiosk, and open till midnight. Let everyone choose their own and call it a night.",
+              "why_this_place": "Pizza is the dinner nobody at the table argues with, and after the trampolines nobody wants a long menu. Order for sharing and get one more than seems sensible.",
               "est_cost_per_person_min_inr": null,
               "est_cost_per_person_max_inr": null,
               "price_source": null
             }
           ],
-          "total_duration_minutes": 270,
+          "total_duration_minutes": 165,
           "total_cost_estimate": "mid",
           "est_total_per_person_min_inr": null,
           "est_total_per_person_max_inr": null,
@@ -3050,7 +2605,7 @@
           "audience_line": "For families with kids who need to bounce before they sit.",
           "created_by": null,
           "origin": "curated",
-          "narrative": "A family evening that keeps moving, so nobody ends up bored in a food court. Start at SkyJumper on Sohna Road, where more than a hundred trampolines take the edge off the kids before anyone asks them to sit still. A short drive south, Airia Mall settles the family rivalry over a game of bowling at Smaaash — the one sport grandparents and eight-year-olds lose at equally. Then across to Joy Street for pizza at Tossin, and one last stop at Dach & Nona, because an evening like this is supposed to end with ice cream.",
+          "narrative": "A family evening that keeps moving, so nobody ends up bored in a food court. Start at SkyJumper on Sohna Road, where more than a hundred trampolines take the edge off the kids before anyone asks them to sit still. Then across to Joy Street for pizza at Tossin. Smaaash at Airia Mall is a short drive south of SkyJumper if the family wants a game of bowling. Dach & Nona is an ice-cream shop a few minutes from Joy Street, open till midnight.",
           "created_at": "2026-05-05T18:00:00"
         }
       ]
