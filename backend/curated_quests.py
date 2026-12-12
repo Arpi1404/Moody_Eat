@@ -1,4 +1,4 @@
-"""Hand-curated quests served from the home page — eight per city.
+"""Hand-curated quests served from the home page — up to eight per city.
 
 The quests themselves live in `curated/<city>.py`; this module is the
 registry the API, the verifier and the guide export read from.
@@ -14,9 +14,12 @@ Adding a city
    guide snapshot with `python -m scripts.export_curated`.
 
 Curation rules (enforced by tests/test_curated_quests.py and the verifier):
-    * Exactly eight quests per city: three date, three friends, one solo, one
-      family. At least one friends quest has no brewery or bar stop, and at
-      least one date does not start in the early evening.
+    * Eight quests per city: three date, three friends, one solo, one family
+      (Gurgaon has seven, two dates, until a new date is written).
+      No quest keeps all its stops in one building, and each city has at
+      least two quests with two stops. At least one friends quest has no
+      brewery or bar stop, and at least one date does not start in the
+      early evening.
     * No venue appears twice within a city.
     * No place rated under 4.0, none permanently closed.
     * Each `why_this_place` justifies *this* venue over nearby alternatives.

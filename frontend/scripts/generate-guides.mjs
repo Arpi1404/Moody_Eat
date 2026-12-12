@@ -43,6 +43,8 @@ const LEGACY_REDIRECTS = {
   'necklace-road-picnic': 'hyderabad',
   'hitec-family-weekend': 'hyderabad',
   'gurgaon/brunch-then-vintage-wheels': 'gurgaon',
+  'gurgaon/cyberhub-in-the-right-order': 'gurgaon',
+  'gurgaon/sohna-road-jump-bowl-pizza': 'gurgaon/sohna-road-jump-then-pizza',
 }
 
 const snapshot = JSON.parse(

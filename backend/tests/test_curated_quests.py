@@ -7,6 +7,7 @@ the wrong city). Whether a venue is still open and well rated is the job of
 """
 
 import math
+import re
 import uuid
 from collections import Counter
 from datetime import time
@@ -25,6 +26,18 @@ from main import app
 from models import AUDIENCE_LINE_MAX, ClosedDay, Occasion, Quest
 
 EXPECTED_MIX = {Occasion.date: 3, Occasion.friends: 3, Occasion.solo: 1, Occasion.family: 1}
+# Gurgaon has seven on purpose: its third date ("CyberHub, in the Right Order")
+# was retired because both its venues were inside one complex and the dinner
+# stop was the only reason to go. It was retired on 12 Dec 2026; a new date
+# is to be written in a later change. Until then Gurgaon has two dates and the
+# test below says so. Hyderabad and Bangalore keep the full mix of eight.
+GURGAON_MIX = {Occasion.date: 2, Occasion.friends: 3, Occasion.solo: 1, Occasion.family: 1}
+EXPECTED_MIX_BY_CITY = {
+    "hyderabad": EXPECTED_MIX,
+    "bangalore": EXPECTED_MIX,
+    "gurgaon": GURGAON_MIX,
+}
+EXPECTED_COUNT_BY_CITY = {key: sum(mix.values()) for key, mix in EXPECTED_MIX_BY_CITY.items()}
 MAX_KM_FROM_CENTRE = 40
 MAX_WAIT_MINUTES = 30
 
@@ -78,9 +91,10 @@ def test_quest_ids_are_unique_across_cities() -> None:
 
 
 @per_city
-def test_city_has_eight_quests_in_the_agreed_mix(city: CuratedCity) -> None:
-    assert len(city.quests) == QUESTS_PER_CITY
-    assert Counter(q.occasion for q in city.quests) == EXPECTED_MIX
+def test_city_has_its_quests_in_the_agreed_mix(city: CuratedCity) -> None:
+    assert len(city.quests) == EXPECTED_COUNT_BY_CITY[city.key]
+    assert len(city.quests) <= QUESTS_PER_CITY
+    assert Counter(q.occasion for q in city.quests) == EXPECTED_MIX_BY_CITY[city.key]
     titles = [q.title for q in city.quests]
     assert len(titles) == len(set(titles))
 
@@ -130,6 +144,41 @@ def test_schedules_add_up(city: CuratedCity) -> None:
         assert quest.total_duration_minutes == span, quest.title
 
 
+_FLOOR = re.compile(
+    r"^(?:\d+(?:st|nd|rd|th) Floor|Level \d+|Ground Floor|First Floor|Second Floor|Basement)\s*,\s*",
+    re.IGNORECASE,
+)
+
+
+def _complex(address: str) -> str:
+    """The building or complex an address names: the first part, after any
+    leading floor ("6th Floor, Ambience Mall, NH 48" is "Ambience Mall")."""
+    return _FLOOR.sub("", address.strip(), count=1).split(",")[0].strip().lower()
+
+
+def test_the_complex_is_read_from_the_address() -> None:
+    assert _complex("6th Floor, Ambience Mall, NH 48, Gurugram") == "ambience mall"
+    assert _complex("Level 5, Inorbit Mall, HITEC City") == "inorbit mall"
+    assert _complex("Ground Floor, DLF CyberHub, DLF Cyber City") == "dlf cyberhub"
+    assert _complex("Road 14, Banjara Hills") == "road 14"
+
+
+@per_city
+def test_no_quest_keeps_all_its_stops_in_one_building(city: CuratedCity) -> None:
+    shut_in = [
+        q.title
+        for q in city.quests
+        if len({_complex(s.place.address) for s in q.stops}) == 1
+    ]
+    assert not shut_in
+
+
+@per_city
+def test_every_city_has_at_least_two_quests_with_two_stops(city: CuratedCity) -> None:
+    short = [q.title for q in city.quests if len(q.stops) == 2]
+    assert len(short) >= 2
+
+
 # ── Who the catalogue serves ──
 
 # Google's tags for a place that is somewhere to drink.
@@ -161,7 +210,6 @@ def test_a_date_does_not_start_in_the_early_evening(city: CuratedCity) -> None:
 # What a check against Google found on 28 Nov 2026. `verify_curated` is what
 # tells when this stops being true.
 CLOSED_DAYS = {
-    "Lalbagh Light, Food Street Night": [("monday", "MTR (Mavalli Tiffin Rooms)")],
     "Church Street, One Book Each": [("monday", "Bar Spirit Forward")],
     "Cubbon Park, Then a Bookshop": [
         ("monday", "Cubbon Park"),
@@ -193,9 +241,9 @@ def test_closed_days_are_served_and_left_out_when_there_are_none() -> None:
         body = c.get("/api/quests/curated", params={"city": "bangalore"}).json()
 
     by_title = {q["title"]: q for q in body}
-    lalbagh = _quest("Lalbagh Light, Food Street Night")
-    assert by_title[lalbagh.title]["closed_days"] == [
-        {"day": "monday", "stop_index": 1, "place_id": lalbagh.stops[1].place.provider_id}
+    church = _quest("Church Street, One Book Each")
+    assert by_title[church.title]["closed_days"] == [
+        {"day": "monday", "stop_index": 2, "place_id": church.stops[2].place.provider_id}
     ]
     assert "closed_days" not in by_title["Koramangala: Burgers, Locked Rooms, Beer"]
 
@@ -219,21 +267,28 @@ def test_an_unknown_weekday_is_refused() -> None:
 
 
 def test_a_written_entry_must_name_a_stop_that_exists() -> None:
-    quest = _quest("Lalbagh Light, Food Street Night")
+    quest = _quest("Church Street, One Book Each")
     with pytest.raises(ValueError, match="names stop 3"):
         _rebuilt(quest, closed_days=[{"day": "monday", "stop_index": 3}])
 
 
 def test_a_closed_day_stays_with_its_place_when_stops_move() -> None:
-    quest = _quest("Lalbagh Light, Food Street Night")
+    quest = _quest("Church Street, One Book Each")
     stops = quest.model_dump(mode="json")["stops"]
-    moved = _rebuilt(quest, stops=[stops[1], stops[0], stops[2]])
+    moved = _rebuilt(quest, stops=[stops[2], stops[1], stops[0]])
     assert [(e.day, e.stop_index) for e in moved.closed_days] == [("monday", 0)]
 
 
-@pytest.mark.parametrize("keep", [[0, 2], [0]], ids=["removed", "index now out of range"])
-def test_a_closed_day_goes_with_its_place_instead_of_refusing_the_quest(keep) -> None:
-    quest = _quest("Lalbagh Light, Food Street Night")
+@pytest.mark.parametrize(
+    ("title", "keep"),
+    [
+        ("Modern Art, Then a Long Lunch", [1]),
+        ("Church Street, One Book Each", [0]),
+    ],
+    ids=["removed", "index now out of range"],
+)
+def test_a_closed_day_goes_with_its_place_instead_of_refusing_the_quest(title, keep) -> None:
+    quest = _quest(title)
     stops = quest.model_dump(mode="json")["stops"]
     edited = _rebuilt(quest, stops=[stops[i] for i in keep])
     assert edited.closed_days is None
@@ -294,7 +349,7 @@ def test_curated_list_for_a_city(name: str) -> None:
 
     assert res.status_code == 200
     body = res.json()
-    assert len(body) == QUESTS_PER_CITY
+    assert len(body) == EXPECTED_COUNT_BY_CITY[find_city(name).key]
     first = body[0]
     assert set(first) >= {
         "id",

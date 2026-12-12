@@ -19,19 +19,15 @@ QUESTS: list[Quest] = [
         title="Lalbagh Light, Food Street Night",
         audience_line="For two who'd share vegetarian plates, stall to stall.",
         occasion=Occasion.date,
-        total_duration_minutes=210,
+        total_duration_minutes=165,
         total_cost_estimate=CostEstimate.cheap,
         narrative=(
             "South Bangalore, the way the city did date night before the breweries arrived. Walk "
             "Lalbagh in the last hour of light — the Glass House loop, then up the rock for the "
-            "view — and come out by the main gate to MTR, where the coffee arrives in a silver "
-            "tumbler and the rava idli is the house invention. Split one dosa, not two, because "
-            "the real eating is ten minutes away at VV Puram: a single all-vegetarian lane where "
-            "you graze stall to stall and argue about who found the better holige."
+            "view — and then go on to VV Puram, a single all-vegetarian lane where you graze stall "
+            "to stall. MTR is a ten-minute walk from Lalbagh if you want filter coffee in a silver "
+            "tumbler and the rava idli."
         ),
-        closed_days=[
-            ClosedDay(day="monday", stop_index=1),
-        ],
         created_at=CREATED_AT,
         stops=[
             stop(
@@ -46,28 +42,11 @@ QUESTS: list[Quest] = [
                     user_ratings_total=179724,
                 ),
                 StopCategory.attraction,
-                time(16, 45),
-                time(18, 0),
+                time(17, 15),
+                time(18, 30),
                 "Do the Glass House loop first, then climb the rock with the old watchtower for sunset — the one view in the city worth timing an evening around. Gates close at seven, so don't start late.",
-                travel_to_next_minutes=10,
+                travel_to_next_minutes=14,
                 travel_mode=TravelMode.walking,
-            ),
-            stop(
-                place(
-                    "ChIJaaWjpN0VrjsRAsmfiafDlN4",
-                    "MTR (Mavalli Tiffin Rooms)",
-                    "14 Lalbagh Road, Mavalli, Bengaluru 560027",
-                    12.9552,
-                    77.5856,
-                    4.3,
-                    ["vegetarian_restaurant", "south_indian_restaurant"],
-                    user_ratings_total=40071,
-                ),
-                StopCategory.restaurant,
-                time(18, 10),
-                time(19, 0),
-                "The original Mavalli Tiffin Rooms, not a mall branch — filter coffee in silver tumblers and the rava idli this kitchen is credited with inventing. Order light; you're eating again in twenty minutes.",
-                travel_to_next_minutes=7,
             ),
             stop(
                 place(
@@ -81,8 +60,8 @@ QUESTS: list[Quest] = [
                     user_ratings_total=23669,
                 ),
                 StopCategory.restaurant,
-                time(19, 7),
-                time(20, 15),
+                time(18, 45),
+                time(20, 0),
                 "A whole street of vegetarian stalls beats any single restaurant for a date — you share everything and nobody commits to a menu. Butter-soaked dosas, hot holige, and gulkand over ice cream to finish.",
             ),
         ],
@@ -166,15 +145,14 @@ QUESTS: list[Quest] = [
         title="Modern Art, Then a Long Lunch",
         audience_line="For a daytime date with time to look, eat and linger.",
         occasion=Occasion.date,
-        total_duration_minutes=255,
+        total_duration_minutes=200,
         total_cost_estimate=CostEstimate.mid,
         narrative=(
             "A daytime date with room to linger. Start at eleven at the National Gallery of Modern Art, a "
             "white mansion with sculpture standing in its garden — walk the galleries, then the lawn, and "
             "tell each other what you'd take home. Ride across town to The Only Place, an old-school "
-            "steakhouse whose story goes back to 1965, for a lunch nobody needs to rush. Then stroll up "
-            "to MG Road and finish at Lakeview Milk Bar, which has been serving ice cream since the "
-            "1930s."
+            "steakhouse whose story goes back to 1965, for a lunch nobody needs to rush. Lakeview Milk "
+            "Bar is a 17-minute walk up to MG Road if you want ice cream, and it stays open late."
         ),
         closed_days=[
             ClosedDay(day="monday", stop_index=0),
@@ -213,24 +191,6 @@ QUESTS: list[Quest] = [
                 time(13, 0),
                 time(14, 20),
                 "Known for its steaks and apple pie, so order one big thing each and share the pie. Lunch stops a little after three and the doors don't reopen until seven.",
-                travel_to_next_minutes=17,
-                travel_mode=TravelMode.walking,
-            ),
-            stop(
-                place(
-                    "ChIJXxn4iXwWrjsR7mjtEslOP8I",
-                    "Lakeview Milk Bar",
-                    "89 MG Road, Bengaluru 560001",
-                    12.9759,
-                    77.6038,
-                    4.1,
-                    ["ice_cream_shop", "dessert_shop"],
-                    user_ratings_total=12407,
-                ),
-                StopCategory.cafe,
-                time(14, 40),
-                time(15, 15),
-                "Order one sundae and two spoons. It stays open late into the night, so there's no clock on the end of this one.",
             ),
         ],
     ),
