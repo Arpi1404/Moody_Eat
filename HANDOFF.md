@@ -559,6 +559,27 @@ verified in a real browser before push.
       reload, a self-built quest, its `/q/` link, Do Not Track. Firestore
       itself was only tested through a stand-in.
 
+22. **Gurgaon's badminton night: "Loser Buys the Momos" (Dec 2026).** A
+    reader of our r/gurgaon post asked for "Galleria" and "sports like
+    badminton, pickle ball, tt"; the catalogue had neither. Four friends,
+    an hour of badminton at Ultrex (Sector 41) from 7pm, then dinner at
+    Jalsa in Galleria Market. Id `20000000-0000-4000-8000-000000000025`.
+    Gurgaon now has nine quests.
+    - The rule is now "at least eight per city", with the same minimum mix
+      (three date, three friends, one solo, one family), so a good new quest
+      does not have to push out one whose link has already been shared.
+    - Where the facts came from: pay-and-play hours, the one-hour slot and
+      six to a court are from the club's own badminton page; the booking
+      route is its District listing; dish names are from the menu on
+      Jalsa's District listing; ratings, hours and positions are from
+      Google, read 15 Dec 2026.
+    - Caveats: nobody on the team has been to either place. Table tennis by
+      the hour is not confirmed, so the note only says the hall exists. The
+      15 minute drive is an estimate (4.6 km by road, about 8 minutes on
+      empty roads). Marked mid because a shared court plus dinner comes to
+      roughly ₹1,400 a head. Pickleball is a sentence in the intro, not a
+      stop, because that place has one listing with few reviews.
+
 Also merged during this period (by the owner, not this engagement):
 **`51645a2`** — dark editorial share-card redesign PR + `/api/quest-og`
 crawler preview function.

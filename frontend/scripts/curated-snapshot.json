@@ -2480,6 +2480,93 @@
           "created_at": "2026-05-05T18:00:00"
         },
         {
+          "id": "20000000-0000-4000-8000-000000000025",
+          "title": "Loser Buys the Momos",
+          "occasion": "friends",
+          "stops": [
+            {
+              "place": {
+                "name": "Ultrex Recreational Club",
+                "address": "Near Unitech House, South City I, Sector 41, Gurugram 122003",
+                "lat": 28.4557,
+                "lng": 77.0624,
+                "distance_meters": 0.0,
+                "rating": 4.7,
+                "user_ratings_total": 1224,
+                "price_level": null,
+                "price_range_start_inr": null,
+                "price_range_end_inr": null,
+                "business_status": "OPERATIONAL",
+                "types": [
+                  "athletic_field",
+                  "sports_activity_location"
+                ],
+                "primary_type": null,
+                "provider_id": "ChIJTd2Q2kUZDTkRNh1SXWzVGoo",
+                "opens_today": null,
+                "closes_today": null,
+                "open_24h_today": false,
+                "phone": null,
+                "website": null
+              },
+              "category": "activity",
+              "time_block_start": "19:00:00",
+              "time_block_end": "20:00:00",
+              "travel_to_next_minutes": 15,
+              "travel_mode": "driving",
+              "why_this_place": "The club's evening pay-and-play runs from 6 to 10: an hour a slot, up to six people on a court. Book ahead on the District app. Bring non-marking shoes and ask if rackets and shuttles are included; there is a Yonex shop inside if not. It has a table tennis hall too.",
+              "est_cost_per_person_min_inr": null,
+              "est_cost_per_person_max_inr": null,
+              "price_source": null
+            },
+            {
+              "place": {
+                "name": "Jalsa Indian & Ladakhi Kitchen",
+                "address": "First Floor, Galleria Market, DLF Phase IV, Sector 28, Gurugram 122009",
+                "lat": 28.4672,
+                "lng": 77.0823,
+                "distance_meters": 0.0,
+                "rating": 4.4,
+                "user_ratings_total": 922,
+                "price_level": null,
+                "price_range_start_inr": null,
+                "price_range_end_inr": null,
+                "business_status": "OPERATIONAL",
+                "types": [
+                  "tibetan_restaurant",
+                  "restaurant"
+                ],
+                "primary_type": null,
+                "provider_id": "ChIJDdyYiuYZDTkRf7jh-lu8HJU",
+                "opens_today": null,
+                "closes_today": null,
+                "open_24h_today": false,
+                "phone": null,
+                "website": null
+              },
+              "category": "restaurant",
+              "time_block_start": "20:25:00",
+              "time_block_end": "21:45:00",
+              "travel_to_next_minutes": null,
+              "travel_mode": null,
+              "why_this_place": "On the first floor of Galleria Market, open 11am to midnight. Order the Ladakhi momos, or the Yarkandi ones, which are the giant size. Both come with a spicy sauce. Rhe-chotse is small momos in hot broth. The market has two Jalsas, so follow the map pin.",
+              "est_cost_per_person_min_inr": null,
+              "est_cost_per_person_max_inr": null,
+              "price_source": null
+            }
+          ],
+          "total_duration_minutes": 165,
+          "total_cost_estimate": "mid",
+          "est_total_per_person_min_inr": null,
+          "est_total_per_person_max_inr": null,
+          "weather_note": null,
+          "audience_line": "For a weeknight after work: one hour of badminton, then Galleria.",
+          "created_by": null,
+          "origin": "curated",
+          "narrative": "Get four people together and book a court at Ultrex in South City 1 for 7pm. You get an hour, which is enough for a few proper games, and nobody has to be good. Then it's about fifteen minutes by car to Galleria Market, where whoever lost buys dinner at Jalsa. The kitchen is Ladakhi and North Indian, and the momos are the reason to go. If your group would rather play pickleball, Pickle Pals in Sector 27 is about a kilometre from the market.",
+          "created_at": "2026-05-05T18:00:00"
+        },
+        {
           "id": "20000000-0000-4000-8000-000000000015",
           "title": "Aravali Trails, Then Cameras",
           "occasion": "solo",

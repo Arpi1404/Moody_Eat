@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 
 from curated_quests import (
     CURATED_CITIES,
-    QUESTS_PER_CITY,
+    MIN_QUESTS_PER_CITY,
     CuratedCity,
     find_city,
     find_quest,
@@ -25,7 +25,7 @@ from curated_quests import (
 from main import app
 from models import AUDIENCE_LINE_MAX, ClosedDay, Occasion, Quest
 
-EXPECTED_MIX = {Occasion.date: 3, Occasion.friends: 3, Occasion.solo: 1, Occasion.family: 1}
+MINIMUM_MIX = {Occasion.date: 3, Occasion.friends: 3, Occasion.solo: 1, Occasion.family: 1}
 MAX_KM_FROM_CENTRE = 40
 MAX_WAIT_MINUTES = 30
 
@@ -79,9 +79,11 @@ def test_quest_ids_are_unique_across_cities() -> None:
 
 
 @per_city
-def test_city_has_its_quests_in_the_agreed_mix(city: CuratedCity) -> None:
-    assert len(city.quests) == QUESTS_PER_CITY
-    assert Counter(q.occasion for q in city.quests) == EXPECTED_MIX
+def test_city_has_at_least_the_minimum_mix_of_quests(city: CuratedCity) -> None:
+    assert len(city.quests) >= MIN_QUESTS_PER_CITY
+    counts = Counter(q.occasion for q in city.quests)
+    for occasion, minimum in MINIMUM_MIX.items():
+        assert counts[occasion] >= minimum
     titles = [q.title for q in city.quests]
     assert len(titles) == len(set(titles))
 
@@ -336,7 +338,7 @@ def test_curated_list_for_a_city(name: str) -> None:
 
     assert res.status_code == 200
     body = res.json()
-    assert len(body) == QUESTS_PER_CITY
+    assert len(body) == len(find_city(name).quests)
     first = body[0]
     assert set(first) >= {
         "id",
