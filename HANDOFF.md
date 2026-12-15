@@ -437,7 +437,9 @@ verified in a real browser before push.
     - **Contact us.** `contact.moodyeat@gmail.com` (`lib/contact.ts`) in
       the footer, at the bottom of the home page on phones (which have no
       footer), and on the Privacy and Terms pages. Event
-      `contact_email_tapped` (surface).
+      `contact_email_tapped` (surface). The phone home page also links
+      @moody_eat on the line below; event `contact_instagram_tapped`
+      (surface). The footer's Instagram link sends no event.
     - **How it was checked.** Lint, build and `npm test` (109) pass. The
       screens were clicked through at phone and desktop widths against a
       local stand-in server that answers with the catalogue quests, not
