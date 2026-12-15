@@ -32,9 +32,12 @@ export function PrivacyPage() {
       <p>
         MoodyEat has no accounts and never asks who you are. Your saved quests
         and journal live in your browser's local storage on your device. Your
-        journal, photos and notes included, is never uploaded to our servers.
-        A quest is stored on our server only when you share it (see Sharing
-        below). A rating you give a quest is sent to us (see Feedback below).
+        journal, photos and notes included, stays in your browser. The one
+        exception is when you tick "Also send this to MoodyEat" while saving a
+        memory: then that memory's rating and note are sent to us (see
+        Feedback below). Photos are never sent. A quest is stored on our
+        server only when you share it (see Sharing below). A rating you give a
+        quest is sent to us (see Feedback below).
       </p>
 
       <h2>What leaves your device</h2>
@@ -100,6 +103,14 @@ export function PrivacyPage() {
           or Global Privacy Control signal. To have a message removed,{' '}
           <a href={CONTACT_MAILTO}>contact us</a> with roughly when you sent
           it and what it said.
+        </li>
+        <li>
+          <strong>Feedback after an outing.</strong> If you tick "Also send
+          this to MoodyEat" when you save a memory, we get that memory's
+          rating and note. We keep them in the same way as the feedback above,
+          marked as coming after an outing. Your photos are never sent.
+          Deleting the memory on your device does not delete what you sent: to
+          have it removed, contact us in the same way.
         </li>
       </ul>
 

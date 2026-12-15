@@ -1,6 +1,7 @@
 """Tests for quest feedback: what a rating and a message leave behind."""
 
 import logging
+import os
 import uuid
 from types import SimpleNamespace
 
@@ -9,6 +10,10 @@ from fastapi.testclient import TestClient
 
 import feedback_store
 from main import app
+import sqlite3
+import threading
+from contextlib import closing
+
 from scripts.feedback_report import format_entry, summarize
 
 # Real-shaped Google place ids (27 URL-safe characters).
@@ -113,7 +118,8 @@ def test_feedback_is_stored(client: TestClient) -> None:
     assert entry["quest_origin"] == "generated"
     # In stop order, as sent.
     assert entry["place_ids"] == [TRUFFLES, CHIANTI, MAFFEI]
-    assert entry["v"] == feedback_store.SCHEMA_VERSION
+    assert entry["v"] == feedback_store.SCHEMA_VERSION == 2
+    assert entry["visited"] is False
     assert entry["created_at"] and entry["updated_at"]
 
 
@@ -156,6 +162,7 @@ def test_nothing_about_the_person_or_the_places_is_stored(client: TestClient) ->
         "budget",
         "quest_origin",
         "place_ids",
+        "visited",
     }
     assert "Priya" not in repr(entry)
     assert "203.0.113.7" not in repr(entry)
@@ -392,3 +399,154 @@ def test_report_entry_shows_context_and_cleans_the_message() -> None:
     assert f"https://www.google.com/maps/place/?q=place_id:{CHIANTI}" in text
     assert "\x1b" not in text
     assert "Too far [31m apart" in text
+
+
+# ── After going ──
+
+
+def test_visited_is_stored_as_a_real_bool(client: TestClient) -> None:
+    assert _post(client, visited=True).status_code == 204
+    [entry] = feedback_store.load_feedback()
+    assert entry["visited"] is True
+
+
+def test_a_later_post_can_change_visited(client: TestClient) -> None:
+    _post(client, visited=True)
+    _post(client, visited=False)
+    [entry] = feedback_store.load_feedback()
+    assert entry["visited"] is False
+
+
+@pytest.mark.parametrize("value", ["true", "false", 1, 0, None, "yes", [], {}])
+def test_visited_must_be_a_real_bool(client: TestClient, value) -> None:
+    assert _post(client, visited=value).status_code == 422
+    assert feedback_store.load_feedback() == []
+
+
+def test_a_record_written_before_visited_existed_reads_as_false(isolated_store) -> None:
+    if os.environ["QUEST_STORE_BACKEND"] != "firestore":
+        pytest.skip("firestore only")
+    isolated_store.collections.setdefault(feedback_store.FEEDBACK_COLLECTION, {})[FEEDBACK_ID] = {
+        "v": 1,
+        "feedback_id": FEEDBACK_ID,
+        "created_at": "2026-12-01T10:00:00+00:00",
+        "updated_at": "2026-12-01T10:00:00+00:00",
+        "rating": 3,
+        "message": "",
+        "quest_id": QUEST_ID,
+        "occasion": "date",
+        "budget": "mid",
+        "quest_origin": None,
+        "place_ids": [],
+    }
+    [entry] = feedback_store.load_feedback()
+    assert entry["visited"] is False
+
+
+_V1_TABLE = """
+CREATE TABLE quest_feedback (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    feedback_id TEXT NOT NULL UNIQUE,
+    v INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    rating INTEGER NOT NULL,
+    message TEXT NOT NULL,
+    quest_id TEXT NOT NULL,
+    occasion TEXT NOT NULL,
+    budget TEXT NOT NULL,
+    quest_origin TEXT,
+    place_ids TEXT NOT NULL
+)
+"""
+
+
+def _old_table() -> None:
+    with closing(sqlite3.connect(feedback_store.quest_store._db_path())) as conn, conn:
+        conn.execute(_V1_TABLE)
+        conn.execute(
+            "INSERT INTO quest_feedback (v, feedback_id, created_at, updated_at, rating,"
+            " message, quest_id, occasion, budget, quest_origin, place_ids)"
+            " VALUES (1, ?, '2026-12-01T10:00:00+00:00', '2026-12-01T10:00:00+00:00',"
+            " 3, 'old words', ?, 'date', 'mid', NULL, '[]')",
+            (FEEDBACK_ID, QUEST_ID),
+        )
+
+
+def test_a_table_from_the_earlier_version_gains_the_column_and_keeps_its_rows(client: TestClient) -> None:
+    if os.environ["QUEST_STORE_BACKEND"] != "sqlite":
+        pytest.skip("SQLite only")
+    _old_table()
+    [old] = feedback_store.load_feedback()
+    assert old["message"] == "old words"
+    assert old["visited"] is False
+    assert _post(client, feedback_id="33333333-3333-4333-8333-333333333333", visited=True).status_code == 204
+    entries = {e["feedback_id"]: e for e in feedback_store.load_feedback()}
+    assert entries["33333333-3333-4333-8333-333333333333"]["visited"] is True
+    assert entries[FEEDBACK_ID]["visited"] is False
+    # An old row can be replaced too.
+    assert _post(client, visited=True).status_code == 204
+    assert {e["feedback_id"]: e["visited"] for e in feedback_store.load_feedback()}[FEEDBACK_ID] is True
+
+
+def test_two_threads_upgrading_the_same_table_both_succeed() -> None:
+    if os.environ["QUEST_STORE_BACKEND"] != "sqlite":
+        pytest.skip("SQLite only")
+    _old_table()
+    errors: list[BaseException] = []
+    barrier = threading.Barrier(2)
+
+    def open_it() -> None:
+        try:
+            with closing(feedback_store.quest_store._connect()) as conn:
+                barrier.wait()
+                feedback_store._ensure_table(conn)
+        except BaseException as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=open_it) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []
+    assert feedback_store.load_feedback()[0]["visited"] is False
+
+
+def test_the_lost_race_for_the_column_is_not_an_error() -> None:
+    """A second connection adding the column between our check and our ALTER
+    is the duplicate-column error, which is fine."""
+    if os.environ["QUEST_STORE_BACKEND"] != "sqlite":
+        pytest.skip("SQLite only")
+    _old_table()
+    with closing(feedback_store.quest_store._connect()) as conn:
+        calls = {"n": 0}
+        real = feedback_store._has_visited
+
+        def late(c):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return False  # the check, before the other thread's ALTER lands
+            return real(c)
+
+        feedback_store._has_visited = late
+        try:
+            with closing(sqlite3.connect(feedback_store.quest_store._db_path())) as other, other:
+                other.execute("ALTER TABLE quest_feedback ADD COLUMN visited INTEGER NOT NULL DEFAULT 0")
+            feedback_store._ensure_table(conn)
+        finally:
+            feedback_store._has_visited = real
+        assert real(conn)
+
+
+def test_summary_counts_after_going_and_old_entries_do_not_count() -> None:
+    entries = [_entry(5, visited=True), _entry(2, visited=True), _entry(4), _entry(1)]
+    assert summarize(entries)["visited"] == 2
+    assert summarize(entries, low_only=True)["visited"] == 1
+    assert summarize([])["visited"] == 0
+
+
+def test_report_marks_entries_after_going() -> None:
+    assert "after going" in format_entry(_entry(4, visited=True))
+    assert "after going" not in format_entry(_entry(4))
+    assert "after going" not in format_entry(_entry(4, visited=False))

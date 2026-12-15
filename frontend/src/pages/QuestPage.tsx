@@ -10,6 +10,13 @@ import {
   generateQuest,
   storeQuestForShare,
 } from '../api'
+import {
+  newFeedbackId,
+  sendFeedback,
+  sendVisitFeedback,
+  visitFeedbackPayload,
+  type VisitSendStatus,
+} from '../lib/questFeedback'
 import { TooManyQuestsError } from '../lib/tooManyQuests'
 import { isSavedQuestId, useSavedQuests } from '../hooks/useSavedQuests'
 import { useJournal } from '../hooks/useJournal'
@@ -289,6 +296,10 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   const iosShareImageKeyRef = useRef<string | null>(null)
   const sharePreviewUrlRef = useRef<string | null>(null)
   const toastTimer = useRef<number | null>(null)
+  // Which toast came last, counted up with each one. A late "we've got your
+  // rating" gives way to anything newer; a late failure never does.
+  const toastSeq = useRef(0)
+  const mounted = useRef(true)
   const createdBannerTimer = useRef<number | null>(null)
 
   const savedToCollection = quest ? isQuestSaved(quest.id) : false
@@ -405,7 +416,9 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   }, [quest])
 
   useEffect(() => {
+    mounted.current = true
     return () => {
+      mounted.current = false
       if (toastTimer.current) window.clearTimeout(toastTimer.current)
       if (createdBannerTimer.current)
         window.clearTimeout(createdBannerTimer.current)
@@ -449,11 +462,21 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
         undo?: Undo
         focusAction?: boolean
         durationMs?: number
+        /** Stays until another toast replaces it: for something still
+         * happening. */
+        sticky?: boolean
       },
-    ) => {
-      const durationMs = options?.durationMs ?? 2600
-      setToast({ ...options, message, durationMs })
-      hideToastAfter(durationMs)
+    ): number => {
+      const { sticky, ...shown } = options ?? {}
+      const durationMs = shown.durationMs ?? 2600
+      toastSeq.current += 1
+      setToast({ ...shown, message, durationMs })
+      if (sticky) {
+        if (toastTimer.current) window.clearTimeout(toastTimer.current)
+      } else {
+        hideToastAfter(durationMs)
+      }
+      return toastSeq.current
     },
     [hideToastAfter],
   )
@@ -1016,8 +1039,52 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
     })
   }
 
-  const handleSaveMemory = (entry: JournalEntry) => {
-    if (!addEntry(entry)) {
+  // Sends the rating and note of a memory the person chose to send, and tells
+  // them how it went. `visit` is what the quest looked like when it was saved,
+  // with its own feedback id: a retry sends the same payload again, so it can
+  // never make a second entry. The request goes on if the page is left.
+  const sendVisit = (payload: Record<string, unknown>) => {
+    let mine = 0
+    void sendVisitFeedback({
+      payload,
+      send: sendFeedback,
+      report: (status: VisitSendStatus) => {
+        if (status.kind === 'confirmed') {
+          track('quest_visit_feedback', {
+            quest_id: String(payload.quest_id),
+            rating: Number(payload.rating),
+            with_note: String(payload.message ?? '').trim().length > 0,
+          })
+        }
+        if (!mounted.current) return
+        if (status.kind === 'sending') {
+          mine = showToast('Memory saved. Sending your rating...', {
+            sticky: true,
+          })
+          return
+        }
+        if (status.kind === 'confirmed') {
+          // The thanks can be missed, so something newer stays. A failure
+          // cannot: they would believe we have it.
+          if (toastSeq.current !== mine) return
+          showToast("Memory saved. Rating received, thanks!", {
+            actionLabel: 'Go to memory →',
+            onAction: () => navigate('/journal'),
+            durationMs: 6000,
+          })
+        } else {
+          showToast("Memory saved, but your rating didn't reach us.", {
+            actionLabel: 'Try again',
+            onAction: status.retry,
+            durationMs: 10000,
+          })
+        }
+      },
+    })
+  }
+
+  const handleSaveMemory = (entry: JournalEntry, alsoSend: boolean) => {
+    if (!addEntry(alsoSend ? { ...entry, sentToTeam: true } : entry)) {
       showToast('Could not save memory. Try fewer photos.')
       return
     }
@@ -1032,6 +1099,16 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
     setCompletedStopIndexes([])
     setJournalOpen(false)
     setSharePrompt(true)
+    if (alsoSend) {
+      sendVisit(
+        visitFeedbackPayload(quest, {
+          feedbackId: newFeedbackId(),
+          rating: entry.rating,
+          note: entry.note,
+        }),
+      )
+      return
+    }
     showToast('Memory saved.', {
       actionLabel: 'Go to memory →',
       onAction: () => navigate('/journal'),

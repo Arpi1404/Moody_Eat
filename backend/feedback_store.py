@@ -6,11 +6,17 @@ still told thanks. This is our own copy, and it also carries the few words
 someone chose to write, which a count never can.
 
 What is stored: the rating (1 to 5), the message, when it was first and last
-sent, the quest's id, the occasion and budget, how the quest was made, and the
-Google place ids in stop order. Nothing about the person: no IP address, no
-title, no place names, no coordinates. The message is free text and can hold
-whatever its writer typed, so it is never logged and never sent to error
-reporting.
+sent, the quest's id, the occasion and budget, how the quest was made, the
+Google place ids in stop order, and whether the person said they had been
+(`visited`: the rating came after an outing, from the "Also send this to
+MoodyEat" box in their journal; we do not check it). Nothing about the person:
+no IP address, no title, no place names, no coordinates. The message is free
+text and can hold whatever its writer typed, so it is never logged and never
+sent to error reporting.
+
+Records written before `visited` existed have no such field and read as
+false everywhere. SQLite tables made by the earlier version gain the column
+the first time they are opened.
 
 One record per feedback_id. The browser sends the rating on the first tap and
 the whole state again, with the same id, when a message is added or the rating
@@ -30,6 +36,8 @@ fastapi.concurrency.run_in_threadpool.
 from __future__ import annotations
 
 import json
+import sqlite3
+import threading
 from collections import Counter
 from contextlib import closing
 from typing import Any
@@ -38,7 +46,7 @@ import quest_store
 from models import QuestFeedback
 
 FEEDBACK_COLLECTION = "quest_feedback"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS quest_feedback (
@@ -53,7 +61,8 @@ CREATE TABLE IF NOT EXISTS quest_feedback (
     occasion TEXT NOT NULL,
     budget TEXT NOT NULL,
     quest_origin TEXT,
-    place_ids TEXT NOT NULL
+    place_ids TEXT NOT NULL,
+    visited INTEGER NOT NULL DEFAULT 0
 )
 """
 
@@ -70,6 +79,7 @@ _FIELDS = (
     "budget",
     "quest_origin",
     "place_ids",
+    "visited",
 )
 
 # What a later post for the same feedback_id replaces. Not created_at.
@@ -93,7 +103,34 @@ def _record(feedback: QuestFeedback) -> dict[str, Any]:
         "budget": feedback.budget.value,
         "quest_origin": feedback.quest_origin,
         "place_ids": list(feedback.place_ids),
+        "visited": feedback.visited,
     }
+
+
+_migrate_lock = threading.Lock()
+
+
+def _ensure_table(conn: sqlite3.Connection) -> None:
+    """Create the table, or bring one made by an earlier version up to date
+    (the `visited` column, false for the rows already there). Safe when two
+    threads or processes get here at once: the one that loses the race to add
+    the column finds it already there."""
+    conn.execute(_SCHEMA)
+    with _migrate_lock:
+        if _has_visited(conn):
+            return
+        try:
+            conn.execute(
+                "ALTER TABLE quest_feedback ADD COLUMN visited INTEGER NOT NULL DEFAULT 0"
+            )
+        except sqlite3.OperationalError:
+            # Another connection added it between the check and now.
+            if not _has_visited(conn):
+                raise
+
+
+def _has_visited(conn: sqlite3.Connection) -> bool:
+    return any(row[1] == "visited" for row in conn.execute("PRAGMA table_info(quest_feedback)"))
 
 
 def save_feedback(feedback: QuestFeedback) -> None:
@@ -111,10 +148,10 @@ def save_feedback(feedback: QuestFeedback) -> None:
             record["created_at"] = (earlier.to_dict() or {}).get("created_at") or record["created_at"]
         doc.set(record)
         return
-    row = {**record, "place_ids": json.dumps(record["place_ids"])}
+    row = {**record, "place_ids": json.dumps(record["place_ids"]), "visited": int(record["visited"])}
     updates = ", ".join(f"{field} = excluded.{field}" for field in _REPLACED)
     with closing(quest_store._connect()) as conn, conn:
-        conn.execute(_SCHEMA)
+        _ensure_table(conn)
         conn.execute(
             f"INSERT INTO quest_feedback ({', '.join(_FIELDS)})"
             f" VALUES ({', '.join('?' for _ in _FIELDS)})"
@@ -124,7 +161,9 @@ def save_feedback(feedback: QuestFeedback) -> None:
 
 
 def summarize(entries: list[dict[str, Any]], low_only: bool = False) -> dict[str, Any]:
-    """Counts over the feedback, optionally for ratings 1 and 2 only."""
+    """Counts over the feedback, optionally for ratings 1 and 2 only. `visited`
+    counts the entries that came after an outing; an entry with no such field
+    does not."""
     if low_only:
         entries = [entry for entry in entries if entry["rating"] <= 2]
     ratings = [entry["rating"] for entry in entries]
@@ -133,7 +172,15 @@ def summarize(entries: list[dict[str, Any]], low_only: bool = False) -> dict[str
         "by_rating": {rating: Counter(ratings).get(rating, 0) for rating in range(1, 6)},
         "average": round(sum(ratings) / len(ratings), 2) if ratings else None,
         "with_message": sum(1 for entry in entries if entry.get("message")),
+        "visited": sum(1 for entry in entries if entry.get("visited") is True),
     }
+
+
+def _read_visited(record: dict[str, Any]) -> dict[str, Any]:
+    """A Firestore record as a bool-valued `visited`: absent (written before
+    the field existed) or anything but a stored true is false."""
+    record["visited"] = record.get("visited") is True
+    return record
 
 
 def load_feedback(limit: int | None = None) -> list[dict[str, Any]]:
@@ -149,7 +196,7 @@ def load_feedback(limit: int | None = None) -> list[dict[str, Any]]:
             collection = collection.order_by(
                 "created_at", direction=firestore.Query.DESCENDING
             ).limit(limit)
-        records = [doc.to_dict() for doc in collection.stream()]
+        records = [_read_visited(doc.to_dict()) for doc in collection.stream()]
         records.sort(key=lambda record: record.get("created_at") or "", reverse=True)
         return records
     query = (
@@ -161,9 +208,12 @@ def load_feedback(limit: int | None = None) -> list[dict[str, Any]]:
         query += " LIMIT ?"
         params = (max(limit, 0),)
     with closing(quest_store._connect()) as conn, conn:
-        conn.execute(_SCHEMA)
+        _ensure_table(conn)
         rows = conn.execute(query, params).fetchall()
-    return [{**dict(row), "place_ids": json.loads(row["place_ids"])} for row in rows]
+    return [
+        {**dict(row), "place_ids": json.loads(row["place_ids"]), "visited": bool(row["visited"])}
+        for row in rows
+    ]
 
 
 def delete_feedback(feedback_id: str) -> bool:
@@ -179,7 +229,7 @@ def delete_feedback(feedback_id: str) -> bool:
             doc.delete()
         return existed
     with closing(quest_store._connect()) as conn, conn:
-        conn.execute(_SCHEMA)
+        _ensure_table(conn)
         cursor = conn.execute(
             "DELETE FROM quest_feedback WHERE feedback_id = ?", (feedback_id,)
         )

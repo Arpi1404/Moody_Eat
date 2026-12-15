@@ -59,7 +59,9 @@ export function JournalSheet({
   onDelete,
 }: {
   quest: Quest
-  onSave: (entry: JournalEntry) => void
+  /** `alsoSend`: the box was ticked for this memory. Always false in edit
+   * mode, where there is no box. */
+  onSave: (entry: JournalEntry, alsoSend: boolean) => void
   onCancel: () => void
   initialEntry?: JournalEntry
   mode?: 'create' | 'edit'
@@ -70,6 +72,8 @@ export function JournalSheet({
   )
   const [photos, setPhotos] = useState<string[]>(initialEntry?.photos ?? [])
   const [note, setNote] = useState(initialEntry?.note ?? '')
+  // Starts unticked every time; a past choice is never remembered.
+  const [alsoSend, setAlsoSend] = useState(false)
   const [processingPhotos, setProcessingPhotos] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const toastTimer = useRef<number | null>(null)
@@ -116,13 +120,16 @@ export function JournalSheet({
 
   const handleSave = () => {
     if (rating == null) return
-    onSave({
-      questId: quest.id,
-      completedAt: initialEntry?.completedAt ?? new Date().toISOString(),
-      rating,
-      photos,
-      note: note.trim(),
-    })
+    onSave(
+      {
+        questId: quest.id,
+        completedAt: initialEntry?.completedAt ?? new Date().toISOString(),
+        rating,
+        photos,
+        note: note.trim(),
+      },
+      mode === 'create' && alsoSend,
+    )
   }
 
   const removePhoto = (index: number) => {
@@ -221,6 +228,36 @@ export function JournalSheet({
             placeholder="What should you remember?"
           />
         </label>
+
+        {mode === 'create' && (
+          <label className="journal-send" htmlFor="journal-send-box">
+            <input
+              id="journal-send-box"
+              type="checkbox"
+              checked={alsoSend}
+              aria-labelledby="journal-send-label"
+              aria-describedby="journal-send-hint"
+              onChange={(event) => setAlsoSend(event.target.checked)}
+            />
+            <span className="journal-send-text">
+              <span id="journal-send-label" className="journal-send-label">
+                Also send this to MoodyEat
+              </span>
+              <span id="journal-send-hint" className="journal-send-hint">
+                Our team gets your rating and note, to make better plans. Your
+                photos stay on this device. Please leave out names and phone
+                numbers.
+              </span>
+            </span>
+          </label>
+        )}
+
+        {mode === 'edit' && initialEntry?.sentToTeam && (
+          <p className="journal-sent-note">
+            You sent this to MoodyEat when you saved it. Changes here stay on
+            this device.
+          </p>
+        )}
 
         <button
           type="button"

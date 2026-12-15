@@ -147,6 +147,7 @@ def _save(rating=4, message="", feedback_id=None, quest_id=QUEST_ID, place_ids=(
             budget=more.pop("budget", "mid"),
             quest_origin=more.pop("quest_origin", "generated"),
             place_ids=list(place_ids),
+            visited=more.pop("visited", False),
         )
     )
     return feedback_id
@@ -281,6 +282,7 @@ def test_an_empty_inbox(client, key):
         "average": None,
         "by_rating": {"1": 0, "2": 0, "3": 0, "4": 0, "5": 0},
         "with_message": 0,
+        "visited": 0,
         "more": False,
         "entries": [],
     }
@@ -306,7 +308,7 @@ def test_newest_first_with_a_summary(client, key, monkeypatch):
     entry = body["entries"][2]
     assert set(entry) == {
         "feedback_id", "created_at", "updated_at", "rating", "message", "quest_id",
-        "occasion", "budget", "quest_origin", "quest_title", "places",
+        "occasion", "budget", "quest_origin", "quest_title", "visited", "places",
     }
     assert entry["occasion"] == "date" and entry["budget"] == "mid"
     assert entry["quest_origin"] == "generated"
@@ -598,3 +600,42 @@ def test_the_key_script_makes_a_new_key_each_time_and_can_name_the_site(capsys):
     assert "http://localhost:5611/inbox#k=" in first
     token = lambda text: re.search(r"#k=(\S+)", text).group(1)  # noqa: E731
     assert token(first) != token(second)
+
+
+# ── After going ──
+
+
+def _drop_field(store, feedback_id, field):
+    """Make a record as an older version wrote it: without the field."""
+    if store.backend == "firestore":
+        del store.collections[feedback_store.FEEDBACK_COLLECTION][feedback_id][field]
+        return
+    # SQLite always has the column; an old row reads as its default, false.
+    _raw(store, feedback_id, **{field: 0})
+
+
+def test_entries_say_whether_they_came_after_going(client, key, store, monkeypatch):
+    times = iter(f"2026-12-0{n}T10:00:00+00:00" for n in range(1, 5))
+    monkeypatch.setattr(feedback_store.quest_store, "_now_iso", lambda: next(times))
+    went = _save(rating=5, visited=True)
+    plan = _save(rating=4)
+    old = _save(rating=2, visited=True)
+    _drop_field(store, old, "visited")
+    _save(rating=1, visited=True)
+
+    body = _inbox(client, key).json()
+    assert [e["visited"] for e in body["entries"]] == [True, False, False, True]
+    assert all(type(e["visited"]) is bool for e in body["entries"])
+    assert body["visited"] == 2
+    assert went and plan
+
+
+def test_a_record_with_an_odd_visited_value_is_not_after_going(client, key, store):
+    if store.backend != "firestore":
+        pytest.skip("SQLite stores 0 or 1 only")
+    ids = [_save(rating=3, visited=True) for _ in range(3)]
+    for feedback_id, odd in zip(ids, ["true", 1, None]):
+        _raw(store, feedback_id, visited=odd)
+    body = _inbox(client, key).json()
+    assert [e["visited"] for e in body["entries"]] == [False, False, False]
+    assert body["visited"] == 0

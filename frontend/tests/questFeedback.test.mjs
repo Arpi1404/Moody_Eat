@@ -12,6 +12,8 @@ const {
   feedbackPayload,
   messageLabel,
   readStoredFeedback,
+  sendVisitFeedback,
+  visitFeedbackPayload,
   writeStoredFeedback,
 } = await loadSource('lib/questFeedback.ts')
 const { RATING_FACES } = await loadSource('lib/ratingFaces.ts')
@@ -369,4 +371,116 @@ test('taking a message back is thanked as a rating, not as a message', async () 
   calls[0].resolve()
   await tick()
   assert.equal(sender.getSnapshot().confirmedKind, 'rating')
+})
+
+// ── Rating sent from the journal after an outing ──
+
+const VISIT_ID = '33333333-3333-4333-8333-333333333333'
+
+test('the visit payload is the card payload, marked visited, with the note as the message', () => {
+  const payload = visitFeedbackPayload(quest(), { feedbackId: VISIT_ID, rating: 5, note: ' Loved the tiramisu ' })
+  assert.equal(payload.visited, true)
+  assert.equal(payload.feedback_id, VISIT_ID)
+  assert.equal(payload.rating, 5)
+  assert.equal(payload.message, 'Loved the tiramisu')
+  assert.equal(payload.quest_id, quest().id)
+  assert.deepEqual(payload.place_ids, [PLACE(1), PLACE(2), PLACE(3)])
+  const card = feedbackPayload(quest(), { feedbackId: ID, rating: 5, message: 'x' })
+  assert.equal(card.visited, undefined)
+})
+
+test('the visit payload has its own id and carries no photos, title or names', () => {
+  const stored = fakeStorage()
+  globalThis.localStorage = stored
+  writeStoredFeedback(quest().id, { feedbackId: ID, rating: 2, message: 'card' })
+  const before = stored.getItem(`moodyeat:quest_feedback_${quest().id}`)
+  const payload = visitFeedbackPayload(quest(), { feedbackId: VISIT_ID, rating: 4, note: 'ok' })
+  assert.notEqual(payload.feedback_id, ID)
+  // The card's remembered state is untouched.
+  assert.equal(stored.getItem(`moodyeat:quest_feedback_${quest().id}`), before)
+  assert.deepEqual(readStoredFeedback(quest().id), { feedbackId: ID, rating: 2, message: 'card' })
+  delete globalThis.localStorage
+  const text = JSON.stringify(payload)
+  for (const word of ['Priya', 'Indiranagar', 'Secret Place', 'photos', 'data:image', 'corner table', 'private note', 'title']) {
+    assert.ok(!text.includes(word), word)
+  }
+  assert.deepEqual(Object.keys(payload).sort(), [
+    'budget', 'feedback_id', 'message', 'occasion', 'place_ids',
+    'quest_id', 'quest_origin', 'rating', 'visited',
+  ])
+})
+
+test('odd place ids are left out of the visit payload and a long note is cut', () => {
+  const odd = quest({
+    stops: [PLACE(1), 'short', 'has space in it!!', undefined].map((id) => ({
+      place: id === undefined ? undefined : { provider_id: id, name: 'x', lat: 0, lng: 0 },
+    })),
+  })
+  const payload = visitFeedbackPayload(odd, { feedbackId: VISIT_ID, rating: 3, note: 'a'.repeat(900) })
+  assert.deepEqual(payload.place_ids, [PLACE(1)])
+  assert.equal(payload.message.length, FEEDBACK_MESSAGE_MAX)
+})
+
+function visitHarness() {
+  const sends = []
+  const statuses = []
+  const run = () =>
+    sendVisitFeedback({
+      payload: { feedback_id: VISIT_ID, visited: true },
+      send: (payload) =>
+        new Promise((resolve, reject) => sends.push({ payload, resolve, reject })),
+      report: (status) => statuses.push(status),
+    })
+  return { sends, statuses, run }
+}
+
+test('a visit is reported as sending, and confirmed only after the server answers', async () => {
+  const { sends, statuses, run } = visitHarness()
+  const done = run()
+  await tick()
+  assert.deepEqual(statuses.map((s) => s.kind), ['sending'])
+  sends[0].resolve()
+  await done
+  assert.deepEqual(statuses.map((s) => s.kind), ['sending', 'confirmed'])
+})
+
+test('a failed visit is reported as failed, never confirmed', async () => {
+  const { sends, statuses, run } = visitHarness()
+  const done = run()
+  sends[0].reject(new Error('feedback_503'))
+  await done
+  assert.deepEqual(statuses.map((s) => s.kind), ['sending', 'failed'])
+})
+
+test('trying again sends the same id, so it can never be a second entry', async () => {
+  const { sends, statuses, run } = visitHarness()
+  const first = run()
+  sends[0].reject(new Error('network'))
+  await first
+  statuses[1].retry()
+  await tick()
+  assert.equal(sends.length, 2)
+  assert.equal(sends[1].payload, sends[0].payload)
+  assert.equal(sends[1].payload.feedback_id, VISIT_ID)
+  assert.equal(statuses.at(-1).kind, 'sending')
+  sends[1].resolve()
+  await tick()
+  assert.equal(statuses.at(-1).kind, 'confirmed')
+})
+
+test('a reporter that throws does not stop the request or the report', async () => {
+  const sends = []
+  const seen = []
+  await Promise.all([
+    sendVisitFeedback({
+      payload: {},
+      send: (p) => new Promise((resolve) => sends.push(resolve)),
+      report: (status) => {
+        seen.push(status.kind)
+        throw new Error('page gone')
+      },
+    }),
+    tick().then(() => sends[0]()),
+  ])
+  assert.deepEqual(seen, ['sending', 'confirmed'])
 })

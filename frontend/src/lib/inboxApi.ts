@@ -72,6 +72,9 @@ export interface InboxEntry {
   questOrigin: string | null
   /** Set only when the quest is in our catalogue. */
   questTitle: string | null
+  /** The rating came after an outing, from the journal. What the person said;
+   * not checked. False when the server does not say. */
+  visited: boolean
   places: InboxPlace[]
 }
 
@@ -119,6 +122,7 @@ export function parseEntry(raw: unknown): InboxEntry | null {
     budget: str(r.budget),
     questOrigin: str(r.quest_origin),
     questTitle: str(r.quest_title),
+    visited: r.visited === true,
     places,
   }
 }
