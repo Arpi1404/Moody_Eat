@@ -33,6 +33,7 @@ test('the tracker tag keeps its settings', () => {
     'data-exclude-search="true"',
     'data-exclude-hash="true"',
     'data-do-not-track="true"',
+    'data-before-send="__moodyeatBeforeSend"',
   ]) {
     assert.ok(tracker.includes(attr), attr)
   }
@@ -42,4 +43,16 @@ test("a creator's key leaves the address bar before the tracker is loaded", () =
   const capture = html.indexOf('moodyeat:creator_key_new')
   assert.ok(capture > -1)
   assert.ok(capture < html.indexOf('src="/site-events.js"'))
+})
+
+test("the inbox's key leaves the address bar before the tracker is loaded", () => {
+  const capture = html.indexOf('moodyeat:inbox_key_new')
+  assert.ok(capture > -1)
+  assert.ok(capture < html.indexOf('src="/site-events.js"'))
+})
+
+test('the function the tracker calls before sending is defined before it loads', () => {
+  const defined = html.indexOf('window.__moodyeatBeforeSend =')
+  assert.ok(defined > -1)
+  assert.ok(defined < html.indexOf('src="/site-events.js"'))
 })

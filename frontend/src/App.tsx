@@ -12,6 +12,11 @@ import { SavedQuestsPage } from './pages/SavedQuestsPage'
 import { JournalPage } from './pages/JournalPage'
 import { PrivacyPage, TermsPage } from './pages/LegalPage'
 
+// The team's feedback inbox: visitors never need its code.
+const InboxPage = lazy(() =>
+  import('./pages/InboxPage').then((m) => ({ default: m.InboxPage })),
+)
+
 // Dev-only share-card design harness; dead-code-eliminated from prod builds.
 const ShareCardDevPreview = import.meta.env.DEV
   ? lazy(() =>
@@ -80,6 +85,14 @@ function App() {
         {/* Creator pages: the public list, and the owner's view of it. */}
         <Route path="/by/:handle" element={<CreatorPage />} />
         <Route path="/manage" element={<ManagePage />} />
+        <Route
+          path="/inbox"
+          element={
+            <Suspense fallback={null}>
+              <InboxPage />
+            </Suspense>
+          }
+        />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/terms" element={<TermsPage />} />
         <Route path="/explore" element={<Navigate to="/plan" replace />} />
