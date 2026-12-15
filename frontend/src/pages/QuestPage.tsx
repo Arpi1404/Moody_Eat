@@ -16,6 +16,7 @@ import { useJournal } from '../hooks/useJournal'
 import { useQuestHints } from '../hooks/useQuestHints'
 import { ChangePlanSheet } from '../components/ChangePlanSheet'
 import { CoachMark } from '../components/CoachMark'
+import { QuestFeedback } from '../components/QuestFeedback'
 import { ErrorState, LoadingState } from '../components/states'
 import { track } from '../lib/analytics'
 import { budgetLabel, formatInrEstimate } from '../lib/budget'
@@ -280,7 +281,6 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   const [sharePrompt, setSharePrompt] = useState(false)
   // Set by "What can I do here?": the hints are being shown on request.
   const [replaying, setReplaying] = useState(false)
-  const [feedbackVote, setFeedbackVote] = useState<'up' | 'down' | null>(null)
   const [iosShareImage, setIosShareImage] = useState<IosShareImage>({
     status: 'idle',
   })
@@ -620,24 +620,6 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   }
 
   const generationRequest = state?.request ?? null
-
-  // One vote per quest, remembered across visits.
-  const storedFeedbackVote = localStorage.getItem(
-    `moodyeat:feedback_${quest.id}`,
-  ) as 'up' | 'down' | null
-  const effectiveFeedbackVote = feedbackVote ?? storedFeedbackVote
-
-  const handleFeedback = (vote: 'up' | 'down') => {
-    if (effectiveFeedbackVote) return
-    localStorage.setItem(`moodyeat:feedback_${quest.id}`, vote)
-    setFeedbackVote(vote)
-    track('quest_feedback', {
-      quest_id: quest.id,
-      vote,
-      occasion: quest.occasion,
-      budget: quest.total_cost_estimate,
-    })
-  }
 
   const handleShuffle = async () => {
     if (!generationRequest || shuffling) return
@@ -1279,33 +1261,11 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
           revealHints={replaying}
         />
 
-        <div className="qp-feedback" role="group" aria-label="Plan feedback">
-          {effectiveFeedbackVote ? (
-            <p className="qp-feedback-thanks">
-              Thanks — your feedback makes the plans better.
-            </p>
-          ) : (
-            <>
-              <span className="qp-feedback-label">Was this plan good?</span>
-              <button
-                type="button"
-                className="qp-feedback-btn"
-                aria-label="Good plan"
-                onClick={() => handleFeedback('up')}
-              >
-                👍
-              </button>
-              <button
-                type="button"
-                className="qp-feedback-btn"
-                aria-label="Bad plan"
-                onClick={() => handleFeedback('down')}
-              >
-                👎
-              </button>
-            </>
-          )}
-        </div>
+        {/* People are not asked to rate a plan they built themselves; their
+            friends, opening it from the share link, are. */}
+        {(quest.origin !== 'custom' || shortId) && (
+          <QuestFeedback key={`rate-${quest.id}`} quest={quest} />
+        )}
 
         {/* On every shared link, not only ones with a creator's words: the
             title can be edited on any quest, and anyone can store one. */}

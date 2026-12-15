@@ -107,6 +107,7 @@ _CREATOR_PAGE_PATH = re.compile(r"/api/creators/[^/]+")
 _SEARCH_BUCKET = "search"
 _SUGGEST_BUCKET = "suggest"
 _SWAP_LOG_BUCKET = "swap_log"
+_FEEDBACK_BUCKET = "feedback"
 _GENERATE_BUCKET = "generate"
 _PHOTO_BUCKET = "photo"
 _BLURBS_BUCKET = "blurbs"
@@ -123,12 +124,19 @@ _LIMITED_ENDPOINTS = {
     ("GET", "/api/places/autocomplete"): _SUGGEST_BUCKET,
     ("GET", "/api/places/autocomplete/location"): _SUGGEST_BUCKET,
     ("POST", "/api/quest/swap-log"): _SWAP_LOG_BUCKET,
+    ("POST", "/api/quest/feedback"): _FEEDBACK_BUCKET,
 }
 
 # Nobody confirms more than a few swaps a minute, so the swap log gets a
 # small allowance of its own: a script posting to it cannot fill the log
 # quickly, and cannot use up a real person's allowance for searches either.
 _SWAP_LOG_MAX_PER_MINUTE = 20
+
+# Feedback is a rating, then perhaps a message, then perhaps a changed mind: a
+# handful of posts for a quest. Twenty a minute is room for quick taps across
+# the faces, and the hourly number keeps a script from filling the collection.
+_FEEDBACK_MAX_PER_MINUTE = 20
+_FEEDBACK_MAX_PER_HOUR = 60
 
 # One generated quest is 8 to 15 or more billed Google calls.
 _GENERATE_MAX_PER_MINUTE = 10
@@ -147,6 +155,7 @@ _PHOTO_MAX_PER_MINUTE = 120
 # Buckets held below the general allowance (PLACES_RATE_LIMIT_PER_MINUTE).
 _CEILINGS = {
     _SWAP_LOG_BUCKET: _SWAP_LOG_MAX_PER_MINUTE,
+    _FEEDBACK_BUCKET: _FEEDBACK_MAX_PER_MINUTE,
     _GENERATE_BUCKET: _GENERATE_MAX_PER_MINUTE,
     _BLURBS_BUCKET: _BLURBS_MAX_PER_MINUTE,
     _NAME_SEARCH_BUCKET: _NAME_SEARCH_MAX_PER_MINUTE,
@@ -156,7 +165,7 @@ _CEILINGS = {
 
 # A per-minute number alone still lets one address make 14,400 quests a day,
 # so these buckets have an hourly ceiling as well. A request must pass both.
-_HOURLY_CEILINGS = {_GENERATE_BUCKET: 40}
+_HOURLY_CEILINGS = {_GENERATE_BUCKET: 40, _FEEDBACK_BUCKET: _FEEDBACK_MAX_PER_HOUR}
 
 # Wrong creator keys. A key is always checked first, so a working one is never
 # refused for them: only a caller's further wrong ones get a different answer.

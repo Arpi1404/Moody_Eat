@@ -27,14 +27,14 @@ function LegalShell({
 
 export function PrivacyPage() {
   return (
-    <LegalShell title="Privacy" updated="November 2026">
+    <LegalShell title="Privacy" updated="December 2026">
       <h2>The short version</h2>
       <p>
         MoodyEat has no accounts and never asks who you are. Your saved quests
         and journal live in your browser's local storage on your device. Your
         journal, photos and notes included, is never uploaded to our servers.
         A quest is stored on our server only when you share it (see Sharing
-        below).
+        below). A rating you give a quest is sent to us (see Feedback below).
       </p>
 
       <h2>What leaves your device</h2>
@@ -89,6 +89,17 @@ export function PrivacyPage() {
           who you are or which quest it came from, and it holds no location
           of yours, only the two places. Nothing is recorded if your browser
           sends a Do Not Track or Global Privacy Control signal.
+        </li>
+        <li>
+          <strong>Feedback.</strong> When you rate a quest, we keep your
+          rating, any message you send, when you sent it, and which quest and
+          places it was about, with the occasion and the budget. We use it to
+          make better plans. It does not say who you are unless you write that
+          in your message, and other visitors never see it. Because you choose
+          to send it, it is recorded even if your browser sends a Do Not Track
+          or Global Privacy Control signal. To have a message removed,{' '}
+          <a href={CONTACT_MAILTO}>contact us</a> with roughly when you sent
+          it and what it said.
         </li>
       </ul>
 

@@ -498,13 +498,75 @@ verified in a real browser before push.
       (670 m); by car it is 1.3 km. Nobody has walked it. The menu words
       (pizza, pasta, sushi, Asian) are Zomato's cuisine tags for the place.
 
+21. **Quest feedback: five faces and a message (Dec 2026).** Replaces the
+    👍/👎 at the foot of a quest, whose vote only reached Umami and so was
+    lost to an ad blocker or Do Not Track while the visitor was still told
+    thanks. This is PR 1 of 3 (reading it and the journal come later).
+    - **What the visitor sees.** "How's this plan?" with five faces
+      (`lib/ratingFaces.ts`, shared with the journal). A tap saves at once;
+      a box then appears ("What was off?" for 1 to 3, "What did you like?"
+      for 4 and 5) with Send. The status line says thanks only after the
+      server has confirmed, and offers "Try again" if it did not. The rating
+      can be changed any time; typed words leave the browser only when Send
+      is pressed. Not shown on a quest the visitor built themselves
+      (`origin === 'custom'`) unless it was opened from `/q/<shortId>`.
+      Code: `components/QuestFeedback.tsx`, `lib/questFeedback.ts` (payload,
+      storage, one-request-at-a-time sender; tested in
+      `tests/questFeedback.test.mjs`).
+    - **Stored** (`backend/feedback_store.py`, collection/table
+      `quest_feedback`, same backend switch as the swap log): `v`,
+      `feedback_id`, `created_at`, `updated_at`, `rating` (1 to 5),
+      `message` (tidied, at most 500 characters), `quest_id`, `occasion`,
+      `budget`, `quest_origin`, `place_ids` (stop order, at most 10).
+      **Not stored:** IP address, title, place names, notes, coordinates,
+      creator name. The tests pin the exact field set.
+    - **One record per `feedback_id`.** The browser makes the id and sends
+      the whole state again with it when the rating changes or a message is
+      added; each post replaces the last and keeps the first `created_at`.
+      The browser remembers what the server last confirmed under
+      `moodyeat:quest_feedback_<quest id>`. Old `moodyeat:feedback_<id>`
+      votes never reached our server and are ignored: those visitors see a
+      fresh card.
+    - **Endpoint.** `POST /api/quest/feedback`, 204. 413 over 8,000 bytes,
+      422 invalid, 503 if the store fails (the visitor sees that, unlike the
+      swap log). Own rate-limit bucket: 20 a minute and 60 an hour per
+      caller. The message is never logged (only the error class), and
+      `main.py` sets `max_request_body_size="never"` for Sentry so a failed
+      save does not attach the message to an error report.
+    - **Reading it.** `cd backend && python -m scripts.feedback_report`
+      (total, count per rating, average, then entries newest first with a
+      Google Maps link per place id; `--low` for ratings 1 and 2, `--top N`,
+      default 20). For production add `QUEST_STORE_BACKEND=firestore
+      FIRESTORE_PROJECT=<project-id>` after `gcloud auth
+      application-default login`, or open the `quest_feedback` collection in
+      the Firestore viewer in the Google Cloud console.
+    - **Deploy order: the backend must go first.** Until it is live the
+      endpoint answers 404, and the card tells every visitor their rating
+      didn't send.
+    - **Caveats.** Anyone can post to the endpoint, so the numbers are not
+      yet safe to use in ranking, and nothing reads them there. The team's
+      own ratings are recorded even with Do Not Track on (the person chose to
+      send it; the Privacy page says so), so they will be in the data. The
+      first request of a card that timed out after the server had in fact
+      kept it can leave two records if the page is then reloaded (a new id is
+      made). Messages are free text from strangers: the report prints them
+      through `tidy_text`, but read them as untrusted.
+    - **How it was checked.** Clicked through in a browser at 320, 375 and
+      1280 px against a local backend with no Google key and a throwaway
+      SQLite file: save, change, unsent draft, server down then "Try again",
+      reload, a self-built quest, its `/q/` link, Do Not Track. Firestore
+      itself was only tested through a stand-in.
+
 Also merged during this period (by the owner, not this engagement):
 **`51645a2`** — dark editorial share-card redesign PR + `/api/quest-og`
 crawler preview function.
 
 ### Analytics events added
 `quest_generated` (occasion, budget, day_part, stops_requested, stop_count),
-`quest_reshuffled`, `quest_feedback` (vote), `custom_quest_created`,
+`quest_reshuffled`, `quest_feedback` (quest_id, rating, occasion, budget;
+the first time a rating is confirmed for a quest, replacing the old 👍/👎 `vote`),
+`quest_feedback_message` (quest_id, rating; a message was confirmed, never its
+text), `custom_quest_created`,
 `build_own_tapped`, `stops_reordered`, `quest_shared` (share_method now
 includes `whatsapp`), `shared_quest_opened` (short_id — recipient opened a
 /q/ link; server-side `views` in the quest store counts the same thing

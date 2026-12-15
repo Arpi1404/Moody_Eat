@@ -34,9 +34,12 @@ def test_error_reports_carry_no_local_variables():
     # A frame's locals include the request scope, headers and all.
     assert options["include_local_variables"] is False
     assert options["send_default_pii"] is False
+    # A visitor's feedback message travels in a request body.
+    assert options["max_request_body_size"] == "never"
 
 
 def test_the_option_is_one_the_installed_library_knows():
     # A misspelt option would be accepted by the stand-in above.
     consts = pytest.importorskip("sentry_sdk.consts")
     assert "include_local_variables" in consts.DEFAULT_OPTIONS
+    assert "max_request_body_size" in consts.DEFAULT_OPTIONS

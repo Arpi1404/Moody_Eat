@@ -547,6 +547,36 @@ class SwapEvent(BaseModel):
         return self
 
 
+QUEST_FEEDBACK_MESSAGE_MAX = 500
+
+
+class QuestFeedback(BaseModel):
+    """A visitor's rating of a quest, and optionally a few words, as sent by
+    the quest page.
+
+    The page sends the rating on the first tap, then the whole state again,
+    with the same feedback_id, when a message is added or the rating changes.
+    Each post replaces the last. It carries the quest's id and the places in
+    stop order so a reader can tell which plan was meant, but never its title,
+    names, notes or coordinates. Fields the model does not know are ignored.
+    """
+
+    feedback_id: uuid.UUID
+    # Whole numbers only: 4.5, "4" and true are all refused.
+    rating: Annotated[int, Field(strict=True, ge=1, le=5)]
+    message: str = ""
+    quest_id: uuid.UUID
+    occasion: Occasion
+    budget: CostEstimate
+    quest_origin: Optional[QuestOrigin] = None
+    place_ids: list[PlaceId] = Field(default_factory=list, max_length=10)
+
+    @field_validator("message")
+    @classmethod
+    def _tidy_message(cls, v: str) -> str:
+        return _fitting_text(v, QUEST_FEEDBACK_MESSAGE_MAX)
+
+
 class StoredQuestCreateResponse(BaseModel):
     short_id: str
     # Path on the frontend origin; the client prefixes its own origin so the
