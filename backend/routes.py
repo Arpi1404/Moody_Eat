@@ -15,12 +15,14 @@ from models import (
     COURT_TYPES,
     FILM_MINUTES,
     PLACE_ID_PATTERN,
+    PLAY_TYPES,
     STOP_KIND_SEARCHES,
     LocationSuggestion,
     LocationSuggestionsResponse,
     NameSearchRequest,
     NearbyPlacesRequest,
     NearbyPlacesResponse,
+    Occasion,
     PlaceItem,
     PlaceBlurbsRequest,
     PlaceBlurbsResponse,
@@ -62,6 +64,7 @@ from quest_templates import (
     SPORT,
     STROLL,
     TemplateStop,
+    for_small_children,
 )
 from services.google_places import GooglePlacesProvider
 from services.nearby_places_service import NearbyPlacesService, map_provider_error
@@ -74,7 +77,18 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-def _stop_category_for_places(stop: Stop) -> str | None:
+# An arcade with a cafe is tagged cafe, but nobody swapping it wants a coffee.
+_FOOD_TYPES = frozenset(
+    {"restaurant", "cafe", "bar", "bakery", "meal_takeaway", "meal_delivery", "night_club"}
+)
+
+
+def _stop_category_for_places(stop: Stop) -> str:
+    """The one Google search type for more of what this stop is.
+
+    There is always one. A stop can carry types nothing here searches for (an
+    ice rink, a pottery studio, a place added by name), and Swap opens on this.
+    """
     category = stop.category.value
     if category in ALLOWED_NEARBY_TYPES:
         return category
@@ -83,13 +97,22 @@ def _stop_category_for_places(stop: Stop) -> str | None:
     # cafe), so what Google says it mainly is decides first.
     if stop.place.primary_type in COURT_TYPES:
         return "sports_complex"
-    place_types = stop.place.types or []
+    # Primary first: the order of Google's other tags changes between searches.
+    place_types = [t for t in (stop.place.primary_type, *(stop.place.types or [])) if t]
     for place_type in place_types:
-        if place_type in ALLOWED_NEARBY_TYPES:
-            return place_type
-    if any(place_type in COURT_TYPES for place_type in place_types):
+        if place_type not in ALLOWED_NEARBY_TYPES or place_type in COURT_TYPES:
+            continue
+        # Dessert stops used to be filed as `other`, so food counts there.
+        if place_type in _FOOD_TYPES and stop.category != StopCategory.other:
+            continue
+        return place_type
+    # Before courts: nearly every arcade and laser tag hall also carries
+    # Google's sports tags.
+    if PLAY_TYPES.intersection(place_types):
+        return "amusement_center"
+    if COURT_TYPES.intersection(place_types):
         return "sports_complex"
-    return None
+    return "amusement_center" if stop.category == StopCategory.activity else "tourist_attraction"
 
 
 # Courts fill up, and what Google tells us does not say if one is free.
@@ -399,11 +422,6 @@ async def stop_alternatives(
         category = original.category
     else:
         places_type, category = STOP_KIND_SEARCHES[chosen_kind]
-    if places_type is None:
-        raise HTTPException(
-            status_code=422,
-            detail={"message": f"No nearby-search category is available for '{original.category.value}' stops."},
-        )
 
     previous_stop = payload.stops[stop_index - 1] if stop_index > 0 else None
     next_stop = payload.stops[stop_index + 1] if stop_index + 1 < len(payload.stops) else None
@@ -413,6 +431,9 @@ async def stop_alternatives(
 
     result = await _search_around(service, anchor_place.lat, anchor_place.lng, places_type)
     candidates = _not_in_quest(result.places, payload)
+    # A soft play centre only admits adults with a child.
+    if chosen_kind is None and places_type == "amusement_center" and payload.occasion != Occasion.family:
+        candidates = [p for p in candidates if not for_small_children(p.name, p.types)]
     # With no kind chosen, more of what the stop already was.
     wanted = (
         _swap_kind(original, places_type, payload.occasion)
@@ -486,7 +507,7 @@ async def stop_alternatives(
                 why_this_place=_why(
                     place,
                     payload.total_cost_estimate,
-                    candidate_incoming_dist if previous_stop is not None else place.distance_meters,
+                    candidate_incoming_dist if previous_stop is not None else None,
                     _booking_note(places_type),
                 ),
                 est_cost_per_person_min_inr=candidate_band.min_inr if candidate_band else None,

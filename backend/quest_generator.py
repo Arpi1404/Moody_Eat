@@ -40,9 +40,11 @@ from quest_templates import (
     OPEN_AIR_PRIMARY_TYPES,
     OPEN_AIR_TYPES,
     DRINKS,
+    FAMILY_FUN,
     MAX_STOPS,
     MEAL,
     PLANS,
+    PLAY,
     SPORT,
     SWEET_PRIMARY_TYPES,
     TREAT,
@@ -1508,6 +1510,9 @@ def _swap_kind(stop: Stop, place_type: str, occasion: Occasion) -> TemplateStop 
     """
     if place_type == "sports_complex":
         return SPORT
+    # A restaurant or bar that merely has the tag is not a place to play.
+    if place_type == "amusement_center":
+        return FAMILY_FUN if occasion == Occasion.family else PLAY
     if stop.category == StopCategory.restaurant:
         return MEAL
     sweet = (stop.place.primary_type or "").casefold() in SWEET_PRIMARY_TYPES

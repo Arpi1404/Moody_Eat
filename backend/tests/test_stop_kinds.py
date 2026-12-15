@@ -12,17 +12,22 @@ import rate_limit
 from config import get_settings
 from deps import get_nearby_places_service
 from main import app
+from curated_quests import CURATED_CITIES
 from models import (
     ALLOWED_NEARBY_TYPES,
+    COURT_TYPES,
     FILM_MINUTES,
+    PLAY_TYPES,
     STOP_KIND_SEARCHES,
     CostEstimate,
     PlaceItem,
+    Quest,
+    Stop,
     StopKind,
 )
 from quest_generator import _DWELL, _why
 from services.nearby_places_service import NearbyPlacesService
-from routes import _KIND_STOPS
+from routes import _KIND_STOPS, _stop_category_for_places
 from services.places_provider import RawPlace
 from tests.test_nearby_places import FakeProvider, _quest_payload
 
@@ -503,6 +508,142 @@ def test_why_is_unchanged_without_an_extra_note() -> None:
     assert "book" not in plain
 
 
+# ── Places to play ─────────────────────────────────────────────────────────────
+
+
+def _stop_of(category: str, types: list[str] | None, primary: str | None = None) -> Stop:
+    return Quest(**_middle_stop_as(category, types, primary)).stops[1]
+
+
+def test_every_curated_stop_has_a_search_type() -> None:
+    for city in CURATED_CITIES:
+        for quest in city.quests:
+            for stop in quest.stops:
+                assert _stop_category_for_places(stop) in ALLOWED_NEARBY_TYPES, stop.place.name
+
+
+def test_curated_play_places_search_for_play() -> None:
+    wanted = {
+        "Mystery Rooms",
+        "Mystery Rooms Golf Course Road",
+        "ISKATE by Roseate",
+        "Potters' Hub",
+        "Breakout Escape Rooms, Koramangala",
+    }
+    found = {
+        stop.place.name: _stop_category_for_places(stop)
+        for city in CURATED_CITIES
+        for quest in city.quests
+        for stop in quest.stops
+        if stop.place.name in wanted
+    }
+
+    assert set(found) == wanted
+    assert set(found.values()) == {"amusement_center"}
+
+
+@pytest.mark.parametrize(
+    ("category", "types", "primary", "expected"),
+    [
+        ("activity", ["ice_skating_rink"], None, "amusement_center"),
+        ("activity", ["art_studio"], None, "amusement_center"),
+        ("activity", None, None, "amusement_center"),
+        ("other", ["go_karting_venue"], None, "amusement_center"),
+        ("other", None, "go_karting_venue", "amusement_center"),
+        ("activity", ["sports_complex", "adventure_sports_center", "amusement_center"], None, "amusement_center"),
+        ("activity", ["cafe", "amusement_center"], None, "amusement_center"),
+        ("activity", ["tourist_attraction", "amusement_center"], "amusement_center", "amusement_center"),
+        ("activity", ["amusement_park", "amusement_center"], None, "amusement_park"),
+        ("activity", ["bowling_alley", "sports_complex"], "bowling_alley", "bowling_alley"),
+        ("attraction", ["hindu_temple", "place_of_worship"], None, "tourist_attraction"),
+        ("attraction", ["garden", "cafe", "park"], None, "park"),
+        ("other", ["market"], None, "tourist_attraction"),
+        ("other", ["bakery", "cafe"], None, "bakery"),
+        ("activity", ["athletic_field", "sports_activity_location"], None, "sports_complex"),
+        ("activity", ["gym", "cafe", "athletic_field"], "sports_club", "sports_complex"),
+        ("activity", ["gym", "cafe", "athletic_field"], None, "sports_complex"),
+    ],
+)
+def test_every_stop_gets_a_search_type(category, types, primary, expected) -> None:
+    assert _stop_category_for_places(_stop_of(category, types, primary)) == expected
+
+
+def _play(pid, name, primary, types, *, lat=0.001, rating=4.6, reviews=500):
+    return RawPlace(pid, name, "Play Road", lat, 0.0, rating, types, reviews, "OPERATIONAL",
+                    primary_type=primary)
+
+
+def test_similar_on_an_escape_room_searches_once_for_places_to_play() -> None:
+    provider = KindProvider()
+    payload = _middle_stop_as("activity", ["amusement_center"], None)
+
+    res = _post("stop/1/alternatives", payload, provider)
+
+    assert res.status_code == 200
+    assert provider.nearby_types == ["amusement_center"]
+    body = res.json()
+    assert body
+    for stop in body:
+        assert stop["category"] == "activity"
+        assert _dwell_of(stop) == 60  # the old stop's length
+
+
+class PlayProvider(KindProvider):
+    async def nearby_by_type(self, *, lat, lng, radius_meters, place_type, target_count=None):
+        self.nearby_types.append(place_type)
+        return [
+            _play("room", "Escape Room", "amusement_center", ["amusement_center"], lat=0.0005),
+            _play("soft_tag", "Tumble Town", "amusement_center",
+                  ["amusement_center", "indoor_playground"], lat=0.0006),
+            _play("soft_name", "Kids Fun Zone", "amusement_center", ["amusement_center"], lat=0.0007),
+            _play("lanes", "Strike Arcade", "amusement_center",
+                  ["amusement_center", "indoor_playground", "bowling_alley"], lat=0.0008),
+            _play("diner", "Grand Diner", "european_restaurant",
+                  ["european_restaurant", "amusement_center"], lat=0.0004, rating=4.9, reviews=2000),
+            _play("quiet", "Quiet Room", "amusement_center", ["amusement_center"], reviews=120),
+            _play("meh", "Meh Room", "amusement_center", ["amusement_center"], rating=3.9),
+        ]
+
+
+@pytest.mark.parametrize(
+    ("occasion", "kept_soft"),
+    [("friends", False), ("family", True)],
+)
+def test_similar_on_a_play_place_leaves_out_soft_play_unless_a_family_quest(occasion, kept_soft) -> None:
+    payload = _middle_stop_as("activity", ["amusement_center"], None)
+    payload["occasion"] = occasion
+
+    res = _post("stop/1/alternatives", payload, PlayProvider())
+
+    ids = _ids(res)
+    assert res.status_code == 200
+    assert ("soft_tag" in ids) is kept_soft
+    assert ("soft_name" in ids) is kept_soft
+    assert {"room", "lanes", "diner"} <= set(ids)
+    assert "quiet" not in ids
+    assert "meh" not in ids
+    assert ids[-1] == "diner"  # has the tag, but is not a place to play
+
+
+class SpreadProvider(KindProvider):
+    """One place a short walk away, one a longer walk and one a ride."""
+
+    async def nearby_by_type(self, *, lat, lng, radius_meters, place_type, target_count=None):
+        return [
+            _play(f"{km}km", f"{km} km", place_type, [place_type], lat=lat + km * _KM)
+            for km in (0.3, 0.7, 2)
+        ]
+
+
+def test_a_first_stop_says_nothing_about_the_way_from_a_previous_stop() -> None:
+    first = _post("stop/0/alternatives", _quest_payload(), SpreadProvider()).json()
+    middle = _post("stop/1/alternatives", _quest_payload(), SpreadProvider()).json()
+
+    assert len(first) == len(middle) == 3
+    assert not any(re.search("walk|ride|previous", s["why_this_place"]) for s in first)
+    assert all(re.search("walk|ride", s["why_this_place"]) for s in middle)
+
+
 # ── Frontend mirrors ───────────────────────────────────────────────────────────
 
 
@@ -511,6 +652,17 @@ def test_frontend_offers_exactly_these_kinds_with_matching_types() -> None:
     offered = dict(re.findall(r"key: '(\w+)',[^}]*?placeType: '(\w+)'", source, re.S))
 
     assert offered == {kind.value: search[0] for kind, search in STOP_KIND_SEARCHES.items()}
+
+
+def _ts_set(name: str) -> set[str]:
+    source = (FRONTEND_SRC / "lib" / "questBuild.ts").read_text()
+    body = re.search(rf"const {name} = new Set\(\[(.*?)\]\)", source, re.S).group(1)
+    return set(re.findall(r"'(\w+)'", body))
+
+
+def test_frontend_knows_the_same_courts_and_places_to_play() -> None:
+    assert _ts_set("COURT_TYPES") == COURT_TYPES
+    assert _ts_set("PLAY_TYPES") == PLAY_TYPES
 
 
 def test_frontend_gives_a_film_the_same_length() -> None:

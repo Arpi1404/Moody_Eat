@@ -17,7 +17,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from models import COURT_TYPES, DayPart, Occasion, StopCategory
+from models import COURT_TYPES, PLAY_TYPES, DayPart, Occasion, StopCategory
 
 
 # ── Type families ─────────────────────────────────────────────────────────────
@@ -93,14 +93,7 @@ _WORSHIP = frozenset({
     "hindu_temple", "buddhist_temple", "church", "mosque", "synagogue",
     "shinto_shrine",
 })
-_PLAY = frozenset({
-    "bowling_alley", "amusement_center", "video_arcade", "go_karting_venue",
-    "miniature_golf_course", "paintball_center", "adventure_sports_center",
-    "ice_skating_rink", "karaoke", "comedy_club", "amusement_park",
-    "water_park", "roller_coaster", "ferris_wheel", "skateboard_park",
-    "cycling_park", "off_roading_area", "sports_activity_location",
-    "sports_complex",
-})
+_PLAY = PLAY_TYPES | frozenset({"sports_activity_location", "sports_complex"})
 
 # A sit-down meal. Fast food is a meal, but not a sit-down one; a bar, a cafe
 # or a food court tagged `restaurant` is none of these.
@@ -201,6 +194,18 @@ _FOR_CHILDREN_RE = re.compile(
     r"\bchildren'?s?\b|\bkids?\b|\bplay\s?(?:ground|area|zone|park)\b",
     re.IGNORECASE,
 )
+
+
+def for_small_children(name: str, types: list[str] | None) -> bool:
+    """A soft play centre or kids' park, by its name or Google's tags.
+
+    Several arcades with bowling lanes also carry `indoor_playground`, and
+    adults go there, so a bowling alley tag clears it.
+    """
+    if _FOR_CHILDREN_RE.search(name or ""):
+        return True
+    tags = {t.casefold() for t in types or []}
+    return bool(tags & {"indoor_playground", "childrens_camp"}) and "bowling_alley" not in tags
 
 
 MEAL = TemplateStop(

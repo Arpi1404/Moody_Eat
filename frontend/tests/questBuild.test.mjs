@@ -273,3 +273,58 @@ test('a court picked by hand is a 60 minute activity with a booking note', () =>
   const notes = quest.stops.map((s) => s.why_this_place.includes('Call ahead to book a court.'))
   assert.deepEqual(notes, [true, true, false, false])
 })
+
+test('a place to play picked by hand is a 60 minute activity, not a court', () => {
+  const room = { ...place('room', 0, ['amusement_center']), primary_type: 'amusement_center' }
+  const studio = { ...place('studio', 0.1, ['art_studio']), primary_type: 'art_studio' }
+  const tag = {
+    ...place('tag', 0.2, [
+      'adventure_sports_center',
+      'amusement_center',
+      'sports_complex',
+      'sports_activity_location',
+    ]),
+    primary_type: 'adventure_sports_center',
+  }
+  // A cafe with an arcade tag stays a cafe, and an arcade with a cafe tag plays.
+  const cafe = { ...place('cafe', 0.3, ['video_arcade', 'cafe']), primary_type: 'cafe' }
+  const arcade = {
+    ...place('arcade', 0.4, ['cafe', 'amusement_center']),
+    primary_type: 'amusement_center',
+  }
+  const quest = buildCustomQuest({
+    places: [room, studio, tag, cafe, arcade],
+    occasion: 'friends',
+    dayPart: 'evening',
+    area: '',
+  })
+
+  assert.deepEqual(
+    quest.stops.map((s) => s.category),
+    ['activity', 'activity', 'activity', 'cafe', 'activity'],
+  )
+  assert.deepEqual(
+    [0, 1, 2].map((i) =>
+      durationMinutes(quest.stops[i].time_block_start, quest.stops[i].time_block_end),
+    ),
+    [60, 60, 60],
+  )
+  assert.ok(quest.stops.every((s) => !s.why_this_place.includes('Call ahead to book a court.')))
+})
+
+test('a cinema whose other tags come first still gets the length of a film', () => {
+  const cinema = {
+    ...place('cinema', 0, ['shopping_mall', 'restaurant', 'movie_theater']),
+    primary_type: 'movie_theater',
+  }
+  const quest = buildCustomQuest({
+    places: [cinema, place('cafe', 0.1)],
+    occasion: 'friends',
+    dayPart: 'evening',
+    area: '',
+  })
+
+  const [film] = quest.stops
+  assert.equal(film.category, 'activity')
+  assert.equal(durationMinutes(film.time_block_start, film.time_block_end), FILM_MINUTES)
+})
