@@ -99,6 +99,9 @@ def _is_stop_search(method: str, path: str) -> bool:
 # and the public page, which writes a view count to the store on every load.
 _CREATOR_KEY_PREFIX = "/api/creator/"
 _CREATOR_PAGE_PATH = re.compile(r"/api/creators/[^/]+")
+# The team's feedback inbox, opened with the key in its private link. The
+# visitor's own POST to /api/quest/feedback is not under this prefix.
+_FEEDBACK_INBOX_PREFIX = "/api/feedback/"
 
 
 # Endpoints that spend money (Google or the model API) or write to disk, and
@@ -114,6 +117,7 @@ _BLURBS_BUCKET = "blurbs"
 _NAME_SEARCH_BUCKET = "name_search"
 _CREATOR_KEY_BUCKET = "creator_key"
 _CREATOR_PAGE_BUCKET = "creator_page"
+_FEEDBACK_INBOX_BUCKET = "feedback_inbox"
 _LIMITED_ENDPOINTS = {
     ("POST", "/api/quest/generate"): _GENERATE_BUCKET,
     ("GET", "/api/places/photo"): _PHOTO_BUCKET,
@@ -148,6 +152,7 @@ _NAME_SEARCH_MAX_PER_MINUTE = 20
 # Both bound the store reads and writes one caller can cause.
 _CREATOR_KEY_MAX_PER_MINUTE = 60
 _CREATOR_PAGE_MAX_PER_MINUTE = 60
+_FEEDBACK_INBOX_MAX_PER_MINUTE = 60
 # A page asks for many photos at once (curated cards, stops, swap options), so
 # this one is above the general allowance on purpose.
 _PHOTO_MAX_PER_MINUTE = 120
@@ -161,14 +166,16 @@ _CEILINGS = {
     _NAME_SEARCH_BUCKET: _NAME_SEARCH_MAX_PER_MINUTE,
     _CREATOR_KEY_BUCKET: _CREATOR_KEY_MAX_PER_MINUTE,
     _CREATOR_PAGE_BUCKET: _CREATOR_PAGE_MAX_PER_MINUTE,
+    _FEEDBACK_INBOX_BUCKET: _FEEDBACK_INBOX_MAX_PER_MINUTE,
 }
 
 # A per-minute number alone still lets one address make 14,400 quests a day,
 # so these buckets have an hourly ceiling as well. A request must pass both.
 _HOURLY_CEILINGS = {_GENERATE_BUCKET: 40, _FEEDBACK_BUCKET: _FEEDBACK_MAX_PER_HOUR}
 
-# Wrong creator keys. A key is always checked first, so a working one is never
-# refused for them: only a caller's further wrong ones get a different answer.
+# Wrong creator keys, and wrong inbox keys, each counted on its own. A key is
+# always checked first, so a working one is never refused for them: only a
+# caller's further wrong ones get a different answer.
 _BAD_KEYS_MAX = 10
 _BAD_KEYS_WINDOW_SECONDS = 600.0
 
@@ -241,16 +248,20 @@ def _bucket_for(method: str, path: str) -> str | None:
         return _SEARCH_BUCKET
     if path.startswith(_CREATOR_KEY_PREFIX):
         return _CREATOR_KEY_BUCKET
+    if path.startswith(_FEEDBACK_INBOX_PREFIX):
+        return _FEEDBACK_INBOX_BUCKET
     if method == "GET" and _CREATOR_PAGE_PATH.fullmatch(path):
         return _CREATOR_PAGE_BUCKET
     return _LIMITED_ENDPOINTS.get((method, path))
 
 
-def _count_bad_key(caller: str, refused: Response) -> Response:
+def _count_bad_key(
+    caller: str, refused: Response, counter: str = "bad_creator_key"
+) -> Response:
     """Count a key the route turned away (401). Once a caller has sent too
     many, its further wrong keys are told to wait. Nothing else changes.
     """
-    failures = _get_limiter("bad_creator_key", _BAD_KEYS_MAX, _BAD_KEYS_WINDOW_SECONDS)
+    failures = _get_limiter(counter, _BAD_KEYS_MAX, _BAD_KEYS_WINDOW_SECONDS)
     wait = failures.retry_after(caller)
     if not wait:
         failures.record(caller)
@@ -265,6 +276,8 @@ def _count_bad_key(caller: str, refused: Response) -> Response:
             },
             "retry_after_seconds": wait,
         },
+        # Harmless on a creator route, and wanted on the inbox's.
+        headers={"Cache-Control": "no-store"},
     )
 
 
@@ -295,10 +308,17 @@ class NearbyPlacesRateLimitMiddleware(BaseHTTPMiddleware):
                     "detail": "Rate limit exceeded. Try again later.",
                     "retry_after_seconds": wait,
                 },
+                headers=(
+                    {"Cache-Control": "no-store"}
+                    if bucket == _FEEDBACK_INBOX_BUCKET
+                    else None
+                ),
             )
         for limiter in limiters:
             limiter.record(caller)
         response = await call_next(request)
         if bucket == _CREATOR_KEY_BUCKET and response.status_code == 401:
             return _count_bad_key(caller, response)
+        if bucket == _FEEDBACK_INBOX_BUCKET and response.status_code == 401:
+            return _count_bad_key(caller, response, "bad_inbox_key")
         return response

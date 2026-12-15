@@ -10,23 +10,45 @@
       href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,900;1,9..144,400;1,9..144,600&family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap"
       rel="stylesheet"
     />
-    <!-- A creator's manage link carries the key to their page after the "#".
-         This runs while the page is still being read, before analytics or the
-         app: it moves the key into storage and takes it off the address bar,
-         so no other script ever sees it there. Mirrors
-         captureKeyFromAddress in src/lib/creatorKey.ts: change one, change
-         both. -->
+    <!-- A private link (a creator's /manage, the team's /inbox) carries its
+         key after the "#". This runs while the page is still being read,
+         before analytics or the app: it moves the key into storage and takes
+         it off the address bar, so no other script ever sees it there. Each
+         page has storage names of its own. Mirrors captureKeyFromAddress in
+         src/lib/privateKey.ts, with the names in src/lib/creatorKey.ts and
+         src/lib/inboxKey.ts: change one, change all. Other paths: nothing.
+         It also defines the function the tracker below calls before sending
+         anything (data-before-send), which drops events about /inbox so the
+         team opening it is never counted as a visitor. It must never throw. -->
     <script>
       ;(function () {
-        if (location.pathname.replace(/\/+$/, '') !== '/manage') return
-        var match = /^#k=([^&]+)/.exec(location.hash)
-        if (!match) return
-        try {
-          localStorage.setItem('moodyeat:creator_key_new', match[1])
-        } catch (e) {
-          window.__moodyeatNewKey = match[1]
+        var path = location.pathname.replace(/\/+$/, '')
+        var names =
+          path === '/manage'
+            ? ['moodyeat:creator_key_new', '__moodyeatNewKey']
+            : path === '/inbox'
+              ? ['moodyeat:inbox_key_new', '__moodyeatInboxKey']
+              : null
+        var match = names && /^#k=([^&]+)/.exec(location.hash)
+        if (match) {
+          try {
+            localStorage.setItem(names[0], match[1])
+          } catch (e) {
+            window[names[1]] = match[1]
+          }
+          history.replaceState(history.state, '', location.pathname)
         }
-        history.replaceState(history.state, '', location.pathname)
+        window.__moodyeatBeforeSend = function (type, payload) {
+          try {
+            var url = payload && payload.url
+            if (typeof url === 'string') {
+              var where = url.replace(/^[a-z][a-z0-9+.\-]*:\/\/[^\/?#]*/i, '')
+              where = where.split(/[?#]/)[0].replace(/\/+$/, '').toLowerCase()
+              if (where === '/inbox') return null
+            }
+          } catch (e) {}
+          return payload
+        }
       })()
     </script>
     <!-- Umami, cookie-free analytics. The tracker is a fixed copy served from
@@ -44,6 +66,7 @@
       data-exclude-search="true"
       data-exclude-hash="true"
       data-do-not-track="true"
+      data-before-send="__moodyeatBeforeSend"
     ></script>
     <title>MoodyEat — Tell us the mood. We'll handle the plans.</title>
     <meta

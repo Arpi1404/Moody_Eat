@@ -21,13 +21,12 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections import Counter
 from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from feedback_store import load_feedback  # noqa: E402
+from feedback_store import load_feedback, summarize  # noqa: E402,F401
 from models import tidy_text  # noqa: E402
 
 # Same faces as the quest page (frontend/src/lib/ratingFaces.ts).
@@ -36,19 +35,6 @@ FACES = {1: "😞", 2: "😕", 3: "🙂", 4: "😄", 5: "🤩"}
 
 def maps_link(place_id: str) -> str:
     return f"https://www.google.com/maps/place/?q=place_id:{place_id}"
-
-
-def summarize(entries: list[dict[str, Any]], low_only: bool = False) -> dict[str, Any]:
-    """Counts over the feedback, optionally for ratings 1 and 2 only."""
-    if low_only:
-        entries = [entry for entry in entries if entry["rating"] <= 2]
-    ratings = [entry["rating"] for entry in entries]
-    return {
-        "total": len(entries),
-        "by_rating": {rating: Counter(ratings).get(rating, 0) for rating in range(1, 6)},
-        "average": round(sum(ratings) / len(ratings), 2) if ratings else None,
-        "with_message": sum(1 for entry in entries if entry.get("message")),
-    }
 
 
 def format_entry(entry: dict[str, Any]) -> str:

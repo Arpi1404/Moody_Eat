@@ -46,7 +46,9 @@ Instrumented via Umami.
   Takes a few minutes.
 - **Service env:** `GOOGLE_PLACES_API_KEY`, `OPENCODE_API_KEY`,
   `ALLOWED_ORIGINS`, `QUEST_STORE_BACKEND=firestore` (Cloud Run's disk is
-  wiped between instances, so share links live in Firestore).
+  wiped between instances, so share links live in Firestore),
+  `FEEDBACK_INBOX_KEY_HASH` (the SHA-256 of the feedback inbox key, 64 hex
+  characters; unset means the inbox is locked for everyone; see item 24).
 - **Order matters when a change spans both.** The frontend is live seconds
   after a push; the backend only when someone runs the deploy. On
   14 Nov 2026 a frontend that sent `location_label` reached a backend that
@@ -535,7 +537,9 @@ verified in a real browser before push.
       caller. The message is never logged (only the error class), and
       `main.py` sets `max_request_body_size="never"` for Sentry so a failed
       save does not attach the message to an error report.
-    - **Reading it.** `cd backend && python -m scripts.feedback_report`
+    - **Reading it.** The private page `/inbox` (item 24) is the comfortable
+      way. For a quick look from the terminal,
+      `cd backend && python -m scripts.feedback_report`
       (total, count per rating, average, then entries newest first with a
       Google Maps link per place id; `--low` for ratings 1 and 2, `--top N`,
       default 20). For production add `QUEST_STORE_BACKEND=firestore
@@ -604,6 +608,91 @@ verified in a real browser before push.
     - Every court says "call ahead to book a court". Google does not say if
       one is free, what it costs, if it is members only, or which of the three
       games it has. For that reason the automatic builder never picks one.
+
+24. **The feedback inbox, `/inbox` (Dec 2026).** A private page where the
+    founders read the feedback from item 21 on a phone or laptop: newest
+    first, the average, a "Low ratings" filter, links to the places, and a
+    delete button. PR 2 of 3. No notifications, replies, export, editing or
+    use in ranking.
+    - **Access.** One inbox, one key, shared by the two founders. The link is
+      `https://www.moodyeat.in/inbox#k=<key>`; there are no accounts or
+      passwords. The server holds only the key's SHA-256, in
+      `FEEDBACK_INBOX_KEY_HASH` (anything that is not 64 hex characters
+      counts as unset, and an unset hash lets nobody in, an empty key
+      included). Every wrong, missing or malformed key gets the same 401
+      `bad_key`. Nothing public links to `/inbox`; the page is `noindex` and
+      sends no referrer (`frontend/vercel.json`).
+    - **Making or replacing the link.** `cd backend && python -m
+      scripts.feedback_key` makes a key, prints the link once, and prints the
+      `gcloud run services update moodyeat-api --region asia-south1
+      --update-env-vars FEEDBACK_INBOX_KEY_HASH=<hash>` that makes it live
+      (and the `FEEDBACK_INBOX_KEY_HASH=<hash>` line for a local
+      `backend/.env`). It runs nothing and stores nothing: the link cannot be
+      shown again, so send it to the other founder privately and keep a copy
+      in a password manager. Running the command again with a new key
+      replaces the link; the old one stops working as soon as the new
+      revision is serving, and the pages that had it say so and forget it.
+    - **Endpoints** (`backend/feedback_routes.py`; every answer, the 401
+      included, carries `Cache-Control: no-store`). `GET /api/feedback/inbox`
+      returns the newest 500 entries with `total`, `average`, `by_rating`,
+      `with_message` and `more` (true when there was more than 500; the
+      summary covers the entries returned). Each entry has the rating, the
+      message, when, the occasion, budget and origin, the quest id, and the
+      places by Google place id. The title and place names come from our own
+      catalogue when the quest is one of ours (a place swapped in has no
+      name; other quests have none), so **nothing here calls Google.**
+      `DELETE /api/feedback/inbox/{feedback_id}` answers 204, also when the
+      entry was already gone. A store failure is a 503 that logs only the
+      error class. The store is asked for only 501 records
+      (`feedback_store.load_feedback(limit)`), so a flooded collection cannot
+      make the page read everything.
+    - **Limits.** Paths under `/api/feedback/` have their own bucket, 60 a
+      minute per caller. Wrong keys are counted for the inbox on its own,
+      like creator keys: the 11th in ten minutes is told to wait (429
+      `too_many`) while the right key still works. `POST /api/quest/feedback`
+      keeps its own bucket.
+    - **Keeping it out of analytics.** The team opening the inbox must not
+      count as a visitor. The inline script in `index.html` defines
+      `window.__moodyeatBeforeSend`, and the tracker tag names it in
+      `data-before-send`. The tracker (`public/site-events.js`, unedited)
+      calls it for every event it is about to send (page views, custom
+      events, performance and error reports alike); returning nothing drops
+      the event. It drops any whose URL path is `/inbox`, with or without a
+      trailing slash, and returns everything else untouched. It never
+      throws. The inbox page makes no `track()` calls. The same script moves
+      the key out of the address bar for `/inbox` (own storage names,
+      `moodyeat:inbox_key` and `moodyeat:inbox_key_new`), as it does for
+      `/manage`. Both go through `lib/privateKey.ts`.
+    - **What the page does.** Opens with the key from the link, keeps it on
+      that device if the server accepts it, and forgets it only when the
+      server says it is dead, never because the phone was offline. "Forget
+      this link on this device" is at the bottom. Messages are shown as
+      plain text, never as HTML or links.
+    - **Deploy order: backend first, then the website, then the key.**
+      Deploy the backend; push the frontend; then run the key script and its
+      `gcloud` command. Until that last step the inbox is locked for
+      everyone, which is the safe state.
+    - **Caveats.** Anyone holding the link can read and delete feedback, so
+      treat it like a password and replace it if it leaks. Deleting cannot be
+      undone: there is no trash. The key sits in the address of the link
+      until the page opens, so it can end up in a chat history or in a
+      browser's synced history: send it where you would send a password. The
+      two founders share one key, so if one device is lost, the link must be
+      replaced for both. A record the store holds without a valid rating is
+      left out of the page. Firestore leaves out records that have no
+      `created_at`, which the app never writes.
+      Following a link from the inbox to one of our own quest pages in the
+      same tab is an ordinary page view and is counted, unless that browser
+      sends Do Not Track.
+    - **How it was checked.** Offline tests (`backend/tests/
+      test_feedback_inbox.py` against SQLite and a stand-in Firestore;
+      `frontend/tests/inbox*.test.mjs`, `privateKey.test.mjs`), then in a
+      browser against a local backend with no Google key, at 320, 375 and
+      1280 px: opening the link, the filter, delete and keep, a replaced link
+      over a working one, the server stopped and started again, eleven wrong
+      keys, the empty page, and a creator's `/manage` link. The real tracker
+      file, with its network calls caught, sent nothing from `/inbox` and one
+      view for the next page. Not checked: real Firestore, a physical phone.
 
 Also merged during this period (by the owner, not this engagement):
 **`51645a2`** — dark editorial share-card redesign PR + `/api/quest-og`

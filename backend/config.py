@@ -1,8 +1,9 @@
 """Environment-driven settings for the Places API."""
 
+import re
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic.alias_generators import to_snake
 from pydantic.fields import AliasChoices
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -51,6 +52,19 @@ class Settings(BaseSettings):
     suggest_rate_limit_per_minute: int = Field(
         default=120, ge=0, validation_alias="SUGGEST_RATE_LIMIT_PER_MINUTE"
     )
+
+    # SHA-256 of the key in the private feedback inbox link (/inbox), as 64 hex
+    # characters. Make one with `python -m scripts.feedback_key`. Anything else,
+    # including nothing, means the inbox is locked for everyone.
+    feedback_inbox_key_hash: str = Field(
+        default="", validation_alias="FEEDBACK_INBOX_KEY_HASH", repr=False
+    )
+
+    @field_validator("feedback_inbox_key_hash", mode="before")
+    @classmethod
+    def _inbox_hash_or_unset(cls, value: object) -> str:
+        text = str(value or "").strip().lower()
+        return text if re.fullmatch(r"[0-9a-f]{64}", text) else ""
 
 
 @lru_cache

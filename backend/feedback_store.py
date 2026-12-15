@@ -30,6 +30,7 @@ fastapi.concurrency.run_in_threadpool.
 from __future__ import annotations
 
 import json
+from collections import Counter
 from contextlib import closing
 from typing import Any
 
@@ -122,18 +123,64 @@ def save_feedback(feedback: QuestFeedback) -> None:
         )
 
 
-def load_feedback() -> list[dict[str, Any]]:
-    """Every stored record, newest first by created_at. For reports, not for
-    request paths: it reads the whole collection."""
+def summarize(entries: list[dict[str, Any]], low_only: bool = False) -> dict[str, Any]:
+    """Counts over the feedback, optionally for ratings 1 and 2 only."""
+    if low_only:
+        entries = [entry for entry in entries if entry["rating"] <= 2]
+    ratings = [entry["rating"] for entry in entries]
+    return {
+        "total": len(entries),
+        "by_rating": {rating: Counter(ratings).get(rating, 0) for rating in range(1, 6)},
+        "average": round(sum(ratings) / len(ratings), 2) if ratings else None,
+        "with_message": sum(1 for entry in entries if entry.get("message")),
+    }
+
+
+def load_feedback(limit: int | None = None) -> list[dict[str, Any]]:
+    """Stored records, newest first by created_at. Without a limit that is
+    every record, which is for reports and not for request paths. With one, the
+    store itself is asked for only that many, so a spammed collection cannot
+    make a page read everything."""
     if quest_store._backend() == "firestore":
-        docs = quest_store.firestore_client().collection(FEEDBACK_COLLECTION).stream()
-        records = [doc.to_dict() for doc in docs]
+        collection = quest_store.firestore_client().collection(FEEDBACK_COLLECTION)
+        if limit is not None:
+            from google.cloud import firestore
+
+            collection = collection.order_by(
+                "created_at", direction=firestore.Query.DESCENDING
+            ).limit(limit)
+        records = [doc.to_dict() for doc in collection.stream()]
         records.sort(key=lambda record: record.get("created_at") or "", reverse=True)
         return records
+    query = (
+        f"SELECT {', '.join(_FIELDS)} FROM quest_feedback"
+        " ORDER BY created_at DESC, id DESC"
+    )
+    params: tuple[int, ...] = ()
+    if limit is not None:
+        query += " LIMIT ?"
+        params = (max(limit, 0),)
     with closing(quest_store._connect()) as conn, conn:
         conn.execute(_SCHEMA)
-        rows = conn.execute(
-            f"SELECT {', '.join(_FIELDS)} FROM quest_feedback"
-            " ORDER BY created_at DESC, id DESC"
-        ).fetchall()
+        rows = conn.execute(query, params).fetchall()
     return [{**dict(row), "place_ids": json.loads(row["place_ids"])} for row in rows]
+
+
+def delete_feedback(feedback_id: str) -> bool:
+    """Remove one piece of feedback for good. True if it was there."""
+    if quest_store._backend() == "firestore":
+        doc = (
+            quest_store.firestore_client()
+            .collection(FEEDBACK_COLLECTION)
+            .document(feedback_id)
+        )
+        existed = doc.get().exists
+        if existed:
+            doc.delete()
+        return existed
+    with closing(quest_store._connect()) as conn, conn:
+        conn.execute(_SCHEMA)
+        cursor = conn.execute(
+            "DELETE FROM quest_feedback WHERE feedback_id = ?", (feedback_id,)
+        )
+        return cursor.rowcount > 0
