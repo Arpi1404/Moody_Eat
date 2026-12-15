@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from typing import NamedTuple
 
-from models import COURT_TYPES, PlaceItem
+from models import COURT_TYPES, PLAY_TYPES, PlaceItem
 
 PRICE_SOURCE_GOOGLE_LEVEL = "google_price_level"
 PRICE_SOURCE_GOOGLE_RANGE = "google_price_range"
@@ -109,8 +109,8 @@ def price_signal(place: PlaceItem) -> PriceSignal:
         return PriceSignal(range_level, PRICE_SOURCE_GOOGLE_RANGE)
 
     # The hints are about food and drink. They say nothing about what a court
-    # costs, and "Pickleball Lounge" is not a lounge bar.
-    if place.primary_type not in COURT_TYPES:
+    # or a game costs, and "Pickleball Lounge" is not a lounge bar.
+    if place.primary_type not in COURT_TYPES and place.primary_type not in PLAY_TYPES:
         heuristic = _heuristic_level(place.name, place.types)
         if heuristic is not None:
             return PriceSignal(heuristic, PRICE_SOURCE_HEURISTIC)

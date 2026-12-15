@@ -124,6 +124,18 @@ def test_a_court_shows_googles_price_or_none() -> None:
     assert estimate_cost_band(priced) == (300, 500, PRICE_SOURCE_GOOGLE_RANGE)
 
 
+def test_a_bowling_alley_with_a_food_court_shows_googles_price_or_none() -> None:
+    """Found in the saved answers: lanes inside a food court were guessed at
+    100 to 350 rupees."""
+    lanes = _place("Strike Lanes", types=["bowling_alley", "food_court"])
+    lanes = lanes.model_copy(update={"primary_type": "bowling_alley"})
+    assert price_signal(lanes) == (None, PRICE_SOURCE_UNKNOWN)
+    assert estimate_cost_band(lanes) is None
+
+    priced = lanes.model_copy(update={"price_range_start_inr": 400, "price_range_end_inr": 700})
+    assert estimate_cost_band(priced) == (400, 700, PRICE_SOURCE_GOOGLE_RANGE)
+
+
 # ── Places API (New) response parsing ─────────────────────────────────────────
 
 def test_raw_from_new_place_parses_price_fields() -> None:

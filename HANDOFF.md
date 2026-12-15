@@ -758,6 +758,40 @@ verified in a real browser before push.
       and delete texts, the keyboard, and a database from before `visited`.
       Not checked: real Firestore, a physical phone.
 
+26. **"Similar" works on every stop (Dec 2026).** On four ready-made quests
+    (both Mystery Rooms, ISKATE, Potters' Hub) tapping Swap opened on "No
+    nearby-search category is available for 'activity' stops." and Try again
+    could never work. A place added by name could do the same.
+    - `_stop_category_for_places` in `routes.py` now always has an answer.
+      Google's word for escape rooms, arcades and trampoline parks is
+      `amusement_center`, and we never searched for it. It is now the search
+      for every type in `PLAY_TYPES` (`models.py`) that has none of its own,
+      and for an activity nothing else describes. Any other stop falls back
+      to sights.
+    - What Google says a place mainly is decides first. Its other tags come in
+      a different order from one search to the next, and nearly every arcade
+      also carries the sports tags, so play is tried before courts.
+    - A pottery studio is offered arcades and bowling, not studios: of the 20
+      Google lists within 5 km of Potters' Hub, two have 40 reviews.
+    - Soft play centres are left out unless the quest is a family one
+      (`for_small_children` in `quest_templates.py`). Google's
+      `indoor_playground` does not settle it alone: arcades with bowling lanes
+      carry it too.
+    - An `amusement_center` needs 4.0 stars and 150 reviews, not the usual 3.5
+      and 40. On answers saved for five areas that drops eight places, among
+      them a wedding venue, a rainwater harvesting park and two children's
+      play places. It loses one good gaming cafe.
+    - Like courts, places to play show Google's price or none
+      (`price_signal`). A bowling alley with a food court used to get a
+      food-court price.
+    - The by-hand page knows the same list (`PLAY_TYPES` in `questBuild.ts`,
+      checked against `models.py` by a test). An escape room picked by name is
+      now an hour's activity, not a half-hour "Spot", and a laser tag hall is
+      no longer told to "Call ahead to book a court", which item 23 caused.
+    - Swapping a first stop no longer says "from the previous stop".
+    - Cost: these stops used to fail before any Google call. Swap there now
+      costs what it does everywhere: two calls, and two for each photo.
+
 Also merged during this period (by the owner, not this engagement):
 **`51645a2`** — dark editorial share-card redesign PR + `/api/quest-og`
 crawler preview function.

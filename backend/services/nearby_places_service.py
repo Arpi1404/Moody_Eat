@@ -123,9 +123,14 @@ _BOOK_STORE_NAME_DENYLIST_RE = re.compile(
 # Require very high consensus to pass: 4.4★ AND 1,000+ reviews.
 _BOOK_STORE_STATIONERY_MIN_RATING = 4.4
 _BOOK_STORE_STATIONERY_MIN_RATINGS_TOTAL = 1000
+# Types Google gives out too freely, with the rating and reviews they need here.
+# `amusement_center`: on answers saved on 15 Dec 2026 for five areas, the usual
+# bar also let in a wedding venue, a rainwater harvesting park and two
+# children's play places. This one loses a good gaming cafe.
 _NOISY_TYPE_THRESHOLDS = {
     "book_store": (4.3, 300),
     "tourist_attraction": (4.3, 300),
+    "amusement_center": (4.0, 150),
 }
 # Search by name (build-your-own). The caller named the place they want, so
 # there is no rating or review-count bar here.

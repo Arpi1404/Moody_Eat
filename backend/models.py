@@ -85,6 +85,8 @@ ALLOWED_NEARBY_TYPES = frozenset(
         "aquarium",
         # Activities / play
         "amusement_park",
+        # Google's word for arcades, escape rooms and trampoline parks.
+        "amusement_center",
         "bowling_alley",
         "movie_theater",
         "stadium",
@@ -108,6 +110,30 @@ COURT_TYPES = frozenset(
         "athletic_field",
         "sports_activity_location",
         "tennis_court",
+    }
+)
+
+# Google's types for places to play: arcades, escape rooms, rinks, go-karts.
+# frontend/src/lib/questBuild.ts lists the same ones.
+PLAY_TYPES = frozenset(
+    {
+        "bowling_alley",
+        "amusement_center",
+        "video_arcade",
+        "go_karting_venue",
+        "miniature_golf_course",
+        "paintball_center",
+        "adventure_sports_center",
+        "ice_skating_rink",
+        "karaoke",
+        "comedy_club",
+        "amusement_park",
+        "water_park",
+        "roller_coaster",
+        "ferris_wheel",
+        "skateboard_park",
+        "cycling_park",
+        "off_roading_area",
     }
 )
 

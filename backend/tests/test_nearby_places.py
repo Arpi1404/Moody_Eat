@@ -686,13 +686,14 @@ def test_stop_alternatives_returns_top_six_and_filters_existing_places() -> None
     assert provider.nearby_types == ["restaurant"]
 
 
-def test_stop_alternatives_rejects_unmapped_category() -> None:
+def test_stop_alternatives_falls_back_for_an_unmapped_category() -> None:
     payload = _quest_payload()
     payload["stops"][1]["category"] = "attraction"
     payload["stops"][1]["place"]["types"] = ["point_of_interest"]
 
     settings = get_settings()
-    svc = NearbyPlacesService(FakeProvider(), settings)
+    provider = FakeProvider()
+    svc = NearbyPlacesService(provider, settings)
     app.dependency_overrides[get_nearby_places_service] = lambda: svc
     try:
         with TestClient(app) as c:
@@ -703,4 +704,5 @@ def test_stop_alternatives_rejects_unmapped_category() -> None:
     finally:
         app.dependency_overrides.clear()
 
-    assert res.status_code == 422
+    assert res.status_code == 200
+    assert provider.nearby_types == ["tourist_attraction"]

@@ -298,7 +298,31 @@ const DWELL_BY_CATEGORY: Record<StopCategory, number> = {
   other: 30,
 }
 
+/** Google's types for places to play. Mirrors PLAY_TYPES in backend/models.py. */
+const PLAY_TYPES = new Set([
+  'bowling_alley',
+  'amusement_center',
+  'video_arcade',
+  'go_karting_venue',
+  'miniature_golf_course',
+  'paintball_center',
+  'adventure_sports_center',
+  'ice_skating_rink',
+  'karaoke',
+  'comedy_club',
+  'amusement_park',
+  'water_park',
+  'roller_coaster',
+  'ferris_wheel',
+  'skateboard_park',
+  'cycling_park',
+  'off_roading_area',
+])
+
 const CATEGORY_BY_TYPE: Record<string, StopCategory> = {
+  ...Object.fromEntries([...PLAY_TYPES].map((t) => [t, 'activity' as StopCategory])),
+  indoor_playground: 'activity',
+  art_studio: 'activity',
   restaurant: 'restaurant',
   meal_takeaway: 'restaurant',
   cafe: 'cafe',
@@ -311,8 +335,6 @@ const CATEGORY_BY_TYPE: Record<string, StopCategory> = {
   art_gallery: 'attraction',
   zoo: 'attraction',
   aquarium: 'attraction',
-  amusement_park: 'activity',
-  bowling_alley: 'activity',
   movie_theater: 'activity',
   shopping_mall: 'activity',
   stadium: 'activity',
@@ -321,9 +343,14 @@ const CATEGORY_BY_TYPE: Record<string, StopCategory> = {
   library: 'other',
 }
 
-/** The tag that decides what sort of stop a place makes. */
+/** The tag that decides what sort of stop a place makes: what Google says it
+ * mainly is when we know that type, else the first of its tags that we know.
+ * So a cafe with an arcade stays a cafe, and an arcade with a cafe does not
+ * become one. */
 function decidingType(place: PlaceItem): string | undefined {
-  return (place.types ?? []).find((t) => CATEGORY_BY_TYPE[t])
+  return [place.primary_type, ...(place.types ?? [])].find(
+    (t): t is string => t != null && t in CATEGORY_BY_TYPE,
+  )
 }
 
 /** Google's broad types for a place with courts. Mirrors COURT_TYPES in
