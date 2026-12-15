@@ -1,6 +1,6 @@
-"""Gurgaon — eight hand-authored quests against real venues.
+"""Gurgaon — nine hand-authored quests against real venues.
 
-Three date, three friends, one solo, one family; no venue appears twice. Place
+Three date, four friends, one solo, one family; no venue appears twice. Place
 names, addresses and coordinates are accurate, ratings and review counts
 reflect each venue's Google Maps profile at the time of writing, and every
 provider_id is a real Google Place ID (checked by scripts/verify_curated.py).
@@ -385,6 +385,57 @@ QUESTS: list[Quest] = [
                 time(18, 20),
                 time(19, 35),
                 "Order dosas and a few things to pass around, with filter coffee to finish. It fills up in the evening and there can be a wait, so don't linger on the way over.",
+            ),
+        ],
+    ),
+    Quest(
+        id=uuid.UUID("20000000-0000-4000-8000-000000000025"),
+        title="Loser Buys the Momos",
+        audience_line="For a weeknight after work: one hour of badminton, then Galleria.",
+        occasion=Occasion.friends,
+        total_duration_minutes=165,
+        total_cost_estimate=CostEstimate.mid,
+        narrative=(
+            "Get four people together and book a court at Ultrex in South City 1 for 7pm. You get an "
+            "hour, which is enough for a few proper games, and nobody has to be good. Then it's about "
+            "fifteen minutes by car to Galleria Market, where whoever lost buys dinner at Jalsa. The "
+            "kitchen is Ladakhi and North Indian, and the momos are the reason to go. If your group "
+            "would rather play pickleball, Pickle Pals in Sector 27 is about a kilometre from the market."
+        ),
+        created_at=CREATED_AT,
+        stops=[
+            stop(
+                place(
+                    "ChIJTd2Q2kUZDTkRNh1SXWzVGoo",
+                    "Ultrex Recreational Club",
+                    "Near Unitech House, South City I, Sector 41, Gurugram 122003",
+                    28.4557,
+                    77.0624,
+                    4.7,
+                    ["athletic_field", "sports_activity_location"],
+                    user_ratings_total=1224,
+                ),
+                StopCategory.activity,
+                time(19, 0),
+                time(20, 0),
+                "The club's evening pay-and-play runs from 6 to 10: an hour a slot, up to six people on a court. Book ahead on the District app. Bring non-marking shoes and ask if rackets and shuttles are included; there is a Yonex shop inside if not. It has a table tennis hall too.",
+                travel_to_next_minutes=15,
+            ),
+            stop(
+                place(
+                    "ChIJDdyYiuYZDTkRf7jh-lu8HJU",
+                    "Jalsa Indian & Ladakhi Kitchen",
+                    "First Floor, Galleria Market, DLF Phase IV, Sector 28, Gurugram 122009",
+                    28.4672,
+                    77.0823,
+                    4.4,
+                    ["tibetan_restaurant", "restaurant"],
+                    user_ratings_total=922,
+                ),
+                StopCategory.restaurant,
+                time(20, 25),
+                time(21, 45),
+                "On the first floor of Galleria Market, open 11am to midnight. Order the Ladakhi momos, or the Yarkandi ones, which are the giant size. Both come with a spicy sauce. Rhe-chotse is small momos in hot broth. The market has two Jalsas, so follow the map pin.",
             ),
         ],
     ),
