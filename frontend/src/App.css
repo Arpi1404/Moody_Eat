@@ -8366,6 +8366,18 @@ button.hero-plan:focus-visible,
   color: var(--text);
 }
 
+/* Its own line, with room around the link so a thumb doesn't hit the email
+   above or the round button in the bottom bar below. */
+.home-contact-instagram {
+  display: block;
+  margin: 4px 0 12px;
+}
+
+.home-contact-instagram a {
+  display: inline-block;
+  padding: 8px 0;
+}
+
 @media (min-width: 768px) {
   .home-contact {
     display: none;

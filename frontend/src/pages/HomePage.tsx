@@ -16,7 +16,7 @@ import { track } from '../lib/analytics'
 import { pickHeroQuest } from '../lib/catalogue'
 import { MAX_STOPS, type Start, maxStopsFor } from '../lib/startTime'
 import { closedTodayLast, indiaWeekday } from '../lib/closedDays'
-import { CONTACT_EMAIL, CONTACT_MAILTO } from '../lib/contact'
+import { CONTACT_EMAIL, CONTACT_HANDLE, CONTACT_MAILTO, CONTACT_URL } from '../lib/contact'
 import { OCCASIONS, type OccasionKey } from '../lib/occasions'
 import {
   type Budget,
@@ -665,6 +665,17 @@ export function HomePage() {
           >
             {CONTACT_EMAIL}
           </a>
+          <span className="home-contact-instagram">
+            DM us on Instagram:{' '}
+            <a
+              href={CONTACT_URL}
+              target="_blank"
+              rel="noreferrer noopener"
+              onClick={() => track('contact_instagram_tapped', { surface: 'home' })}
+            >
+              {CONTACT_HANDLE}
+            </a>
+          </span>
         </p>
       </main>
 
