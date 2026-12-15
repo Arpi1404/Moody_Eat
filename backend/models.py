@@ -90,9 +90,24 @@ ALLOWED_NEARBY_TYPES = frozenset(
         "stadium",
         "shopping_mall",
         "spa",
+        # Courts. Google has no type for badminton, pickleball or table
+        # tennis, so the service finds these by a phrase, not by this type.
+        "sports_complex",
         # Quiet / chill
         "book_store",
         "library",
+    }
+)
+
+# Google's broad types for a place with courts. They also cover cricket
+# grounds, yoga and pools, so they only say "may have a court".
+COURT_TYPES = frozenset(
+    {
+        "sports_complex",
+        "sports_club",
+        "athletic_field",
+        "sports_activity_location",
+        "tennis_court",
     }
 )
 
@@ -315,6 +330,7 @@ class StopKind(str, Enum):
     sights = "sights"
     movie = "movie"
     bowling = "bowling"
+    sport = "sport"
 
 
 # kind -> (the one nearby-search type it asks for, the category the new stop
@@ -330,6 +346,7 @@ STOP_KIND_SEARCHES: dict[StopKind, tuple[str, StopCategory]] = {
     StopKind.sights: ("tourist_attraction", StopCategory.attraction),
     StopKind.movie: ("movie_theater", StopCategory.activity),
     StopKind.bowling: ("bowling_alley", StopCategory.activity),
+    StopKind.sport: ("sports_complex", StopCategory.activity),
 }
 
 # A film outlasts the other activities, so it has a length of its own. Mirrors

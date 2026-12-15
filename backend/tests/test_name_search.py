@@ -198,6 +198,30 @@ async def test_the_type_and_name_denylists_apply(overrides):
     assert await _names(FakeProvider([_place(**overrides)])) == []
 
 
+# Google tags many racket clubs gym, school or shop as well as a court.
+_CLUB_TYPES = [
+    "gym", "cafe", "athletic_field", "sports_activity_location",
+    "sporting_goods_store", "store",
+]
+
+
+async def test_a_club_with_a_court_type_is_found_by_name_though_tagged_gym():
+    assert await _names(FakeProvider([_place("Ultrex", types=_CLUB_TYPES)])) == ["Ultrex"]
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"name": "Plain Gym", "types": ["gym", "health"]},
+        {"name": "Ace Badminton Academy", "types": _CLUB_TYPES},
+        {"name": "Ultrex", "types": _CLUB_TYPES, "business_status": "CLOSED_PERMANENTLY"},
+        {"name": "Ultrex", "types": _CLUB_TYPES + ["political"]},
+    ],
+)
+async def test_a_court_type_lets_past_only_the_type_denylist(overrides):
+    assert await _names(FakeProvider([_place(**overrides)])) == []
+
+
 _HOTEL_AND_TAKEAWAY = [
     ["lodging", "point_of_interest", "establishment"],
     ["hotel", "lodging", "restaurant", "food"],

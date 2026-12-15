@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from config import Settings, get_settings
 from models import (
     ALLOWED_NEARBY_TYPES,
+    COURT_TYPES,
     NearbyPlacesRequest,
     NearbyPlacesResponse,
     PlaceItem,
@@ -133,7 +134,9 @@ _NAME_SEARCH_MAX_RESULTS = 8
 # nobody asked for, but hide places someone asks for by name: a hotel known for
 # its restaurant or its high tea is often listed only as the hotel, and Google
 # tags many proper restaurants as takeaway too. The rest of the list (services,
-# shops, clinics, schools) still applies.
+# shops, clinics, schools) still applies. A place with a court type is let past
+# it as well: Google tags many racket clubs `gym` or `school` too, and someone
+# who types the club's name should find it.
 _NAME_SEARCH_TYPE_DENYLIST = _TYPE_DENYLIST - {"lodging", "meal_takeaway"}
 # A match farther than this is not "near" the chosen area, and a quest stop
 # there could not be walked or driven to as part of one outing.
@@ -143,14 +146,38 @@ _NAME_SEARCH_MAX_DISTANCE_M = 50_000.0
 _NOT_A_VENUE_TYPES = frozenset(
     {"political", "postal_code", "plus_code", "street_address", "intersection"}
 )
+# Types Google has no place type for, found by a phrase in one Text Search
+# instead of a Nearby Search.
+_PHRASE_SEARCHES = {
+    "sports_complex": "badminton, pickleball or table tennis court",
+}
+# Courts are fewer than cafes, and about a 15 minute ride is still a fair trip
+# for a game, so they are looked for farther out than the usual 3 km.
+_PHRASE_SEARCH_REACH_M = 5_000.0
+# A court is often filed under one of these. When the first type Google gives
+# a place is one of them, it is a shop, a gym or a school that has a court.
+_COURT_NOT_PRIMARY_TYPES = frozenset(
+    {
+        "sporting_goods_store",
+        "store",
+        "gym",
+        "fitness_center",
+        "school",
+        "sports_school",
+        "sports_coaching",
+    }
+)
 _FILTER_RULES = (
     "business_status",
+    "not_a_court",
+    "shop_gym_or_school",
     "type_denylist",
     "store_without_food_culture",
     "book_store_stationery_combo",
     "name_denylist",
     "noisy_type_higher_bar",
     "strict_quality_bar",
+    "too_far",
 )
 
 
@@ -252,7 +279,35 @@ class NearbyPlacesService:
         category_concurrency = max(1, int(self._settings.category_concurrency))
         semaphore = asyncio.Semaphore(category_concurrency)
 
+        phrase_reach_m = max(float(req.radius_meters), _PHRASE_SEARCH_REACH_M)
+        too_far: Counter[str] = Counter()
+
         async def _fetch_category(cat: str) -> list[RawPlace]:
+            phrase = _PHRASE_SEARCHES.get(cat)
+            if phrase is not None:
+                # Checked here so a switched-off feature costs nothing.
+                if not self._settings.use_new_places_api or not hasattr(
+                    self._provider, "search_by_text"
+                ):
+                    raise FeatureUnavailableError(
+                        "Searching for courts needs Places API (New)."
+                    )
+                async with semaphore:
+                    found = await self._provider.search_by_text(
+                        text=phrase,
+                        lat=resolved.lat,
+                        lng=resolved.lng,
+                        bias_radius_m=phrase_reach_m,
+                    )
+                # Text Search only leans towards the circle, it does not stay in it.
+                near = [
+                    p
+                    for p in found
+                    if haversine_meters(resolved.lat, resolved.lng, p.lat, p.lng)
+                    <= phrase_reach_m
+                ]
+                too_far["too_far"] += len(found) - len(near)
+                return near
             async with semaphore:
                 return await self._provider.nearby_by_type(
                     lat=resolved.lat,
@@ -265,6 +320,7 @@ class NearbyPlacesService:
         batches = await asyncio.gather(*(_fetch_category(cat) for cat in categories))
 
         drop_counts: Counter[str] = Counter()
+        drop_counts.update(too_far)
         filtered: list[RawPlace] = []
         for category, batch in zip(categories, batches):
             filtered.extend(
@@ -465,7 +521,9 @@ class NearbyPlacesService:
         if place.business_status and place.business_status != "OPERATIONAL":
             return False
         place_types = {t.casefold() for t in (place.types or [])}
-        if place_types & (_NAME_SEARCH_TYPE_DENYLIST | _NOT_A_VENUE_TYPES):
+        if place_types & _NOT_A_VENUE_TYPES:
+            return False
+        if place_types & _NAME_SEARCH_TYPE_DENYLIST and not place_types & COURT_TYPES:
             return False
         if _NAME_DENYLIST_RE.search(place.name):
             return False
@@ -564,13 +622,26 @@ class NearbyPlacesService:
                 continue
 
             place_types = {t.casefold() for t in (place.types or [])}
-            if place_types & _TYPE_DENYLIST:
-                drop_counts["type_denylist"] += 1
-                continue
+            if requested_place_type == "sports_complex":
+                # Google files real courts under gym, school, finance or store
+                # too, so the denylist does not apply. What counts is a court
+                # type, and a first type that says shop, gym or school.
+                if not place_types & COURT_TYPES:
+                    drop_counts["not_a_court"] += 1
+                    continue
+                if (place.primary_type or "").casefold() in _COURT_NOT_PRIMARY_TYPES:
+                    drop_counts["shop_gym_or_school"] += 1
+                    continue
+            else:
+                if place_types & _TYPE_DENYLIST:
+                    drop_counts["type_denylist"] += 1
+                    continue
 
-            if "store" in place_types and not (place_types & _STORE_FOOD_CULTURE_TYPES):
-                drop_counts["store_without_food_culture"] += 1
-                continue
+                if "store" in place_types and not (
+                    place_types & _STORE_FOOD_CULTURE_TYPES
+                ):
+                    drop_counts["store_without_food_culture"] += 1
+                    continue
 
             rating = place.rating if place.rating is not None else 0.0
             ratings_total = int(place.user_ratings_total or 0)

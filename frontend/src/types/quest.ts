@@ -51,6 +51,7 @@ export type StopKind =
   | 'sights'
   | 'movie'
   | 'bowling'
+  | 'sport'
 
 export interface StopAlternative extends Stop {
   delta: StopSwapDelta

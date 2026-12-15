@@ -23,4 +23,5 @@ export const STOP_KINDS: readonly StopKindOption[] = [
   { key: 'sights', label: 'Sights', placeType: 'tourist_attraction', plural: 'sights' },
   { key: 'movie', label: 'Movie', placeType: 'movie_theater', plural: 'cinemas' },
   { key: 'bowling', label: 'Bowling', placeType: 'bowling_alley', plural: 'bowling alleys' },
+  { key: 'sport', label: 'Sports', placeType: 'sports_complex', plural: 'badminton, pickleball or table tennis courts' },
 ]

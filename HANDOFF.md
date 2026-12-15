@@ -578,6 +578,31 @@ verified in a real browser before push.
       roughly ₹1,400 a head. Pickleball is a sentence in the intro, not a
       stop, because that place has one listing with few reviews.
 
+23. **"Sports": a court in any quest (Dec 2026).** From the same reader as
+    item 22. A **Sports** option in the Swap and Add sheets, and on the
+    by-hand builder, finds badminton, pickleball and table tennis courts.
+    - Google has no type for any of the three, so this is the one kind found
+      by a phrase: one Text Search and no nearby search. `sports_complex` is
+      only the key for that phrase (`_PHRASE_SEARCHES` in
+      `nearby_places_service.py`); we never search by that type. It shares
+      the 1,000 a day Text Search cap with search by name.
+    - It looks 5 km out, not 3: courts are fewer than cafes. On answers saved
+      15 Dec 2026 that keeps 7 of 20 around Galleria and 8 of 20 around
+      Jubilee Hills. The usual rules at 3 km kept 2 and 4.
+    - The type denylist does not apply to courts, because Google files real
+      ones under gym, school, finance or store. A place needs a court type
+      instead (`COURT_TYPES`), and its first type must not be a shop, gym or
+      school. Search by name lets courts past the denylist too: "Ultrex" used
+      to find nothing.
+    - Left out on purpose: academies, and places under 40 reviews. In Swap
+      and Add, a park or a pool that also has a court is offered last. The
+      by-hand page lists by popularity, so there it can come second.
+    - A court shows Google's price or none (`price_signal`). Our own guesses
+      are about food and drink: a "Pickleball Lounge" got a lounge bar's price.
+    - Every court says "call ahead to book a court". Google does not say if
+      one is free, what it costs, if it is members only, or which of the three
+      games it has. For that reason the automatic builder never picks one.
+
 Also merged during this period (by the owner, not this engagement):
 **`51645a2`** — dark editorial share-card redesign PR + `/api/quest-og`
 crawler preview function.

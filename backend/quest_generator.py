@@ -43,6 +43,7 @@ from quest_templates import (
     MAX_STOPS,
     MEAL,
     PLANS,
+    SPORT,
     SWEET_PRIMARY_TYPES,
     TREAT,
     TemplateStop,
@@ -752,7 +753,14 @@ def _variety_shuffle(
 
 # ── why_this_place heuristic ──────────────────────────────────────────────────
 
-def _why(place: PlaceItem, cost: CostEstimate, dist_m: float | None) -> str:
+def _why(
+    place: PlaceItem,
+    cost: CostEstimate,
+    dist_m: float | None,
+    extra_note: str | None = None,
+) -> str:
+    """One sentence on why a place fits. `extra_note` goes last and must not
+    hold a comma: the site splits this sentence on ", "."""
     notes: list[str] = []
     if place.rating and place.rating >= 4.3:
         notes.append(f"rated {place.rating:.1f}★ by locals")
@@ -773,6 +781,8 @@ def _why(place: PlaceItem, cost: CostEstimate, dist_m: float | None) -> str:
         notes.append("a quality pick for a splurge outing")
     elif cost == CostEstimate.cheap and price_fit >= 0.62:
         notes.append("keeps the budget comfortable")
+    if extra_note:
+        notes.append(extra_note)
     if not notes:
         notes.append("a solid local choice")
     line = ", ".join(notes)
@@ -1496,6 +1506,8 @@ def _swap_kind(stop: Stop, place_type: str, occasion: Occasion) -> TemplateStop 
     reads the kind back from that. Used to offer the same kind of place first
     when a stop is swapped; None means no preference.
     """
+    if place_type == "sports_complex":
+        return SPORT
     if stop.category == StopCategory.restaurant:
         return MEAL
     sweet = (stop.place.primary_type or "").casefold() in SWEET_PRIMARY_TYPES

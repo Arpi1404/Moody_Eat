@@ -326,9 +326,33 @@ function decidingType(place: PlaceItem): string | undefined {
   return (place.types ?? []).find((t) => CATEGORY_BY_TYPE[t])
 }
 
+/** Google's broad types for a place with courts. Mirrors COURT_TYPES in
+ * backend/models.py. */
+const COURT_TYPES = new Set([
+  'sports_complex',
+  'sports_club',
+  'athletic_field',
+  'sports_activity_location',
+  'tennis_court',
+])
+
 export function categoryForPlace(place: PlaceItem): StopCategory {
+  // A racket club is often also tagged gym or cafe: what Google says it mainly
+  // is decides first, and only a place that nothing else describes is taken
+  // for a court from its other tags.
+  if (place.primary_type && COURT_TYPES.has(place.primary_type)) return 'activity'
   const type = decidingType(place)
-  return type ? CATEGORY_BY_TYPE[type] : 'other'
+  if (type) return CATEGORY_BY_TYPE[type]
+  return (place.types ?? []).some((t) => COURT_TYPES.has(t)) ? 'activity' : 'other'
+}
+
+/** Whether a place is a court by the same rule: it gets a booking note. */
+function isCourt(place: PlaceItem): boolean {
+  if (place.primary_type && COURT_TYPES.has(place.primary_type)) return true
+  return (
+    decidingType(place) === undefined &&
+    (place.types ?? []).some((t) => COURT_TYPES.has(t))
+  )
 }
 
 /** A film outlasts the other activities. Mirrors FILM_MINUTES in
@@ -366,10 +390,11 @@ function estBand(place: PlaceItem): { min: number; max: number; source: string }
 }
 
 function whyLine(place: PlaceItem): string {
+  const book = isCourt(place) ? ' Call ahead to book a court.' : ''
   if (place.rating != null && place.rating >= 4.3) {
-    return `Rated ${place.rating.toFixed(1)}★ by locals — your hand-picked stop.`
+    return `Rated ${place.rating.toFixed(1)}★ by locals — your hand-picked stop.${book}`
   }
-  return 'Hand-picked by you.'
+  return `Hand-picked by you.${book}`
 }
 
 function customNarrative(names: string[], occasion: Occasion, area: string): string {
