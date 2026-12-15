@@ -28,12 +28,15 @@ import {
 import {
   averageText,
   contextLine,
+  FILTER_TEXT,
   filterEntries,
   isLow,
+  isVisited,
   placeLabel,
   placeUrl,
   questPreviewPath,
   summarizeEntries,
+  summaryText,
   whenText,
   withoutEntry,
   type InboxFilter,
@@ -146,6 +149,7 @@ function Entry({
         <Face rating={entry.rating} />
         <strong>{RATING_LABELS[entry.rating - 1]}</strong>
         <span className="ib-score">{entry.rating} of 5</span>
+        {isVisited(entry) && <span className="ib-tag">After going</span>}
         {when && (
           <time className="ib-when" dateTime={entry.createdAt}>
             {when}
@@ -225,10 +229,7 @@ function Summary({ entries, more }: { entries: InboxEntry[]; more: boolean }) {
   return (
     <section className="cm-card ib-summary" aria-labelledby="ib-summary-title">
       <h2 id="ib-summary-title">{averageText(summary.average)}</h2>
-      <p>
-        {summary.total} {summary.total === 1 ? 'rating' : 'ratings'},{' '}
-        {summary.withMessage} with a message.
-      </p>
+      <p>{summaryText(summary)}</p>
       <ul className="ib-faces" aria-label="Ratings by face">
         {RATING_FACES.map((face, index) => (
           <li
@@ -269,6 +270,7 @@ function Ready({
   const listRef = useRef<HTMLHeadingElement>(null)
 
   const low = inbox.entries.filter(isLow).length
+  const visited = inbox.entries.filter(isVisited).length
   const shown = filterEntries(inbox.entries, filter)
 
   const remove = async (id: string) => {
@@ -332,13 +334,21 @@ function Ready({
         >
           Low ratings ({low})
         </button>
+        <button
+          type="button"
+          className="ib-chip"
+          aria-pressed={filter === 'visited'}
+          onClick={() => setFilter('visited')}
+        >
+          After going ({visited})
+        </button>
       </div>
 
       <h2 className="ib-list-title" ref={listRef} tabIndex={-1}>
-        {filter === 'low' ? 'Low ratings' : 'Newest first'}
+        {FILTER_TEXT[filter].title}
       </h2>
       {shown.length === 0 ? (
-        <p className="ib-none">No low ratings in these entries.</p>
+        <p className="ib-none">{FILTER_TEXT[filter].none}</p>
       ) : (
         <ul className="ib-list">
           {shown.map((entry) => (

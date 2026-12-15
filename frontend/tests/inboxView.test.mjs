@@ -5,13 +5,16 @@ import test from 'node:test'
 import { loadSource } from './loadSource.mjs'
 
 const {
+  FILTER_TEXT,
   averageText,
   contextLine,
   filterEntries,
+  isVisited,
   placeLabel,
   placeUrl,
   questPreviewPath,
   summarizeEntries,
+  summaryText,
   whenText,
   withoutEntry,
 } = await loadSource('lib/inboxView.ts')
@@ -27,6 +30,7 @@ const entry = (id, rating, extra = {}) => ({
   budget: 'splurge',
   questOrigin: 'curated',
   questTitle: null,
+  visited: false,
   places: [],
   ...extra,
 })
@@ -141,4 +145,43 @@ test("the time is read as a moment, shown in the reader's own timezone", () => {
 
 test('a time that cannot be read is blank', () => {
   for (const bad of ['', 'yesterday', 'T']) assert.equal(whenText(bad), '')
+})
+
+// ── After going ──
+
+test('entries after going are counted, filtered and said in the summary', () => {
+  const mixed = [
+    entry('a', 5, { visited: true }),
+    entry('b', 2),
+    entry('c', 1, { visited: true }),
+  ]
+  assert.equal(summarizeEntries(mixed).visited, 2)
+  assert.deepEqual(filterEntries(mixed, 'visited').map((e) => e.feedbackId), ['a', 'c'])
+  assert.deepEqual(filterEntries(mixed, 'low').map((e) => e.feedbackId), ['b', 'c'])
+  assert.equal(filterEntries(mixed, 'all').length, 3)
+  assert.equal(
+    summaryText(summarizeEntries(mixed)),
+    '3 ratings, 0 with a message, 2 after going.',
+  )
+})
+
+test('with none after going the summary does not mention it', () => {
+  const summary = summarizeEntries([entry('a', 5, { message: 'Hi' })])
+  assert.equal(summary.visited, 0)
+  assert.equal(summaryText(summary), '1 rating, 1 with a message.')
+  assert.equal(summaryText(summarizeEntries([])), '0 ratings, 0 with a message.')
+})
+
+test('an entry without the field is not after going', () => {
+  const old = entry('a', 3)
+  delete old.visited
+  assert.equal(isVisited(old), false)
+  assert.equal(summarizeEntries([old]).visited, 0)
+  assert.deepEqual(filterEntries([old], 'visited'), [])
+})
+
+test('the third filter has its own heading and empty text', () => {
+  assert.equal(FILTER_TEXT.visited.title, 'After going')
+  assert.ok(FILTER_TEXT.visited.none)
+  assert.notEqual(FILTER_TEXT.visited.none, FILTER_TEXT.low.none)
 })

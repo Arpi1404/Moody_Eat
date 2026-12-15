@@ -5,7 +5,7 @@ from datetime import date, datetime, time, timedelta
 from enum import Enum
 from typing import Annotated, Any, Literal, Optional
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
+from pydantic import BaseModel, Field, StrictBool, StringConstraints, field_validator, model_validator
 
 # The two texts a quest's creator can write: a note on each stop and an intro.
 # Mirrored in frontend/src/lib/creatorText.ts: change one, change both.
@@ -576,6 +576,7 @@ class QuestFeedback(BaseModel):
     Each post replaces the last. It carries the quest's id and the places in
     stop order so a reader can tell which plan was meant, but never its title,
     names, notes or coordinates. Fields the model does not know are ignored.
+    `visited` marks a rating sent from the journal after an outing.
     """
 
     feedback_id: uuid.UUID
@@ -587,6 +588,10 @@ class QuestFeedback(BaseModel):
     budget: CostEstimate
     quest_origin: Optional[QuestOrigin] = None
     place_ids: list[PlaceId] = Field(default_factory=list, max_length=10)
+    # True when the rating was sent from the journal after an outing. It is
+    # what the person says; nothing checks it. Strict: "true", 1 and null are
+    # refused. Left out, it is false, so the quest page's card is unchanged.
+    visited: StrictBool = False
 
     @field_validator("message")
     @classmethod

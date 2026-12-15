@@ -5,7 +5,7 @@ import type { InboxEntry } from './inboxApi'
 import { occasionLabel } from './occasions'
 import { googleMapsPlaceUrl } from './placeLinks'
 
-export type InboxFilter = 'all' | 'low'
+export type InboxFilter = 'all' | 'low' | 'visited'
 
 /** Ratings that count as low. */
 export const LOW_RATING_MAX = 2
@@ -17,22 +17,27 @@ export interface InboxSummary {
   /** Count per rating, 1 to 5. */
   byRating: Record<1 | 2 | 3 | 4 | 5, number>
   withMessage: number
+  /** Ratings that came after an outing. */
+  visited: number
 }
 
 export function summarizeEntries(entries: InboxEntry[]): InboxSummary {
   const byRating = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
   let sum = 0
   let withMessage = 0
+  let visited = 0
   for (const entry of entries) {
     byRating[entry.rating as 1 | 2 | 3 | 4 | 5] += 1
     sum += entry.rating
     if (entry.message.trim()) withMessage += 1
+    if (entry.visited === true) visited += 1
   }
   return {
     total: entries.length,
     average: entries.length ? Math.round((sum / entries.length) * 100) / 100 : null,
     byRating,
     withMessage,
+    visited,
   }
 }
 
@@ -45,11 +50,36 @@ export function isLow(entry: InboxEntry): boolean {
   return entry.rating <= LOW_RATING_MAX
 }
 
+/** Came after an outing. A missing field counts as no. */
+export function isVisited(entry: InboxEntry): boolean {
+  return entry.visited === true
+}
+
 export function filterEntries(
   entries: InboxEntry[],
   filter: InboxFilter,
 ): InboxEntry[] {
-  return filter === 'low' ? entries.filter(isLow) : entries
+  if (filter === 'low') return entries.filter(isLow)
+  if (filter === 'visited') return entries.filter(isVisited)
+  return entries
+}
+
+/** "3 ratings, 2 with a message, 1 after going." The last part only when
+ * there is one. */
+export function summaryText(summary: InboxSummary): string {
+  const ratings = `${summary.total} ${summary.total === 1 ? 'rating' : 'ratings'}`
+  const after = summary.visited > 0 ? `, ${summary.visited} after going` : ''
+  return `${ratings}, ${summary.withMessage} with a message${after}.`
+}
+
+/** The heading over the list, and what it says when nothing is in it. */
+export const FILTER_TEXT: Record<InboxFilter, { title: string; none: string }> = {
+  all: { title: 'Newest first', none: 'No feedback yet.' },
+  low: { title: 'Low ratings', none: 'No low ratings in these entries.' },
+  visited: {
+    title: 'After going',
+    none: 'Nothing after going in these entries.',
+  },
 }
 
 /** The entries left after one is deleted. */

@@ -505,7 +505,7 @@ verified in a real browser before push.
 21. **Quest feedback: five faces and a message (Dec 2026).** Replaces the
     👍/👎 at the foot of a quest, whose vote only reached Umami and so was
     lost to an ad blocker or Do Not Track while the visitor was still told
-    thanks. This is PR 1 of 3 (reading it and the journal come later).
+    thanks. This is PR 1 of 3 (reading it is item 24, the journal is item 25).
     - **What the visitor sees.** "How's this plan?" with five faces
       (`lib/ratingFaces.ts`, shared with the journal). A tap saves at once;
       a box then appears ("What was off?" for 1 to 3, "What did you like?"
@@ -521,7 +521,9 @@ verified in a real browser before push.
       `quest_feedback`, same backend switch as the swap log): `v`,
       `feedback_id`, `created_at`, `updated_at`, `rating` (1 to 5),
       `message` (tidied, at most 500 characters), `quest_id`, `occasion`,
-      `budget`, `quest_origin`, `place_ids` (stop order, at most 10).
+      `budget`, `quest_origin`, `place_ids` (stop order, at most 10), and since
+      item 25 `visited` (bool, false unless the post came from the journal;
+      `v` is 2).
       **Not stored:** IP address, title, place names, notes, coordinates,
       creator name. The tests pin the exact field set.
     - **One record per `feedback_id`.** The browser makes the id and sends
@@ -611,9 +613,9 @@ verified in a real browser before push.
 
 24. **The feedback inbox, `/inbox` (Dec 2026).** A private page where the
     founders read the feedback from item 21 on a phone or laptop: newest
-    first, the average, a "Low ratings" filter, links to the places, and a
-    delete button. PR 2 of 3. No notifications, replies, export, editing or
-    use in ranking.
+    first, the average, "Low ratings" and (since item 25) "After going"
+    filters, links to the places, and a delete button. PR 2 of 3. No
+    notifications, replies, export, editing or use in ranking.
     - **Access.** One inbox, one key, shared by the two founders. The link is
       `https://www.moodyeat.in/inbox#k=<key>`; there are no accounts or
       passwords. The server holds only the key's SHA-256, in
@@ -694,6 +696,68 @@ verified in a real browser before push.
       file, with its network calls caught, sent nothing from `/inbox` and one
       view for the next page. Not checked: real Firestore, a physical phone.
 
+25. **Rating after an outing, from the journal (Dec 2026).** When someone
+    taps Start, goes, and taps "Mark as done", the memory sheet has an
+    unticked box, "Also send this to MoodyEat". Ticked, the rating and the
+    one-line note also go to us, marked `visited`, and `/inbox` shows them
+    with an "After going" tag and its own filter. PR 3 of 3.
+    - **What is sent.** The same post as item 21 (rating, the note as the
+      message, quest id, occasion, budget, origin, place ids) plus
+      `visited: true`, built by `visitFeedbackPayload` in
+      `lib/questFeedback.ts`. **Never** photos, the memory's title, place
+      names or coordinates; the tests pin the key set. It has its own new
+      feedback id, so it never touches the "How's this plan?" card's id,
+      stored state or rating. Sent for every kind of quest, including ones
+      the person built.
+    - **Two rules about the journal.** (1) The journal stays on the device:
+      nothing is sent unless the box is ticked for that memory, and the box
+      starts unticked every time (no remembered choice). (2) Saving comes
+      first and never depends on sending: if saving fails (storage full),
+      nothing is sent. Edit mode has no box.
+    - **Toasts** (`QuestPage.handleSaveMemory`, logic in
+      `sendVisitFeedback`): unticked is unchanged ("Memory saved."). Ticked:
+      "Memory saved. Sending your rating..." until the server answers, then
+      "Memory saved. Rating received, thanks!" or, for about ten
+      seconds, "Memory saved, but your rating didn't reach us." with "Try
+      again". Success is never said before the server has confirmed. The
+      quest as it was when saved is what is sent, and the request carries on
+      if the page is left. A late thanks gives way to a newer toast; a late
+      failure is always shown.
+    - **Retry** posts the same payload and id, and a repeat replaces the
+      record, so it cannot make two entries.
+    - **In the browser's journal.** The entry gets `sentToTeam: true`, meaning
+      "they chose to send it". It is not removed after a failure, since a
+      lost answer does not prove we hold nothing. Deleting such a memory says
+      "This doesn't remove what you sent to MoodyEat." with an "Ask us to
+      remove it" email link; editing one says changes stay on the device.
+      Deleting does not delete the inbox entry: remove it in `/inbox` when
+      asked.
+    - **Backend.** `QuestFeedback.visited` is a strict bool, default false
+      (`"true"`, 1 and null get a 422). `SCHEMA_VERSION` is 2. Older records
+      have no field and read as false everywhere; an older SQLite table gains
+      the column (default 0) when first opened, safe under two threads.
+      `/api/feedback/inbox` entries have `visited` and the summary has a
+      `visited` count; `scripts.feedback_report` marks "after going" and
+      counts them. Analytics: `quest_visit_feedback` (quest_id, rating,
+      with_note), on confirmation only, never the words.
+    - **Privacy page** now says the journal stays in the browser except for
+      this box, that photos are never sent, and that deleting on the device
+      does not delete what was sent.
+    - **Deploy order: backend first.** The older backend accepts the post but
+      drops `visited`, so those ratings would look like ordinary ones.
+    - **Caveats.** "After going" is what the person says; we do not check
+      it. Only people who tap Start and then Mark as done ever see the box.
+      Someone can count twice, once for the plan (item 21) and once for the
+      outing. Someone who leaves the page before a failed send is reported is
+      not told.
+    - **How it was checked.** Offline tests on both stores, then in a browser
+      against a local backend with no Google key, at 320 and 1280 px:
+      unticked (nothing sent), ticked with a photo (only the rating and note
+      sent), a failed send under a newer toast, "Try again" (same id), full
+      storage (nothing sent), leaving the page mid-send, the journal's edit
+      and delete texts, the keyboard, and a database from before `visited`.
+      Not checked: real Firestore, a physical phone.
+
 Also merged during this period (by the owner, not this engagement):
 **`51645a2`** — dark editorial share-card redesign PR + `/api/quest-og`
 crawler preview function.
@@ -703,7 +767,7 @@ crawler preview function.
 `quest_reshuffled`, `quest_feedback` (quest_id, rating, occasion, budget;
 the first time a rating is confirmed for a quest, replacing the old 👍/👎 `vote`),
 `quest_feedback_message` (quest_id, rating; a message was confirmed, never its
-text), `custom_quest_created`,
+text), `quest_visit_feedback` (quest_id, rating, with_note; item 25), `custom_quest_created`,
 `build_own_tapped`, `stops_reordered`, `quest_shared` (share_method now
 includes `whatsapp`), `shared_quest_opened` (short_id — recipient opened a
 /q/ link; server-side `views` in the quest store counts the same thing

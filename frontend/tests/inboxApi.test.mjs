@@ -108,6 +108,7 @@ test('an entry with missing fields is read, not rejected', () => {
     budget: null,
     questOrigin: null,
     questTitle: null,
+    visited: false,
     places: [],
   })
 })
@@ -144,4 +145,11 @@ test('an inbox with odd content still opens', () => {
   assert.equal(inbox.more, true)
   assert.deepEqual(inbox.entries.map((e) => e.feedbackId), ['a', 'b'])
   assert.equal(parseInbox({ more: 'yes' }).more, false)
+})
+
+test('visited is true only for a real true, and a missing field is false', () => {
+  const visited = (extra) => parseEntry({ feedback_id: 'a', rating: 4, ...extra }).visited
+  assert.equal(visited({ visited: true }), true)
+  assert.equal(visited({}), false)
+  for (const odd of [false, 'true', 1, null, [], {}]) assert.equal(visited({ visited: odd }), false)
 })

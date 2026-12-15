@@ -1,7 +1,9 @@
 """What people said about their quests.
 
 Reads the feedback store (see feedback_store.py) and prints the total, the
-count per rating and the average, then each entry, newest first.
+count per rating and the average, then each entry, newest first. Entries sent
+from the journal after an outing say "after going" (what the person said; it
+is not checked).
 
     python -m scripts.feedback_report                  # local SQLite store
     python -m scripts.feedback_report --low            # ratings 1 and 2 only
@@ -43,7 +45,8 @@ def format_entry(entry: dict[str, Any]) -> str:
         str(part) for part in (entry.get("occasion"), entry.get("budget"), entry.get("quest_origin") or "unknown origin")
     )
     lines = [
-        f"{entry.get('created_at', '?')}  {FACES.get(rating, '')} {rating}/5  {context}",
+        f"{entry.get('created_at', '?')}  {FACES.get(rating, '')} {rating}/5"
+        f"{'  after going' if entry.get('visited') is True else ''}  {context}",
         f"  quest {entry.get('quest_id', '?')}",
     ]
     message = tidy_text(entry.get("message") or "")
@@ -68,7 +71,10 @@ def main() -> None:
     print(f"{summary['total']} feedback entries recorded{scope}")
     if not summary["total"]:
         return
-    print(f"average: {summary['average']}/5, {summary['with_message']} with a message")
+    print(
+        f"average: {summary['average']}/5, {summary['with_message']} with a message,"
+        f" {summary['visited']} after going"
+    )
     for rating in range(5, 0, -1):
         print(f"  {FACES[rating]} {rating}: {summary['by_rating'][rating]}")
     print(f"\nNewest {min(args.top, summary['total'])}")

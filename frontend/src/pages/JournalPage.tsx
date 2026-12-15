@@ -5,6 +5,7 @@ import { EmptyState, LoadingState } from '../components/states'
 import type { JournalEntry } from '../types/journal'
 import type { Quest } from '../types/quest'
 import { JournalSheet } from './JournalSheet'
+import { CONTACT_MAILTO } from '../lib/contact'
 import { OCCASION_LABELS as SHARED_OCCASION_LABELS } from '../lib/occasions'
 import '../App.css'
 
@@ -334,6 +335,15 @@ export function JournalPage() {
             <p className="journal-confirm-text">
               This will erase your rating, note, and photos. The quest itself
               stays put.
+              {pendingDelete.sentToTeam && (
+                <>
+                  {' '}
+                  This doesn't remove what you sent to MoodyEat.{' '}
+                  <a className="journal-confirm-link" href={CONTACT_MAILTO}>
+                    Ask us to remove it
+                  </a>
+                </>
+              )}
             </p>
             <div className="journal-confirm-actions">
               <button

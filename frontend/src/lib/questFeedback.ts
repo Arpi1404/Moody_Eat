@@ -10,6 +10,12 @@
 // message replaces the earlier post. Nothing else: no title, no place names,
 // no notes, no coordinates, no creator name.
 //
+// A second kind of post comes from the journal: when someone saves a memory
+// and ticks "Also send this to MoodyEat", the rating and the one-line note go
+// the same way, marked `visited` (see visitFeedbackPayload). It has its own
+// feedback id and never touches the card's. Photos and the memory's title are
+// never sent.
+//
 // Unlike swapLog, this IS sent when the browser sends Do Not Track or Global
 // Privacy Control. Those signals say "do not track me"; here the person tapped
 // a face on purpose to send us something. Analytics events still honour them.
@@ -120,6 +126,64 @@ export function feedbackPayload(
     quest_origin: quest.origin ?? null,
     place_ids: placeIds,
   }
+}
+
+/** The request body for a rating sent from the journal after an outing: the
+ * same fields as the quest page's card, marked `visited`, with the one-line
+ * note as the message. It has its own feedback id, never the card's. Nothing
+ * from the journal entry but the rating and the note is passed in, so photos
+ * and the title cannot get into it. */
+export function visitFeedbackPayload(
+  quest: Quest,
+  visit: { feedbackId: string; rating: number; note: string },
+): Record<string, unknown> {
+  return {
+    ...feedbackPayload(quest, {
+      feedbackId: visit.feedbackId,
+      rating: visit.rating,
+      message: visit.note.trim().slice(0, FEEDBACK_MESSAGE_MAX),
+    }),
+    visited: true,
+  }
+}
+
+export type VisitSendStatus =
+  | { kind: 'sending' }
+  | { kind: 'confirmed' }
+  /** `retry` posts the same payload again, with the same feedback id, so it
+   * can never make a second entry. */
+  | { kind: 'failed'; retry: () => void }
+
+/** Send one visit rating and say how it went, in order: 'sending' first, then
+ * 'confirmed' only once `send` has resolved, or 'failed' if it rejected. It
+ * never throws, and a `report` that throws (the page has gone) changes
+ * nothing. Resolves when the final status has been reported. */
+export async function sendVisitFeedback(options: {
+  payload: Record<string, unknown>
+  send: (payload: Record<string, unknown>) => Promise<void>
+  report: (status: VisitSendStatus) => void
+}): Promise<void> {
+  const { payload, send, report } = options
+  const say = (status: VisitSendStatus): void => {
+    try {
+      report(status)
+    } catch {
+      // Nobody is listening any more.
+    }
+  }
+  say({ kind: 'sending' })
+  try {
+    await send(payload)
+  } catch {
+    say({
+      kind: 'failed',
+      retry: () => {
+        void sendVisitFeedback(options)
+      },
+    })
+    return
+  }
+  say({ kind: 'confirmed' })
 }
 
 /** POST the payload. Resolves when the server has kept it; rejects on a

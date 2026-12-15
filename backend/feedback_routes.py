@@ -61,6 +61,9 @@ class InboxEntry(BaseModel):
     budget: Optional[str] = None
     quest_origin: Optional[str] = None
     quest_title: Optional[str] = None
+    # True when it was sent from the journal after an outing. What the person
+    # said; not checked. Anything but a stored true, or no field, is false.
+    visited: bool = False
     places: list[InboxPlace]
 
 
@@ -69,6 +72,8 @@ class Inbox(BaseModel):
     average: Optional[float] = None
     by_rating: dict[str, int]
     with_message: int
+    # How many entries came after an outing.
+    visited: int = 0
     # True when there is more feedback than the 500 newest shown here.
     more: bool
     entries: list[InboxEntry]
@@ -150,6 +155,7 @@ def _entry(
         budget=_text(record.get("budget")),
         quest_origin=_text(record.get("quest_origin")),
         quest_title=title,
+        visited=record.get("visited") is True,
         places=[InboxPlace(place_id=p, name=known.get(p)) for p in place_ids],
     )
 
@@ -188,6 +194,7 @@ def _build(records: list[dict[str, Any]]) -> Inbox:
         average=summary["average"],
         by_rating={str(rating): count for rating, count in summary["by_rating"].items()},
         with_message=summary["with_message"],
+        visited=summary["visited"],
         more=len(records) > INBOX_LIMIT,
         entries=entries,
     )
