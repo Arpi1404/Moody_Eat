@@ -237,3 +237,39 @@ test('a film on a hand-built quest gets a film’s length, other activities do n
     [FILM_MINUTES, 60, 60],
   )
 })
+
+test('a court picked by hand is a 60 minute activity with a booking note', () => {
+  const club = {
+    ...place('club', 0, ['gym', 'cafe', 'athletic_field']),
+    primary_type: 'sports_club',
+  }
+  const tagsOnly = place('hall', 0.1, ['athletic_field', 'sports_activity_location'])
+  const lanes = {
+    ...place('lanes', 0.2, ['bowling_alley', 'sports_activity_location']),
+    primary_type: 'bowling_alley',
+  }
+  // A park with a court is still a park.
+  const park = {
+    ...place('park', 0.3, ['sports_activity_location', 'park']),
+    primary_type: 'park',
+  }
+  const quest = buildCustomQuest({
+    places: [club, tagsOnly, lanes, park],
+    occasion: 'friends',
+    dayPart: 'evening',
+    area: '',
+  })
+
+  assert.deepEqual(
+    quest.stops.map((s) => s.category),
+    ['activity', 'activity', 'activity', 'attraction'],
+  )
+  assert.deepEqual(
+    quest.stops
+      .slice(0, 3)
+      .map((s) => durationMinutes(s.time_block_start, s.time_block_end)),
+    [60, 60, 60],
+  )
+  const notes = quest.stops.map((s) => s.why_this_place.includes('Call ahead to book a court.'))
+  assert.deepEqual(notes, [true, true, false, false])
+})

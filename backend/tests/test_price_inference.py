@@ -112,6 +112,18 @@ def test_estimate_none_without_signal() -> None:
     assert estimate_cost_band(_place("Plain Restaurant")) is None
 
 
+def test_a_court_shows_googles_price_or_none() -> None:
+    """Found in the saved answers: a pickleball club called a lounge was given
+    a lounge bar's price."""
+    court = _place("Pickleball Lounge Club", types=["sports_activity_location", "pub"])
+    court = court.model_copy(update={"primary_type": "sports_activity_location"})
+    assert price_signal(court) == (None, PRICE_SOURCE_UNKNOWN)
+    assert estimate_cost_band(court) is None
+
+    priced = court.model_copy(update={"price_range_start_inr": 300, "price_range_end_inr": 500})
+    assert estimate_cost_band(priced) == (300, 500, PRICE_SOURCE_GOOGLE_RANGE)
+
+
 # ── Places API (New) response parsing ─────────────────────────────────────────
 
 def test_raw_from_new_place_parses_price_fields() -> None:

@@ -85,6 +85,7 @@ const SEARCH_CATEGORIES: { type: string; label: string }[] = [
   { type: 'shopping_mall', label: 'Malls' },
   { type: 'movie_theater', label: 'Movies' },
   { type: 'bowling_alley', label: 'Bowling' },
+  { type: 'sports_complex', label: 'Sports' },
 ]
 
 function distanceLabel(meters: number): string {

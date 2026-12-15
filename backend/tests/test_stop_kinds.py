@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+import rate_limit
 from config import get_settings
 from deps import get_nearby_places_service
 from main import app
@@ -27,6 +28,12 @@ from tests.test_nearby_places import FakeProvider, _quest_payload
 
 QUEST_ID = "11111111-1111-4111-8111-111111111111"
 FRONTEND_SRC = Path(__file__).resolve().parents[2] / "frontend" / "src"
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rate_limits(monkeypatch):
+    """These tests make more stop searches than one hour's allowance."""
+    monkeypatch.setattr(rate_limit, "_limiters", {})
 
 
 class KindProvider(FakeProvider):
@@ -74,7 +81,8 @@ def test_every_kind_searches_one_supported_type() -> None:
         assert category in _DWELL
 
 
-@pytest.mark.parametrize("kind", list(StopKind))
+# A court is found by a phrase, not by a nearby search: see "Courts" below.
+@pytest.mark.parametrize("kind", [k for k in StopKind if k != StopKind.sport])
 def test_swap_by_kind_searches_that_type_once(kind: StopKind) -> None:
     provider = KindProvider()
     res = _post(f"stop/1/alternatives?kind={kind.value}", _quest_payload(), provider)
@@ -310,6 +318,189 @@ def test_addition_after_a_stop_that_does_not_exist(index: int) -> None:
     res = _post(f"stop/{index}/additions?kind=coffee", _quest_payload(), KindProvider())
 
     assert res.status_code == 404
+
+
+# ── Courts ─────────────────────────────────────────────────────────────────────
+
+
+def _court(pid, name, primary, types, *, lat=0.002, rating=4.6, reviews=300, status="OPERATIONAL"):
+    return RawPlace(pid, name, "Court Road", lat, 0.0, rating, types, reviews, status,
+                    primary_type=primary)
+
+
+# Km to degrees of latitude, near the equator.
+_KM = 1 / 111.0
+
+COURTS = [
+    # Google files real courts under gym, school, finance or store as well.
+    _court("club", "Smash Club", "sports_club",
+           ["sports_club", "gym", "cafe", "athletic_field"], lat=0.001),
+    _court("hall", "Rally Hall", "sports_activity_location",
+           ["sports_activity_location", "school", "finance"], lat=0.002),
+    _court("arena", "Net Arena", "sports_complex",
+           ["sports_complex", "store"], lat=0.003),
+    _court("shop", "Racket Shop", "sporting_goods_store",
+           ["sporting_goods_store", "store", "sports_activity_location"]),
+    _court("coach", "Smash Court", "sports_school",
+           ["sports_school", "school", "sports_activity_location"]),
+    _court("academy", "Ace Badminton Academy", "sports_club", ["sports_club"]),
+    _court("closed", "Shut Court", "sports_club", ["sports_club"], status="CLOSED_PERMANENTLY"),
+    _court("quiet", "New Court", "sports_club", ["sports_club"], reviews=20),
+    _court("cafe", "Court Cafe", "cafe", ["cafe", "restaurant"]),
+    _court("away", "Far Court", "sports_club", ["sports_club"], lat=6 * _KM),
+    # A pool and a park that also have a court: offered, but after real courts.
+    _court("pool", "Blue Pool", "swimming_pool",
+           ["swimming_pool", "sports_activity_location"], lat=0.0005, rating=4.9, reviews=3000),
+    _court("park", "Green Park", "park",
+           ["park", "sports_activity_location"], lat=0.0005, rating=4.9, reviews=3000),
+]
+REAL_COURTS = {"club", "hall", "arena"}
+
+
+class CourtProvider(KindProvider):
+    def __init__(self, found=None) -> None:
+        super().__init__()
+        self.found = COURTS if found is None else found
+        self.texts: list[dict] = []
+
+    async def search_by_text(self, *, text, lat, lng, included_type=None, bias_radius_m=None):
+        self.texts.append({"text": text, "bias_radius_m": bias_radius_m, "included_type": included_type})
+        return list(self.found)
+
+
+def _ids(res) -> list[str]:
+    return [s["place"]["provider_id"] for s in res.json()]
+
+
+@pytest.mark.parametrize("path", ["stop/1/alternatives?kind=sport", "stop/1/additions?kind=sport"])
+def test_the_sport_kind_makes_one_text_search_and_no_nearby_search(path: str) -> None:
+    provider = CourtProvider()
+    res = _post(path, _quest_payload(), provider)
+
+    assert res.status_code == 200
+    assert provider.nearby_types == []
+    assert [t["text"] for t in provider.texts] == ["badminton, pickleball or table tennis court"]
+    assert provider.texts[0]["bias_radius_m"] == 5_000
+    body = res.json()
+    assert all(s["category"] == "activity" and s["kind"] == "sport" for s in body)
+    assert {_dwell_of(s) for s in body} == {_DWELL[STOP_KIND_SEARCHES[StopKind.sport][1]]}
+
+
+def test_nearby_endpoint_finds_courts_by_phrase() -> None:
+    provider = CourtProvider()
+    service = NearbyPlacesService(provider, get_settings())
+    app.dependency_overrides[get_nearby_places_service] = lambda: service
+    try:
+        with TestClient(app) as client:
+            res = client.post(
+                "/api/places/nearby",
+                json={"query": "1.0,2.0", "categories": ["sports_complex"], "radius_meters": 3000},
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert res.status_code == 200
+    assert provider.nearby_types == []
+    assert len(provider.texts) == 1
+    assert {p["provider_id"] for p in res.json()["places"]} >= REAL_COURTS
+
+
+def test_only_real_courts_are_offered() -> None:
+    res = _post("stop/1/alternatives?kind=sport", _quest_payload(), CourtProvider())
+
+    offered = set(_ids(res))
+    # Kept: the club tagged gym, the hall tagged school and finance, the arena tagged store.
+    assert REAL_COURTS <= offered
+    # Dropped: a shop, a coaching school, an academy, a closed place, too few
+    # reviews, no court type, 6 km away.
+    assert offered.isdisjoint({"shop", "coach", "academy", "closed", "quiet", "cafe", "away"})
+
+
+def test_a_pool_or_park_with_a_court_comes_after_real_courts() -> None:
+    res = _post("stop/1/alternatives?kind=sport", _quest_payload(), CourtProvider())
+
+    ids = _ids(res)
+    assert {"pool", "park"} <= set(ids)
+    assert set(ids[:3]) == REAL_COURTS
+    assert set(ids[3:]) == {"pool", "park"}
+
+
+def test_a_search_with_the_new_places_api_off_is_unavailable() -> None:
+    settings = get_settings().model_copy(update={"use_new_places_api": False})
+    service = NearbyPlacesService(CourtProvider(), settings)
+    app.dependency_overrides[get_nearby_places_service] = lambda: service
+    try:
+        with TestClient(app) as client:
+            res = client.post(f"/api/quest/{QUEST_ID}/stop/1/alternatives?kind=sport", json=_quest_payload())
+    finally:
+        app.dependency_overrides.clear()
+
+    assert res.status_code == 503
+
+
+def _middle_stop_as(category: str, types: list[str], primary: str | None) -> dict:
+    payload = _quest_payload()
+    stop = payload["stops"][1]
+    stop["category"] = category
+    stop["place"]["types"] = types
+    if primary is not None:
+        stop["place"]["primary_type"] = primary
+    return payload
+
+
+@pytest.mark.parametrize(
+    ("types", "primary"),
+    [
+        # A club Google files mainly as a gym-and-cafe: the primary type decides.
+        (["gym", "cafe", "athletic_field"], "sports_club"),
+        # A quest saved before primary types: the court tags are all there is.
+        (["athletic_field", "sports_activity_location"], None),
+    ],
+)
+def test_similar_on_a_court_searches_for_courts(types, primary) -> None:
+    provider = CourtProvider()
+    res = _post("stop/1/alternatives", _middle_stop_as("activity", types, primary), provider)
+
+    assert res.status_code == 200
+    assert provider.nearby_types == []
+    assert len(provider.texts) == 1
+    assert "call ahead to book a court" in res.json()[0]["why_this_place"].lower()
+
+
+def test_similar_on_a_bowling_alley_still_searches_bowling_alleys() -> None:
+    provider = CourtProvider()
+    payload = _middle_stop_as("activity", ["bowling_alley", "sports_activity_location"], "bowling_alley")
+    res = _post("stop/1/alternatives", payload, provider)
+
+    assert res.status_code == 200
+    assert provider.nearby_types == ["bowling_alley"]
+    assert provider.texts == []
+
+
+@pytest.mark.parametrize("path", ["stop/1/alternatives?kind=sport", "stop/1/additions?kind=sport"])
+def test_a_court_note_tells_people_to_book(path: str) -> None:
+    res = _post(path, _quest_payload(), CourtProvider())
+
+    for stop in res.json():
+        assert stop["why_this_place"].endswith("call ahead to book a court.")
+
+
+@pytest.mark.parametrize("path", ["stop/1/alternatives?kind=coffee", "stop/1/additions?kind=bowling"])
+def test_other_kinds_have_no_booking_note(path: str) -> None:
+    res = _post(path, _quest_payload(), KindProvider())
+
+    assert all("book" not in s["why_this_place"] for s in res.json())
+
+
+def test_why_is_unchanged_without_an_extra_note() -> None:
+    place = PlaceItem(name="X", address="A", lat=0, lng=0, distance_meters=0,
+                      rating=4.5, user_ratings_total=100, types=["cafe"], provider_id="x")
+
+    plain = _why(place, CostEstimate.cheap, 300)
+    noted = _why(place, CostEstimate.cheap, 300, "call ahead to book a court")
+
+    assert noted == plain[:-1] + ", call ahead to book a court."
+    assert "book" not in plain
 
 
 # ── Frontend mirrors ───────────────────────────────────────────────────────────

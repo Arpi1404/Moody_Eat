@@ -17,7 +17,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from models import DayPart, Occasion, StopCategory
+from models import COURT_TYPES, DayPart, Occasion, StopCategory
 
 
 # ── Type families ─────────────────────────────────────────────────────────────
@@ -160,6 +160,9 @@ _LATE_PLAY = frozenset({
 })
 NIGHT_PLAY_FAMILY = TypeFamily(primary=_LATE_PLAY)
 FILM_FAMILY = TypeFamily(primary=frozenset({"movie_theater"}))
+# A public park or a pool that also has a court is not what is meant by a
+# court, but it is better than nothing: it is offered last, not dropped.
+COURT_FAMILY = TypeFamily(primary=COURT_TYPES)
 FAMILY_FUN_FAMILY = TypeFamily(
     primary=_PLAY | _OUTDOORS | _CULTURE | _WORSHIP | frozenset({
         "playground", "indoor_playground", "shopping_mall",
@@ -291,6 +294,15 @@ PLAY = TemplateStop(
     ),
     role="activity",
     family=PLAY_FAMILY,
+    avoid_names=_FOR_CHILDREN_RE,
+)
+# A badminton, pickleball or table tennis court. Only a person asks for this
+# (Sports in the swap and add sheets); no DayPlan has it.
+SPORT = TemplateStop(
+    category=StopCategory.activity,
+    places_types=("sports_complex",),
+    role="activity",
+    family=COURT_FAMILY,
     avoid_names=_FOR_CHILDREN_RE,
 )
 # Something to do after dinner: bowling or an arcade first, a late film when

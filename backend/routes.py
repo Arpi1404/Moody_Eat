@@ -12,6 +12,7 @@ from curated_quests import CURATED_CITIES, find_city, find_quest
 from deps import get_nearby_places_service, get_places_provider
 from models import (
     ALLOWED_NEARBY_TYPES,
+    COURT_TYPES,
     FILM_MINUTES,
     PLACE_ID_PATTERN,
     STOP_KIND_SEARCHES,
@@ -58,6 +59,7 @@ from quest_templates import (
     MEAL,
     PLAY,
     SIGHT,
+    SPORT,
     STROLL,
     TemplateStop,
 )
@@ -77,11 +79,25 @@ def _stop_category_for_places(stop: Stop) -> str | None:
     if category in ALLOWED_NEARBY_TYPES:
         return category
 
+    # A court is often filed under other types as well (a club tagged gym,
+    # cafe), so what Google says it mainly is decides first.
+    if stop.place.primary_type in COURT_TYPES:
+        return "sports_complex"
     place_types = stop.place.types or []
     for place_type in place_types:
         if place_type in ALLOWED_NEARBY_TYPES:
             return place_type
+    if any(place_type in COURT_TYPES for place_type in place_types):
+        return "sports_complex"
     return None
+
+
+# Courts fill up, and what Google tells us does not say if one is free.
+_BOOK_A_COURT = "call ahead to book a court"
+
+
+def _booking_note(places_type: str) -> str | None:
+    return _BOOK_A_COURT if places_type == "sports_complex" else None
 
 
 async def _search_around(
@@ -127,6 +143,7 @@ _KIND_STOPS: dict[StopKind, TemplateStop] = {
     StopKind.sights: SIGHT,
     StopKind.movie: PLAY,
     StopKind.bowling: PLAY,
+    StopKind.sport: SPORT,
 }
 
 
@@ -203,7 +220,7 @@ def _minutes_between(start: time, end: time) -> int:
 
 @router.get("/api/quests/curated", response_model=list[Quest])
 async def get_curated_quests(city: str = Query(min_length=1)) -> list[Quest]:
-    """The six hand-made quests for one curated city (key or alias)."""
+    """The hand-made quests for one curated city (key or alias)."""
     found = find_city(city)
     if found is None:
         raise HTTPException(
@@ -470,6 +487,7 @@ async def stop_alternatives(
                     place,
                     payload.total_cost_estimate,
                     candidate_incoming_dist if previous_stop is not None else place.distance_meters,
+                    _booking_note(places_type),
                 ),
                 est_cost_per_person_min_inr=candidate_band.min_inr if candidate_band else None,
                 est_cost_per_person_max_inr=candidate_band.max_inr if candidate_band else None,
@@ -569,7 +587,9 @@ async def stop_additions(
                 time_block_end=_add_min(start, dwell),
                 travel_to_next_minutes=outgoing[0] if outgoing is not None else None,
                 travel_mode=outgoing[1] if outgoing is not None else None,
-                why_this_place=_why(place, payload.total_cost_estimate, incoming_dist),
+                why_this_place=_why(
+                    place, payload.total_cost_estimate, incoming_dist, _booking_note(places_type)
+                ),
                 est_cost_per_person_min_inr=band.min_inr if band else None,
                 est_cost_per_person_max_inr=band.max_inr if band else None,
                 price_source=band.source if band else None,
