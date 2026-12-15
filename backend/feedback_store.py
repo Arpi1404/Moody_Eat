@@ -1,0 +1,139 @@
+"""Ratings and messages people leave on a quest.
+
+Why this exists: the thumbs vote on the quest page only ever reached the
+analytics tool, so an ad blocker or Do Not Track lost it while the visitor was
+still told thanks. This is our own copy, and it also carries the few words
+someone chose to write, which a count never can.
+
+What is stored: the rating (1 to 5), the message, when it was first and last
+sent, the quest's id, the occasion and budget, how the quest was made, and the
+Google place ids in stop order. Nothing about the person: no IP address, no
+title, no place names, no coordinates. The message is free text and can hold
+whatever its writer typed, so it is never logged and never sent to error
+reporting.
+
+One record per feedback_id. The browser sends the rating on the first tap and
+the whole state again, with the same id, when a message is added or the rating
+changes: each post replaces the last, and the first created_at is kept.
+
+What it is not, yet: an input to ranking. Anyone can post to the endpoint, so
+before these ratings influence what people are shown they need a guard against
+one source rating many times (see HANDOFF.md).
+
+Storage follows the swap log: the same SQLite file locally, the same Firestore
+database on Cloud Run (QUEST_STORE_BACKEND).
+
+All functions are synchronous; call them from async routes via
+fastapi.concurrency.run_in_threadpool.
+"""
+
+from __future__ import annotations
+
+import json
+from contextlib import closing
+from typing import Any
+
+import quest_store
+from models import QuestFeedback
+
+FEEDBACK_COLLECTION = "quest_feedback"
+SCHEMA_VERSION = 1
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS quest_feedback (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    feedback_id TEXT NOT NULL UNIQUE,
+    v INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    rating INTEGER NOT NULL,
+    message TEXT NOT NULL,
+    quest_id TEXT NOT NULL,
+    occasion TEXT NOT NULL,
+    budget TEXT NOT NULL,
+    quest_origin TEXT,
+    place_ids TEXT NOT NULL
+)
+"""
+
+# Column order for inserts and reads; `id` is SQLite's own.
+_FIELDS = (
+    "v",
+    "feedback_id",
+    "created_at",
+    "updated_at",
+    "rating",
+    "message",
+    "quest_id",
+    "occasion",
+    "budget",
+    "quest_origin",
+    "place_ids",
+)
+
+# What a later post for the same feedback_id replaces. Not created_at.
+_REPLACED = tuple(f for f in _FIELDS if f not in ("feedback_id", "created_at"))
+
+
+def _record(feedback: QuestFeedback) -> dict[str, Any]:
+    """The stored form of a piece of feedback. Every key here is listed in
+    _FIELDS; adding one is a decision about what we keep, so the tests pin the
+    exact set."""
+    now = quest_store._now_iso()
+    return {
+        "v": SCHEMA_VERSION,
+        "feedback_id": str(feedback.feedback_id),
+        "created_at": now,
+        "updated_at": now,
+        "rating": feedback.rating,
+        "message": feedback.message,
+        "quest_id": str(feedback.quest_id),
+        "occasion": feedback.occasion.value,
+        "budget": feedback.budget.value,
+        "quest_origin": feedback.quest_origin,
+        "place_ids": list(feedback.place_ids),
+    }
+
+
+def save_feedback(feedback: QuestFeedback) -> None:
+    """Persist feedback, replacing any earlier post with the same id. The
+    original created_at is kept."""
+    record = _record(feedback)
+    if quest_store._backend() == "firestore":
+        doc = (
+            quest_store.firestore_client()
+            .collection(FEEDBACK_COLLECTION)
+            .document(record["feedback_id"])
+        )
+        earlier = doc.get()
+        if earlier.exists:
+            record["created_at"] = (earlier.to_dict() or {}).get("created_at") or record["created_at"]
+        doc.set(record)
+        return
+    row = {**record, "place_ids": json.dumps(record["place_ids"])}
+    updates = ", ".join(f"{field} = excluded.{field}" for field in _REPLACED)
+    with closing(quest_store._connect()) as conn, conn:
+        conn.execute(_SCHEMA)
+        conn.execute(
+            f"INSERT INTO quest_feedback ({', '.join(_FIELDS)})"
+            f" VALUES ({', '.join('?' for _ in _FIELDS)})"
+            f" ON CONFLICT(feedback_id) DO UPDATE SET {updates}",
+            tuple(row[field] for field in _FIELDS),
+        )
+
+
+def load_feedback() -> list[dict[str, Any]]:
+    """Every stored record, newest first by created_at. For reports, not for
+    request paths: it reads the whole collection."""
+    if quest_store._backend() == "firestore":
+        docs = quest_store.firestore_client().collection(FEEDBACK_COLLECTION).stream()
+        records = [doc.to_dict() for doc in docs]
+        records.sort(key=lambda record: record.get("created_at") or "", reverse=True)
+        return records
+    with closing(quest_store._connect()) as conn, conn:
+        conn.execute(_SCHEMA)
+        rows = conn.execute(
+            f"SELECT {', '.join(_FIELDS)} FROM quest_feedback"
+            " ORDER BY created_at DESC, id DESC"
+        ).fetchall()
+    return [{**dict(row), "place_ids": json.loads(row["place_ids"])} for row in rows]

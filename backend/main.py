@@ -32,6 +32,9 @@ if _sentry_dsn:
         # the Authorization header in a list, which no scrubbing by variable
         # name will find.
         include_local_variables=False,
+        # A failed save of a visitor's feedback would otherwise attach the
+        # request body, and with it their message, to the error report.
+        max_request_body_size="never",
     )
 
 app = FastAPI(title="Travel Planner API")

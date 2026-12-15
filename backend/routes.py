@@ -24,6 +24,7 @@ from models import (
     PlaceBlurbsRequest,
     PlaceBlurbsResponse,
     Quest,
+    QuestFeedback,
     QuestGenerationRequest,
     Stop,
     StopAlternative,
@@ -36,6 +37,7 @@ from models import (
     SwapEvent,
 )
 from quest_store import fetch_quest, store_quest
+from feedback_store import save_feedback
 from swap_log import record_swap
 from price_inference import CostBand, estimate_cost_band
 from quest_generator import (
@@ -318,6 +320,42 @@ async def log_stop_swap(request: Request) -> Response:
         raise HTTPException(
             status_code=503, detail={"message": "Could not record the swap."}
         ) from exc
+    return Response(status_code=204)
+
+
+# Feedback is a rating, up to 500 characters of text and up to ten place ids:
+# a couple of KB at most. The same ceiling as the swap log leaves room for a
+# message made mostly of characters that take several bytes each.
+_MAX_FEEDBACK_BYTES = 8_000
+
+
+@router.post("/api/quest/feedback", status_code=204)
+async def save_quest_feedback(request: Request) -> Response:
+    """Keep a visitor's rating of a quest, and the message they may add.
+
+    The page posts the rating on the first tap and the whole state again with
+    the same feedback_id when it changes; each post replaces the last. Unlike
+    the swap log this one tells the visitor whether it worked, so a failed
+    save is a 503 they can see. See feedback_store.py for what is stored.
+    """
+    body = await request.body()
+    if len(body) > _MAX_FEEDBACK_BYTES:
+        raise HTTPException(status_code=413, detail={"message": "Feedback is too large."})
+    try:
+        feedback = QuestFeedback.model_validate_json(body)
+    except ValidationError:
+        # Not chained into the response or the log: the error text quotes the
+        # input, and the input can hold the visitor's message.
+        raise HTTPException(status_code=422, detail={"message": "Invalid feedback."}) from None
+
+    try:
+        await run_in_threadpool(save_feedback, feedback)
+    except Exception as exc:
+        # Only the class is logged: the message is the visitor's own words.
+        logger.warning("quest_feedback_failed err_type=%s", exc.__class__.__name__)
+        raise HTTPException(
+            status_code=503, detail={"message": "Could not save your feedback."}
+        ) from None
     return Response(status_code=204)
 
 

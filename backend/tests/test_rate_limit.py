@@ -195,8 +195,9 @@ def test_refused_requests_count_against_neither_ceiling(client, clock):
     assert _generate(client)[0] == 422
 
 
-def test_only_generate_has_an_hourly_ceiling(client, clock):
-    assert rate_limit._HOURLY_CEILINGS == {"generate": 40}
+def test_only_generate_and_feedback_have_an_hourly_ceiling(client, clock):
+    # Feedback's hourly number is tested in test_quest_feedback.py.
+    assert rate_limit._HOURLY_CEILINGS == {"generate": 40, "feedback": 60}
     for _ in range(5):
         _use_up(client, BLURBS, _xff(CALLER))
         clock.value += 61

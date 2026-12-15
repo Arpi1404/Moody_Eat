@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { JournalEntry } from '../types/journal'
 import type { Quest } from '../types/quest'
+import { RATING_FACES } from '../lib/ratingFaces'
 
-const RATING_FACES = ['😞', '😕', '🙂', '😄', '🤩']
 const MAX_PHOTO_BYTES = 1024 * 1024
 const MAX_PHOTO_EDGE = 1400
 
