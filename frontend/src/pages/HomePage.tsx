@@ -1,5 +1,18 @@
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+  useSearchParams,
+} from 'react-router-dom'
 import { fetchCuratedQuests, generateQuest } from '../api'
 import type { Quest } from '../types/quest'
 import { HeroPlan, QuestCardButton } from '../components/CatalogueQuest'
@@ -37,6 +50,12 @@ import {
   saveCity,
   savedCity,
 } from '../lib/cities'
+import {
+  cacheCityQuests,
+  cachedCityQuests,
+  saveHomeView,
+  takeHomeView,
+} from '../lib/homeReturn'
 import { hasQuestHistory, markTourSeen, tourSeen } from '../lib/onboarding'
 import { getRecentPlaceIds, recordQuestPlaces } from '../lib/questHistory'
 import '../App.css'
@@ -90,7 +109,21 @@ const PLAN_PARAM_KEYS = new Set<OccasionKey>(['date', 'friends', 'solo', 'family
 
 export function HomePage() {
   const navigate = useNavigate()
+  const navigationType = useNavigationType()
+  const routeLocation = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
+  // Where the visitor left this page for a quest, when they are coming back
+  // by the browser's Back or the quest page's own Back. Taken once, here, so
+  // a view saved earlier can never surface on an unrelated visit.
+  const [returnView] = useState(() => {
+    const view = takeHomeView()
+    const back =
+      navigationType === 'POP' ||
+      (routeLocation.state as { restoreView?: boolean } | null)?.restoreView === true
+    return back ? view : null
+  })
+  const pendingRestore = useRef(returnView)
+  const restoreFrame = useRef(0)
 
   const [activeOccasion, setActiveOccasion] = useState<OccasionKey | null>(null)
   const [location, setLocation] = useState('')
@@ -132,7 +165,6 @@ export function HomePage() {
   const locationInputRef = useRef<HTMLInputElement>(null)
   const submitSlowTimer = useRef<number | null>(null)
   const curatedScrollRef = useRef<HTMLDivElement>(null)
-  const curatedCache = useRef(new Map<CityKey, Quest[]>())
   const curatedRequest = useRef(0)
   // The plan at the top suits the time they arrived, so it does not change
   // under them while the page is open.
@@ -156,7 +188,7 @@ export function HomePage() {
     setCuratedCity(city)
     setCuratedError(null)
 
-    const cached = curatedCache.current.get(city)
+    const cached = cachedCityQuests(city)
     if (cached) {
       setCuratedQuests(cached)
       setCuratedLoading(false)
@@ -166,7 +198,7 @@ export function HomePage() {
     setCuratedLoading(true)
     try {
       const [quests] = await Promise.all([fetchCuratedQuests(city), wait(200)])
-      curatedCache.current.set(city, quests)
+      cacheCityQuests(city, quests)
       if (request === curatedRequest.current) setCuratedQuests(quests)
     } catch (err) {
       if (request === curatedRequest.current) {
@@ -184,9 +216,13 @@ export function HomePage() {
   // then wherever they roughly are — worked out without a location prompt.
   useEffect(() => {
     let cancelled = false
-    const preset = linkedCity ?? savedCity()
+    const returnCity = parseCityKey(returnView?.city ?? null)
+    const preset = returnCity ?? linkedCity ?? savedCity()
     if (preset) {
-      track('curated_city_shown', { city: preset, source: linkedCity ? 'link' : 'saved' })
+      // Coming back is not the city being shown to the visitor afresh.
+      if (!returnCity) {
+        track('curated_city_shown', { city: preset, source: linkedCity ? 'link' : 'saved' })
+      }
       void showCity(preset)
     }
     void roughPosition().then((pos) => {
@@ -201,7 +237,42 @@ export function HomePage() {
     return () => {
       cancelled = true
     }
-  }, [showCity, linkedCity])
+  }, [showCity, linkedCity, returnView])
+
+  // Coming back from a quest: draw the saved city's row before the first
+  // paint when its list is still kept, so there is no loading state to land
+  // in. Not saveCity: this is not the visitor choosing a city.
+  useLayoutEffect(() => {
+    const city = parseCityKey(returnView?.city ?? null)
+    if (city && cachedCityQuests(city)) void showCity(city)
+  }, [returnView, showCity])
+
+  // Once the row has rendered, put the page and the row back where they were.
+  // Done twice, the second time a frame later, so it wins over the browser's
+  // own attempt at restoring the scroll.
+  useLayoutEffect(() => {
+    const view = pendingRestore.current
+    if (!view || curatedLoading) return
+    pendingRestore.current = null
+    // The sections fade in as they scroll into view; here they must already
+    // be there, or the visitor lands on one that is still fading in.
+    document
+      .querySelectorAll<HTMLElement>('[data-fade]')
+      .forEach((el) => el.classList.add('fade-up--visible'))
+    const apply = () => {
+      window.scrollTo({ top: view.scrollY, left: 0, behavior: 'instant' })
+      const row = curatedScrollRef.current
+      if (row) row.scrollTo({ left: view.rowScrollLeft, behavior: 'instant' })
+    }
+    apply()
+    restoreFrame.current = window.requestAnimationFrame(apply)
+  }, [curatedLoading, curatedQuests])
+  useEffect(
+    () => () => {
+      if (restoreFrame.current) window.cancelAnimationFrame(restoreFrame.current)
+    },
+    [],
+  )
 
   const chooseCity = useCallback(
     (city: CityKey) => {
@@ -429,8 +500,13 @@ export function HomePage() {
       // They found their way to a quest; no need to offer the tour again.
       markTourSeen()
       localStorage.setItem(`quest_${quest.id}`, JSON.stringify(quest))
+      saveHomeView({
+        city: curatedCity ?? DEFAULT_CITY,
+        scrollY: window.scrollY,
+        rowScrollLeft: curatedScrollRef.current?.scrollLeft ?? 0,
+      })
       navigate(`/quest/${quest.id}`, {
-        state: { quest, softMessage, justCreated: true, request },
+        state: { quest, softMessage, justCreated: true, request, direct: true },
       })
     } catch (err) {
       setSubmitError(
@@ -454,7 +530,12 @@ export function HomePage() {
         from,
       })
       sessionStorage.setItem(`quest_${quest.id}`, JSON.stringify(quest))
-      navigate(`/quest/preview/${quest.id}`, { state: { quest } })
+      saveHomeView({
+        city: curatedCity ?? DEFAULT_CITY,
+        scrollY: window.scrollY,
+        rowScrollLeft: curatedScrollRef.current?.scrollLeft ?? 0,
+      })
+      navigate(`/quest/preview/${quest.id}`, { state: { quest, direct: true } })
     },
     [navigate, curatedCity],
   )

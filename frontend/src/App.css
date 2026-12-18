@@ -8692,3 +8692,123 @@ button.hero-plan:focus-visible,
     display: none;
   }
 }
+
+/* ── Quest page: a way back that stays on screen ──────────────────────────
+   Phones only (under 768px, where the site's top bar is hidden). The bar is
+   pinned to the top of the quest page in every state of it. z-index 25: above
+   the page's own content (the highest of which is 3: stop ticks, coach marks)
+   and the map, which has its own stacking context; below the bottom action
+   bar (30), the change-plan sheet and its backdrop (40), toasts (50), the
+   swap sheet (60/70), the journal sheet (100) and the share sheet (1000). */
+
+.page-back-bar,
+.page-back-sentinel {
+  display: none;
+}
+
+@media (max-width: 767.98px) {
+  /* Pull the bar out to the screen's edges and up to its top: the page keeps
+     its side padding and its top padding everywhere else. /create has no
+     bar, so it keeps both. A class, not :has(), for older in-app browsers. */
+  .qp-page--bar {
+    position: relative;
+    padding-top: 0;
+  }
+
+  .qp-page--bar .qp-back {
+    display: none;
+  }
+
+  .page-back-sentinel {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 6px;
+    pointer-events: none;
+  }
+
+  .page-back-bar {
+    position: sticky;
+    top: 0;
+    z-index: 25;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    box-sizing: border-box;
+    height: calc(48px + env(safe-area-inset-top));
+    padding-top: env(safe-area-inset-top);
+    margin-inline: calc(-1 * clamp(16px, 4vw, 32px));
+    margin-bottom: 12px;
+    padding-inline: max(4px, env(safe-area-inset-left))
+      max(12px, env(safe-area-inset-right));
+    background: rgba(251, 247, 242, 0.92);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-bottom: 1px solid transparent;
+    transition: border-color 0.16s ease;
+  }
+
+  .page-back-bar--scrolled {
+    border-bottom-color: var(--border);
+  }
+
+  .page-back-link {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 10px 0 6px;
+    font-family: var(--sans);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1;
+    color: var(--text-h);
+    text-decoration: none;
+    border-radius: 12px;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .page-back-link:active {
+    background: rgba(31, 26, 20, 0.06);
+  }
+
+  .page-back-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .page-back-icon {
+    flex-shrink: 0;
+  }
+
+  .page-back-title {
+    flex: 1;
+    min-width: 0;
+    padding-right: 8px;
+    font-family: var(--sans);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-h);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0;
+    transition: opacity 0.16s ease;
+    pointer-events: none;
+  }
+
+  .page-back-title--shown {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-back-bar,
+  .page-back-title {
+    transition: none;
+  }
+}
