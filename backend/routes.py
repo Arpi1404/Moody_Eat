@@ -633,7 +633,8 @@ async def nearby_places(
     service: NearbyPlacesService = Depends(get_nearby_places_service),
 ) -> NearbyPlacesResponse:
     try:
-        return await service.search(payload)
+        # The page shows what Google calls the spot, so this one geocodes.
+        return await service.search(payload, named=True)
     except PlacesProviderError as exc:
         status_code, message = map_provider_error(exc)
         detail: dict[str, object] = {"message": message}

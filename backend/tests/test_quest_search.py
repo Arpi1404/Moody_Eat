@@ -219,6 +219,7 @@ class RadiusRecordingProvider:
         self.fail_radius = fail_radius
         self.searches: list[tuple[str, int]] = []
         self.geocodes: list[str] = []
+        self.centres: list[tuple[float, float]] = []
 
     async def geocode(self, query: str) -> ResolvedLocation:
         self.geocodes.append(query)
@@ -234,6 +235,7 @@ class RadiusRecordingProvider:
         target_count: int | None = None,
     ) -> list[RawPlace]:
         self.searches.append((place_type, radius_meters))
+        self.centres.append((lat, lng))
         if radius_meters == self.fail_radius:
             raise PlacesProviderError("boom")
         threshold = self.strong_from_radius.get(place_type)
@@ -397,4 +399,17 @@ def test_search_is_anchored_to_the_coordinates_not_the_label(fake_narrative) -> 
 
     asyncio.run(assemble_quest(req, service))
 
-    assert set(provider.geocodes) == {"17.440,78.349"}
+    # The position is used as it is: nothing is looked up, and every search
+    # is centred on it.
+    assert provider.geocodes == []
+    assert provider.searches
+    assert set(provider.centres) == {(17.440, 78.349)}
+
+
+def test_a_quest_built_from_typed_words_still_geocodes_once(fake_narrative) -> None:
+    provider = RadiusRecordingProvider(strong_from_radius={"restaurant": 3_000})
+    service = NearbyPlacesService(provider)
+
+    asyncio.run(assemble_quest(_one_stop_date(DayPart.night), service))
+
+    assert provider.geocodes == ["Govindpuram"]

@@ -49,6 +49,7 @@ class KindProvider(FakeProvider):
 
     async def nearby_by_type(self, *, lat, lng, radius_meters, place_type, target_count=None):
         self.nearby_types.append(place_type)
+        self.centres.append((lat, lng))
         if self.empty_nearby:
             return []
         return [
@@ -259,7 +260,8 @@ def test_addition_is_searched_around_the_stop_before_it() -> None:
     res = _post("stop/1/additions?kind=coffee", _quest_payload(), provider)
 
     assert res.status_code == 200
-    assert provider.geocode_queries == ["0.001,0.0"]
+    assert provider.geocode_queries == []
+    assert provider.centres == [(0.001, 0.0)]
     assert provider.nearby_types == ["cafe"]
     body = res.json()
     assert {s["place"]["provider_id"] for s in body} == {"cafe_a", "cafe_b"}
@@ -370,7 +372,28 @@ class CourtProvider(KindProvider):
 
     async def search_by_text(self, *, text, lat, lng, included_type=None, bias_radius_m=None):
         self.texts.append({"text": text, "bias_radius_m": bias_radius_m, "included_type": included_type})
+        self.centres.append((lat, lng))
         return list(self.found)
+
+
+# Swap and Add already hold the stop's position, so no search looks it up.
+@pytest.mark.parametrize(
+    ("path", "centre"),
+    [
+        ("stop/1/alternatives", (0.0, 0.0)),  # around the stop before
+        ("stop/1/alternatives?kind=coffee", (0.0, 0.0)),
+        ("stop/1/additions?kind=coffee", (0.001, 0.0)),  # around the stop it follows
+        ("stop/1/additions?kind=sport", (0.001, 0.0)),  # the phrase search
+        ("stop/1/alternatives?kind=sport", (0.0, 0.0)),
+    ],
+)
+def test_a_stop_search_is_centred_on_the_stop_with_no_geocode(path, centre) -> None:
+    provider = CourtProvider()
+    res = _post(path, _quest_payload(), provider)
+
+    assert res.status_code == 200
+    assert provider.geocode_queries == []
+    assert provider.centres == [centre]
 
 
 def _ids(res) -> list[str]:
