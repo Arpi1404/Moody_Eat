@@ -138,3 +138,59 @@ export function pickHeroQuest(quests: Quest[], arrivedAt: Date): Quest | null {
   const pool = [...(fitting ?? open)].sort((a, b) => a.id.localeCompare(b.id))
   return pool[indiaDayNumber(arrivedAt) % pool.length]
 }
+
+/** Every quest the highlight can rotate through, in the order it shows them.
+ *
+ * It opens on what pickHeroQuest picks, so the first thing a visitor sees is
+ * the same as before. After it come the quests that suit the hour, window by
+ * window, then every other open one. Inside each group the order is by id,
+ * turned by the day number: no randomness, so it holds still for a given day.
+ * A last pass keeps two neighbours from sharing an occasion where it can. */
+export function heroQuests(quests: Quest[], arrivedAt: Date): Quest[] {
+  const first = pickHeroQuest(quests, arrivedAt)
+  if (!first) return []
+
+  const today = indiaWeekday(arrivedAt)
+  const open = quests.filter(
+    (q) => q.stops.length > 0 && closedTodayLine(q, today) === null,
+  )
+  const day = indiaDayNumber(arrivedAt)
+  const taken = new Set<string>([first.id])
+
+  const turned = (group: Quest[]): Quest[] => {
+    const sorted = [...group].sort((a, b) => a.id.localeCompare(b.id))
+    if (!sorted.length) return sorted
+    const by = day % sorted.length
+    return [...sorted.slice(by), ...sorted.slice(0, by)]
+  }
+  // A quest belongs to the first group it fits, and is listed once.
+  const claim = (group: Quest[]): Quest[] => {
+    const fresh = group.filter((q) => !taken.has(q.id))
+    fresh.forEach((q) => taken.add(q.id))
+    return turned(fresh)
+  }
+
+  const ordered: Quest[] = [first]
+  for (const [from, before] of suitableStarts(indiaMinuteOfDay(arrivedAt))) {
+    ordered.push(
+      ...claim(
+        open.filter((q) => {
+          const start = startMinute(q)
+          return start !== null && start >= from && start < before
+        }),
+      ),
+    )
+  }
+  ordered.push(...claim(open))
+
+  // Swap in the nearest later quest of another occasion; the first stays put.
+  for (let i = 1; i < ordered.length; i++) {
+    if (ordered[i].occasion !== ordered[i - 1].occasion) continue
+    const next = ordered.findIndex(
+      (q, j) => j > i && q.occasion !== ordered[i - 1].occasion,
+    )
+    if (next === -1) continue
+    ordered.splice(i, 0, ...ordered.splice(next, 1))
+  }
+  return ordered
+}

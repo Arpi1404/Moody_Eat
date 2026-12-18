@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -26,7 +27,7 @@ import {
 import { EmptyState, ErrorState, LoadingState } from '../components/states'
 import { TourSheet, WelcomeNudge } from '../components/WelcomeTour'
 import { track } from '../lib/analytics'
-import { pickHeroQuest } from '../lib/catalogue'
+import { heroQuests } from '../lib/catalogue'
 import { MAX_STOPS, type Start, maxStopsFor } from '../lib/startTime'
 import { closedTodayLast, indiaWeekday } from '../lib/closedDays'
 import { CONTACT_EMAIL, CONTACT_HANDLE, CONTACT_MAILTO, CONTACT_URL } from '../lib/contact'
@@ -546,9 +547,13 @@ export function HomePage() {
   const today = indiaWeekday()
   const rowQuests = closedTodayLast(curatedQuests, today)
   // Left open past midnight, the arrival time no longer says what is open.
-  const heroQuest = pickHeroQuest(
-    curatedQuests,
-    indiaWeekday(arrivedAt) === today ? arrivedAt : new Date(),
+  const heroList = useMemo(
+    () =>
+      heroQuests(
+        curatedQuests,
+        indiaWeekday(arrivedAt) === today ? arrivedAt : new Date(),
+      ),
+    [curatedQuests, arrivedAt, today],
   )
 
   const browseQuests = useCallback(() => {
@@ -571,10 +576,16 @@ export function HomePage() {
             in the right order, mapped and timed.
           </p>
           <HeroPlan
-            quest={heroQuest}
+            quests={heroList}
             loading={curatedLoading}
             today={today}
-            onOpen={(quest) => openCuratedQuest(quest, 'hero')}
+            paused={activeOccasion !== null || tour === 'open'}
+            resetKey={curatedCity ?? ''}
+            onOpen={(quest, slide) => {
+              track('hero_slide_opened', { slide, of: heroList.length })
+              openCuratedQuest(quest, 'hero')
+            }}
+            onBrowse={(method) => track('hero_browsed', { method })}
           />
           <div className="home-cta-row">
             <button
