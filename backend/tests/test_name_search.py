@@ -540,3 +540,14 @@ def test_name_search_never_gets_more_than_the_general_allowance(monkeypatch):
     with _client(FakeProvider()) as client:
         codes = [_search(client, lat=LAT, lng=LNG).status_code for _ in range(3)]
     assert codes == [200, 200, 429]
+
+
+def test_an_area_that_looks_like_a_position_is_still_geocoded_for_its_name():
+    # The page puts this name into the quest's area.
+    fake = FakeProvider([_place()])
+
+    res = _search(_client(fake), area="17,78")
+
+    assert res.status_code == 200
+    assert fake.geocoded == ["17,78"]
+    assert res.json()["resolved_location"]["name"] == "Indiranagar, Bengaluru, India"

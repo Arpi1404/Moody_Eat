@@ -790,7 +790,34 @@ verified in a real browser before push.
       no longer told to "Call ahead to book a court", which item 23 caused.
     - Swapping a first stop no longer says "from the previous stop".
     - Cost: these stops used to fail before any Google call. Swap there now
-      costs what it does everywhere: two calls, and two for each photo.
+      costs what it does everywhere: one search (item 27), and two calls for
+      each photo.
+
+27. **No lookup of a position we already have (Dec 2026).** Every Swap
+    and Add asked Google to geocode the stop's own `lat,lng` before searching
+    around it. So did a quest for a picked area or the 📍 button. Nothing read
+    the answer.
+    - `resolve_location` in `nearby_places_service.py` now takes a bare
+      `lat,lng` as it is, with an empty name and no call. `named=True` asks
+      Google as before. Only the two build-your-own searches pass it, because
+      that page shows the name. Remembered answers are kept apart by it.
+    - Calls: a Swap or Add is one Google call instead of two, and two for
+      each photo. A quest for a picked area is one call fewer; one for typed
+      words is the same. From 11 to 18 Dec 2026 we made 134 lookups: 48 for
+      Swap and Add, and about 25 for quests in a picked area.
+    - Money: little. The lookup is the cheap one. Google's India list on 18
+      Dec 2026 has it at $1.50 per 1,000 after 70,000 free a month, and our
+      search at $10.50 after 7,000. What it does free up is our own cap of
+      1,000 lookups a day, which quests for typed areas depend on.
+    - Time: the lookup took 192 ms of a median 685 ms Swap that week, and
+      about half a second one time in ten.
+    - Searches now start from the exact spot. Google's answer was its nearest
+      known address, so distances and the last few options can differ a little
+      from before.
+    - A spot with no known address used to fail and now works.
+    - Still open: typed words that Google does not know are looked up again
+      for every search. One such quest took 40 lookups and 8 seconds to say
+      that nothing was found.
 
 Also merged during this period (by the owner, not this engagement):
 **`51645a2`** — dark editorial share-card redesign PR + `/api/quest-og`

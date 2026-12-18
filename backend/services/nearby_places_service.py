@@ -186,6 +186,25 @@ _FILTER_RULES = (
 )
 
 
+_NUMBER = r"-?\d+(?:\.\d+)?"
+_POSITION_RE = re.compile(rf"\s*({_NUMBER})\s*,\s*({_NUMBER})\s*")
+
+
+def _position(query: str) -> ResolvedLocation | None:
+    """The spot a query names when it is just "lat,lng", else None.
+
+    Paying Google to geocode a position we already hold buys nothing but a
+    name, so callers that do not show the name skip it.
+    """
+    match = _POSITION_RE.fullmatch(query)
+    if match is None:
+        return None
+    lat, lng = float(match.group(1)), float(match.group(2))
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        return None
+    return ResolvedLocation(name="", lat=lat, lng=lng)
+
+
 @dataclass
 class _CacheEntry:
     expires_at: float
@@ -214,8 +233,12 @@ class NearbyPlacesService:
         *,
         categories: list[str],
         geocode_query: str,
+        named: bool = False,
     ) -> str:
         payload = {
+            # An answer without the place's name must not serve a caller that
+            # wants it.
+            "n": named,
             "q": geocode_query.strip().casefold(),
             "c": sorted({c.strip().casefold() for c in categories}),
             "r": req.radius_meters,
@@ -249,12 +272,21 @@ class NearbyPlacesService:
                 response=response,
             )
 
-    async def resolve_location(self, query: str) -> ResolvedLocation:
+    async def resolve_location(
+        self, query: str, *, named: bool = False
+    ) -> ResolvedLocation:
         """Geocode a query, reusing the answer for repeats of the same query.
 
+        A bare "lat,lng" is taken as it is, with no name and no call, unless
+        `named`. The build-your-own page shows the name, so its two
+        searches ask for it.
         Failures are not remembered, so a transient provider error can still
         be retried by the next search.
         """
+        if not named:
+            position = _position(query)
+            if position is not None:
+                return position
         key = query.strip().casefold()
         resolved = self._resolved.get(key)
         if resolved is None:
@@ -271,16 +303,20 @@ class NearbyPlacesService:
             weekday=weekday,
         )
 
-    async def search(self, req: NearbyPlacesRequest) -> NearbyPlacesResponse:
+    async def search(
+        self, req: NearbyPlacesRequest, *, named: bool = False
+    ) -> NearbyPlacesResponse:
         inferred_categories = self._infer_categories(req.query)
         categories = self._effective_categories(req.categories, inferred_categories)
         geocode_query = self._geocode_query(req.query, inferred_categories)
-        key = self._cache_key(req, categories=categories, geocode_query=geocode_query)
+        key = self._cache_key(
+            req, categories=categories, geocode_query=geocode_query, named=named
+        )
         cached = await self._get_cached(key)
         if cached is not None:
             return cached
 
-        resolved: ResolvedLocation = await self.resolve_location(geocode_query)
+        resolved: ResolvedLocation = await self.resolve_location(geocode_query, named=named)
         category_concurrency = max(1, int(self._settings.category_concurrency))
         semaphore = asyncio.Semaphore(category_concurrency)
 
@@ -410,7 +446,7 @@ class NearbyPlacesService:
         if lat is not None and lng is not None:
             anchor = ResolvedLocation(name="", lat=lat, lng=lng)
         else:
-            anchor = await self.resolve_location((area or "").strip())
+            anchor = await self.resolve_location((area or "").strip(), named=True)
 
         found = await self._provider.search_by_text(
             text=text, lat=anchor.lat, lng=anchor.lng

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 import pytest
@@ -6,7 +7,8 @@ from fastapi.testclient import TestClient
 from config import get_settings
 from deps import get_nearby_places_service
 from main import app
-from services.nearby_places_service import NearbyPlacesService
+from models import NearbyPlacesRequest
+from services.nearby_places_service import NearbyPlacesService, _position
 from services.places_exceptions import LocationNotFoundError
 from services.places_provider import PlacesProvider, RawPlace, ResolvedLocation
 
@@ -22,6 +24,8 @@ class FakeProvider(PlacesProvider):
         self.duplicate_across_types = duplicate_across_types
         self.geocode_queries: list[str] = []
         self.nearby_types: list[str] = []
+        # The (lat, lng) every search was centred on.
+        self.centres: list[tuple[float, float]] = []
 
     async def geocode(self, query: str) -> ResolvedLocation:
         self.geocode_queries.append(query)
@@ -37,6 +41,7 @@ class FakeProvider(PlacesProvider):
         target_count: int | None = None,
     ) -> list[RawPlace]:
         self.nearby_types.append(place_type)
+        self.centres.append((lat, lng))
         if self.empty_nearby:
             return []
         base = [
@@ -649,6 +654,7 @@ def test_stop_alternatives_returns_top_six_and_filters_existing_places() -> None
             target_count: int | None = None,
         ) -> list[RawPlace]:
             self.nearby_types.append(place_type)
+            self.centres.append((lat, lng))
             return [
                 RawPlace("orig", "Original Dinner", "Original Road", 0.001, 0.0, 4.9, ["restaurant"], 500),
                 RawPlace("next", "Next Place", "Next Road", 0.002, 0.0, 4.9, ["restaurant"], 500),
@@ -682,7 +688,9 @@ def test_stop_alternatives_returns_top_six_and_filters_existing_places() -> None
     assert body[0]["time_block_start"] == "19:41:00"
     assert body[0]["time_block_end"] == "20:41:00"
     assert body[0]["travel_to_next_minutes"] is not None
-    assert provider.geocode_queries == ["0.0,0.0"]
+    # Centred on the stop before the one swapped, with no lookup of it.
+    assert provider.geocode_queries == []
+    assert provider.centres == [(0.0, 0.0)]
     assert provider.nearby_types == ["restaurant"]
 
 
@@ -706,3 +714,82 @@ def test_stop_alternatives_falls_back_for_an_unmapped_category() -> None:
 
     assert res.status_code == 200
     assert provider.nearby_types == ["tourist_attraction"]
+
+
+# ── A position we already hold is not looked up ──
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("17.431,78.407", (17.431, 78.407)),
+        (" 17.431 , 78.407 ", (17.431, 78.407)),
+        ("-33.86,151.2", (-33.86, 151.2)),
+        ("0,0", (0.0, 0.0)),
+        ("90,-180", (90.0, -180.0)),
+        ("91,10", None),
+        ("10,181", None),
+        ("17.431", None),
+        ("17.431,78.407,3", None),
+        ("Road 36, 12", None),
+        ("1e3,10", None),
+        ("nan,nan", None),
+        ("", None),
+    ],
+)
+def test_which_queries_are_a_position(query, expected) -> None:
+    found = _position(query)
+
+    if expected is None:
+        assert found is None
+    else:
+        assert (found.lat, found.lng) == expected
+        assert found.name == ""
+
+
+def _search_nearby(service: NearbyPlacesService, query: str, **kwargs):
+    req = NearbyPlacesRequest(query=query, categories=["cafe"], limit=5)
+    return asyncio.run(service.search(req, **kwargs))
+
+
+def test_a_position_search_makes_no_geocode_and_has_no_name() -> None:
+    provider = FakeProvider()
+    result = _search_nearby(NearbyPlacesService(provider, get_settings()), "17.440,78.349")
+
+    assert provider.geocode_queries == []
+    assert provider.centres == [(17.440, 78.349)]
+    assert result.resolved_location.name == ""
+
+
+def test_the_nearby_endpoint_still_geocodes_a_position_for_its_name() -> None:
+    provider = FakeProvider()
+    svc = NearbyPlacesService(provider, get_settings())
+    app.dependency_overrides[get_nearby_places_service] = lambda: svc
+    try:
+        with TestClient(app) as c:
+            res = c.post(
+                "/api/places/nearby",
+                json={"query": "17.440,78.349", "categories": ["cafe"]},
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert res.status_code == 200
+    assert provider.geocode_queries == ["17.440,78.349"]
+    assert res.json()["resolved_location"]["name"] == "Test Point"
+
+
+def test_a_name_asked_for_after_a_search_without_one_is_geocoded() -> None:
+    provider = FakeProvider()
+    svc = NearbyPlacesService(provider, get_settings())
+
+    unnamed = _search_nearby(svc, "17.440,78.349")
+    named = _search_nearby(svc, "17.440,78.349", named=True)
+    # Each answer is remembered for its own kind of caller.
+    _search_nearby(svc, "17.440,78.349")
+    _search_nearby(svc, "17.440,78.349", named=True)
+
+    assert unnamed.resolved_location.name == ""
+    assert named.resolved_location.name == "Test Point"
+    assert provider.geocode_queries == ["17.440,78.349"]
+    assert len(provider.centres) == 2
