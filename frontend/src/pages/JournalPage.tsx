@@ -74,7 +74,7 @@ function JournalCard({
   const ratingLabel = RATING_LABELS[entry.rating - 1] ?? RATING_LABELS[2]
 
   const openQuest = () => {
-    const navState = { from: '/journal', fromLabel: 'Journal' }
+    const navState = { from: '/journal', fromLabel: 'Journal', direct: true }
     if (quest) {
       navigate(`/quest/${quest.id}`, { state: { quest, ...navState } })
       return

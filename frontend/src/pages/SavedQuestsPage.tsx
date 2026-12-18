@@ -101,7 +101,7 @@ export function SavedQuestsPage() {
     (quest: SavedQuest) => {
       localStorage.setItem(`quest_${quest.id}`, JSON.stringify(quest))
       navigate(`/quest/${quest.id}`, {
-        state: { quest, from: '/saved', fromLabel: 'Saved' },
+        state: { quest, from: '/saved', fromLabel: 'Saved', direct: true },
       })
     },
     [navigate],

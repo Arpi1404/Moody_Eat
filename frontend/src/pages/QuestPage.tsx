@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { toBlob, toPng } from 'html-to-image'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import 'leaflet/dist/leaflet.css'
@@ -23,9 +23,11 @@ import { useJournal } from '../hooks/useJournal'
 import { useQuestHints } from '../hooks/useQuestHints'
 import { ChangePlanSheet } from '../components/ChangePlanSheet'
 import { CoachMark } from '../components/CoachMark'
+import { PageBackBar } from '../components/PageBackBar'
 import { QuestFeedback } from '../components/QuestFeedback'
 import { ErrorState, LoadingState } from '../components/states'
 import { track } from '../lib/analytics'
+import { backMode, backTarget } from '../lib/backMode'
 import { budgetLabel, formatInrEstimate } from '../lib/budget'
 import { closedNotice, indiaWeekday } from '../lib/closedDays'
 import { CONTACT_URL } from '../lib/contact'
@@ -242,16 +244,25 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       justCreated?: boolean
       from?: string
       fromLabel?: string
+      /** Set by the pages that open a quest by pushing a history entry:
+       * Back can then step back to the very entry the visitor left. */
+      direct?: boolean
       /** Present only right after generation — enables "Shuffle". */
       request?: QuestGenerationRequest
     } | null
   }
   const backTo = state?.from ?? '/'
   const backLabel = state?.fromLabel ?? 'Home'
+  const direct = state?.direct
+  // Carried along when this entry is replaced by another quest, because the
+  // entry before it is still the page the visitor came from.
+  const cameFrom = { direct, from: state?.from, fromLabel: state?.fromLabel }
   const { saveQuest, removeQuest, isQuestSaved } = useSavedQuests()
   const { addEntry } = useJournal()
   const [quest, setQuest] = useState<Quest | null>(null)
   const [title, setTitle] = useState('')
+  // The page's own title field, which the back bar watches.
+  const [titleEl, setTitleEl] = useState<HTMLInputElement | null>(null)
   const [questLoading, setQuestLoading] = useState(true)
   const [questError, setQuestError] = useState<string | null>(null)
   const [questNotice, setQuestNotice] = useState<string | null>(null)
@@ -505,9 +516,50 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
     replaying ? QUEST_HINTS_REPLAY_ORDER : QUEST_HINTS,
   )
 
+  // The back control, on the phone bar and on the pill. Stepping back in the
+  // browser's history keeps it true and returns the visitor to the very entry
+  // they left; anything less certain goes to the named page as a link, asking
+  // the home page to put the visitor back where they were.
+  const handleBack =
+    (surface: 'bar' | 'pill') => (event: MouseEvent<HTMLAnchorElement>) => {
+      const idx: unknown = window.history.state?.idx
+      const via = backMode({
+        direct,
+        historyIndex: typeof idx === 'number' ? idx : undefined,
+      })
+      track('quest_back_tapped', { surface, to: backTarget(backTo), via })
+      // A new-tab click or a modified click keeps the link's own behaviour.
+      if (
+        via !== 'history' ||
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return
+      }
+      event.preventDefault()
+      navigate(-1)
+    }
+  const backLinkState = backTo === '/' ? { restoreView: true } : undefined
+
+  const backBar = (
+    <PageBackBar
+      to={backTo}
+      linkState={backLinkState}
+      label={backLabel}
+      title={title}
+      titleEl={titleEl}
+      onBack={handleBack('bar')}
+    />
+  )
+
   if (questLoading) {
     return (
-      <main className="qp-page">
+      <main className="qp-page qp-page--bar">
+        {backBar}
         <div className="qp-inner">
           <LoadingState message="Loading quest..." />
         </div>
@@ -517,7 +569,8 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
 
   if (!quest) {
     return (
-      <main className="qp-page">
+      <main className="qp-page qp-page--bar">
+        {backBar}
         <div className="qp-inner">
           <ErrorState
             title="Quest unavailable"
@@ -545,7 +598,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
     if (!ownVersion) return
     navigate(`/quest/${ownVersion.id}`, {
       replace: true,
-      state: { quest: ownVersion },
+      state: { quest: ownVersion, ...cameFrom },
     })
   }
 
@@ -661,7 +714,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       localStorage.setItem(`quest_${nextQuest.id}`, JSON.stringify(nextQuest))
       const handEdited = readEditedQuest(quest.id)
       navigate(`/quest/${nextQuest.id}`, {
-        state: { quest: nextQuest, request: generationRequest },
+        state: { quest: nextQuest, request: generationRequest, ...cameFrom },
         replace: true,
       })
       // A new plan replaces this one on screen. Someone who had changed this
@@ -671,7 +724,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
           actionLabel: 'Back to my edit',
           onAction: () =>
             navigate(`/quest/${handEdited.id}`, {
-              state: { quest: handEdited, request: generationRequest },
+              state: { quest: handEdited, request: generationRequest, ...cameFrom },
               replace: true,
             }),
           durationMs: 8000,
@@ -1120,11 +1173,14 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   const dayLabel = questDayLabel(quest.outing_date, new Date())
 
   return (
-    <main className="qp-page">
+    <main className="qp-page qp-page--bar">
+      {backBar}
       <div className="qp-inner">
         <div className="qp-back">
           <Link
             to={backTo}
+            state={backLinkState}
+            onClick={handleBack('pill')}
             className="qp-back-link"
             aria-label={`Back to ${backLabel.toLowerCase()}`}
           >
@@ -1150,6 +1206,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
 
         <header className="qp-header">
           <input
+            ref={setTitleEl}
             className="qp-title-input"
             value={title}
             onChange={(e) => setTitle(e.target.value)}

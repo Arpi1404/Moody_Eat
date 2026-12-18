@@ -1,5 +1,13 @@
-import { Suspense, lazy } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Suspense, lazy, useLayoutEffect, useRef } from 'react'
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigationType,
+} from 'react-router-dom'
+import { startsAtTop } from './lib/backMode'
 import Landing from './pages/Landing'
 import { HomePage } from './pages/HomePage'
 import { CreateQuestPage } from './pages/CreateQuestPage'
@@ -44,6 +52,29 @@ const HIDE_TOPNAV_PREFIXES = ['/landing', '/dev/']
 const HIDE_BOTTOMNAV_PREFIXES = ['/create', '/quest/', '/q/', '/landing', '/dev/']
 const HIDE_FOOTER_PREFIXES = ['/landing', '/quest/', '/q/', '/dev/']
 
+// A page reached by a link starts at the top. Without this the new page opens
+// at the scroll position of the one before it. Only the path counts: a query
+// or a state-only change stays where it is. Back and Forward (POP) are left to
+// the browser and to the home page's own restore. Rendered before everything
+// else so its layout effect runs before any page's own. One quest page
+// becoming another (shuffle, change plan, own version) is the page redrawing
+// itself in place, so it keeps its scroll position.
+function ScrollToTop() {
+  const { pathname } = useLocation()
+  const navigationType = useNavigationType()
+  const previous = useRef(pathname)
+  useLayoutEffect(() => {
+    const from = previous.current
+    previous.current = pathname
+    if (navigationType !== 'POP' && startsAtTop(from, pathname)) {
+      window.scrollTo(0, 0)
+    }
+    // Only the path matters; the navigation type is read as it was then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname])
+  return null
+}
+
 function TopNavGate() {
   const { pathname } = useLocation()
   const hide = HIDE_TOPNAV_PREFIXES.some((p) => pathname.startsWith(p))
@@ -68,6 +99,7 @@ function FooterGate() {
 function App() {
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <TopNavGate />
       <Routes>
         <Route path="/" element={<HomePage />} />

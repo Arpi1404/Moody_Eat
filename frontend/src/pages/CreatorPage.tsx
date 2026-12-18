@@ -106,6 +106,7 @@ export function CreatorPage() {
                     state={{
                       from: `/by/${page.handle}`,
                       fromLabel: 'Quests',
+                      direct: true,
                     }}
                     onClick={() =>
                       track('creator_quest_opened', {
