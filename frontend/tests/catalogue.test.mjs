@@ -10,6 +10,7 @@ const {
   cardLabel,
   costText,
   durationText,
+  heroQuests,
   leadStop,
   pickHeroQuest,
   shortStopName,
@@ -170,5 +171,77 @@ test('every real quest has what its card shows', () => {
     assert.ok(startText(q), q.title)
     assert.ok(leadStop(q), q.title)
     assert.ok(stopNames(q).length >= 2 && stopNames(q).length <= 4, q.title)
+  }
+})
+
+// ── The highlight rotates ─────────────────────────────────────────────────────
+
+const withOccasion = (id, start, occasion, extra = {}) =>
+  quest(id, start, ['Cafe', 'Park'], { occasion, ...extra })
+
+test('the rotation opens on the pick and lists every open quest once', () => {
+  const quests = [
+    withOccasion('a', '18:00', 'date'),
+    withOccasion('b', '18:30', 'friends'),
+    withOccasion('c', '07:30', 'solo'),
+    withOccasion('d', '12:00', 'date'),
+    withOccasion('e', '20:00', 'friends'),
+  ]
+  for (const day of ['23', '24', '25', '26', '27']) {
+    const now = india(day, '17:00')
+    const list = heroQuests(quests, now)
+    assert.equal(list[0].id, pickHeroQuest(quests, now).id)
+    assert.equal(new Set(list.map((q) => q.id)).size, list.length)
+    assert.deepEqual(list.map((q) => q.id).sort(), ['a', 'b', 'c', 'd', 'e'])
+  }
+  assert.deepEqual(heroQuests([], india('28', '19:00')), [])
+})
+
+test('quests with a stop shut today are left out of the rotation', () => {
+  const shut = quest('shut', '18:00', ['Museum'], {
+    closed_days: [{ day: 'monday', stop_index: 0, place_id: 'shut-Museum' }],
+  })
+  const list = heroQuests([shut, quest('open', '18:00'), { ...quest('none', '18:00'), stops: [] }], india('30', '18:30'))
+  assert.deepEqual(list.map((q) => q.id), ['open'])
+  assert.deepEqual(heroQuests([shut], india('30', '18:30')), [])
+})
+
+test('neighbours differ in occasion when that can be avoided', () => {
+  const quests = [
+    withOccasion('a', '18:00', 'date'),
+    withOccasion('b', '18:00', 'date'),
+    withOccasion('c', '18:00', 'date'),
+    withOccasion('d', '18:00', 'friends'),
+    withOccasion('e', '18:00', 'friends'),
+    withOccasion('f', '18:00', 'friends'),
+  ]
+  for (const day of ['23', '24', '25', '26', '27', '28']) {
+    const list = heroQuests(quests, india(day, '17:00'))
+    assert.equal(list.length, 6)
+    for (let i = 1; i < list.length; i++) {
+      assert.notEqual(list[i].occasion, list[i - 1].occasion, `day ${day} at ${i}`)
+    }
+  }
+})
+
+test('the same inputs give the same rotation, whatever order the quests came in', () => {
+  const quests = ['a', 'b', 'c', 'd', 'e'].map((id, i) =>
+    withOccasion(id, `${10 + i * 2}:00`, i % 2 ? 'date' : 'solo'),
+  )
+  const now = india('26', '09:00')
+  const ids = (list) => list.map((q) => q.id)
+  assert.deepEqual(ids(heroQuests(quests, now)), ids(heroQuests(quests, now)))
+  assert.deepEqual(ids(heroQuests([...quests].reverse(), now)), ids(heroQuests(quests, now)))
+})
+
+test('with the real catalogue, every city has a rotation that opens on its pick', () => {
+  for (const city of snapshot.cities) {
+    for (const time of ['08:00', '13:00', '17:00', '19:00', '22:00']) {
+      const now = india('26', time)
+      const list = heroQuests(city.quests, now)
+      assert.ok(list.length > 0, `${city.key} ${time}`)
+      assert.equal(list[0].id, pickHeroQuest(city.quests, now).id, `${city.key} ${time}`)
+      assert.equal(new Set(list.map((q) => q.id)).size, list.length)
+    }
   }
 })

@@ -8062,17 +8062,6 @@ a.explore-edit-filters {
   box-shadow: var(--shadow-card);
 }
 
-button.hero-plan {
-  cursor: pointer;
-  transition: transform 0.22s ease, box-shadow 0.22s ease;
-}
-
-button.hero-plan:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-hover);
-}
-
-button.hero-plan:focus-visible,
 .curated-quest-card:focus-visible,
 .home-hero-more:focus-visible,
 .home-cta-primary:focus-visible {
@@ -8266,6 +8255,247 @@ button.hero-plan:focus-visible,
   }
 }
 
+/* The highlight rotates: a frame holding a track of cards, and a row of
+   controls under it. The row keeps its height while loading and when there is
+   one quest, so nothing below it moves. */
+.hero-carousel {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  width: 100%;
+  max-width: 760px;
+}
+
+/* The controls come first in the page, for keyboard and screen reader users,
+   and sit under the frame for everyone else. */
+.hero-controls {
+  position: relative;
+  order: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin-top: 4px;
+}
+
+.hero-controls--reserve {
+  visibility: hidden;
+}
+
+.hero-plan--frame {
+  display: block;
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+.hero-plan--frame:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-hover);
+}
+
+/* The ring goes on the frame: the card's own would be cut off by it. */
+.hero-plan--frame:has(.hero-plan-card:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.hero-track {
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  transition: opacity 0.18s ease;
+}
+
+.hero-track::-webkit-scrollbar {
+  display: none;
+}
+
+.hero-track--fading {
+  opacity: 0;
+}
+
+.hero-slide {
+  display: flex;
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.hero-plan-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-h);
+  font-family: var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.hero-plan-card:focus-visible {
+  outline: none;
+}
+
+.hero-dots {
+  order: 1;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+
+/* The dot is 8px; the button around it is 24px tall and at least as wide. */
+.hero-dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.hero-dot-mark {
+  position: relative;
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 28%, transparent);
+  overflow: hidden;
+  transition: width 0.3s ease;
+}
+
+.hero-dot--active .hero-dot-mark {
+  width: 32px;
+}
+
+/* The same animation is the clock: when it ends the next quest comes up. */
+.hero-dot-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform-origin: left;
+  animation: hero-fill 6s linear forwards;
+}
+
+.hero-dot-fill--full {
+  animation: none;
+}
+
+@keyframes hero-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* It holds still while the visitor is over the card, in it by keyboard, or touching it, and
+   while the page asks it to (hidden, off screen, a sheet open). */
+.hero-carousel--hold .hero-dot-fill {
+  animation-play-state: paused;
+}
+
+@media (hover: hover) {
+  .hero-carousel:has(.hero-plan--frame:hover) .hero-dot-fill {
+    animation-play-state: paused;
+  }
+}
+
+.hero-ctrl {
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-h);
+  cursor: pointer;
+}
+
+.hero-ctrl--toggle { order: 4; }
+.hero-ctrl--prev { order: 2; }
+.hero-ctrl--next { order: 3; }
+
+.hero-ctrl:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.hero-ctrl:focus-visible,
+.hero-dot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* On a touch screen the circle stays 32px but the tap target is 44px. */
+@media (pointer: coarse) {
+  .hero-ctrl--toggle::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+}
+
+/* Phones swipe, so previous and next are for the screen reader only. */
+.hero-ctrl--prev,
+.hero-ctrl--next {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Reached by Tab, they must be seen, whatever the screen. */
+.hero-ctrl--prev:focus-visible,
+.hero-ctrl--next:focus-visible {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  overflow: visible;
+  clip-path: none;
+}
+
+@media (min-width: 720px) and (hover: hover) and (pointer: fine) {
+  .hero-ctrl--prev,
+  .hero-ctrl--next {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    overflow: visible;
+    clip-path: none;
+  }
+}
+
+@media (min-width: 720px) {
+  .hero-controls {
+    margin-top: 8px;
+  }
+  .hero-plan-card {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    align-items: stretch;
+  }
+}
+
+/* A phone loses its first screen to the new row, so the photo gives the space
+   back: at 375px wide it is 333 / 2.4, about 28px lower than 333 / 2. */
+@media (max-width: 719px) {
+  .hero-plan-photo {
+    aspect-ratio: 12 / 5;
+  }
+}
+
 /* The cards: a photo of a fixed shape, then the quest in words. */
 .curated-quest-card {
   display: flex;
@@ -8314,9 +8544,14 @@ button.hero-plan:focus-visible,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  button.hero-plan { transition: none; }
+  .hero-plan--frame,
+  .hero-track,
+  .hero-dot-mark { transition: none; }
   .hero-plan--loading .hero-plan-photo,
   .hero-plan--loading .hero-plan-bar { animation: none; }
+  /* The fill stays empty and fills at the end of the time, in one step: the
+     clock still runs for anyone who presses play, but nothing moves. */
+  .hero-dot-fill { animation-timing-function: steps(1, end); }
 }
 
 
