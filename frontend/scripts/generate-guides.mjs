@@ -180,7 +180,7 @@ function pageShell({ title, description, canonical, body }) {
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:type" content="article">
 <meta property="og:url" content="${canonical}">
-<meta property="og:image" content="${BASE_URL}/og-image.png">
+<meta property="og:image" content="${BASE_URL}/og-image-v2.png">
 ${TRACKER_TAG}
 <style>${SHARED_CSS}</style>
 </head>
