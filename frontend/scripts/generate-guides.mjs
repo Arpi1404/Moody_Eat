@@ -12,19 +12,63 @@
 //   cd backend && python -m scripts.export_curated
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-const DIST = join(__dirname, '..', 'dist')
+const DIST = process.argv[2] ? resolve(process.argv[2]) : join(__dirname, '..', 'dist')
 const BASE_URL = 'https://www.moodyeat.in'
 
-const OCCASION_LABEL = {
-  date: 'Date night',
-  friends: 'Friends hangout',
-  solo: 'Solo day out',
-  family: 'Family outing',
+// Three wordings per occasion: a short label, the phrase that leads a quest
+// page's title, and the heading of an occasion section on a city hub.
+const OCCASION_WORDS = {
+  date: { label: 'Date idea', title: 'Date idea in', heading: 'Date ideas in' },
+  friends: {
+    label: 'With friends',
+    title: 'Things to do with friends in',
+    heading: 'Things to do with friends in',
+  },
+  solo: {
+    label: 'Solo',
+    title: 'Things to do alone in',
+    heading: 'Things to do alone in',
+  },
+  family: { label: 'Family outing', title: 'Family outing in', heading: 'Family outings in' },
 }
+
+function occasionWords(occasion) {
+  return (
+    OCCASION_WORDS[occasion] ?? {
+      label: occasion,
+      title: 'Things to do in',
+      heading: 'Things to do in',
+    }
+  )
+}
+
+// The analytics tag is copied from index.html so the two cannot drift. The
+// only attribute left out is data-before-send: it names a function that only
+// index.html defines.
+function buildTrackerTag() {
+  const html = readFileSync(join(__dirname, '..', 'index.html'), 'utf8').replace(
+    /<!--[\s\S]*?-->/g,
+    '',
+  )
+  const attrs = [...html.matchAll(/<script\b([^>]*)>/g)]
+    .map((m) => m[1])
+    .find((a) => a.includes('data-website-id'))
+  if (!attrs) {
+    throw new Error(
+      'generate-guides: no <script data-website-id=...> tag found in index.html; guide pages would go uncounted.',
+    )
+  }
+  const kept = [...attrs.matchAll(/([^\s=]+)(?:="([^"]*)")?/g)]
+    .filter((m) => m[1] !== 'data-before-send' && m[1] !== '/')
+    .map((m) => (m[2] === undefined ? m[1] : `${m[1]}="${m[2]}"`))
+  return `<script ${kept.join(' ')}></script>`
+}
+
+const TRACKER_TAG = buildTrackerTag()
 
 // Guides used to live at /guides/<slug>/, Hyderabad only. Each old address
 // forwards to where that quest is now — or to the Hyderabad page when the
@@ -81,6 +125,13 @@ function listCities(names) {
     : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 
+// The brand goes on the end of a title only while the whole thing stays short
+// enough to show in a search result.
+function withBrand(title) {
+  const full = `${title} | MoodyEat`
+  return full.length <= 65 ? full : title
+}
+
 const SHARED_CSS = `
   :root { color-scheme: light; }
   * { box-sizing: border-box; margin: 0; }
@@ -103,6 +154,7 @@ const SHARED_CSS = `
   .cta.secondary { background: transparent; color: #c7522a; border: 1.5px solid #c7522a; }
   .more { margin-top: 36px; border-top: 1px solid #e8dfd0; padding-top: 20px; }
   .more li { margin: 6px 0; }
+  h2.section { font-size: 20px; line-height: 1.25; color: #1f1a14; margin: 32px 0 4px; }
   .cities { font-size: 15px; margin: 4px 0 8px; }
   footer { margin-top: 40px; font-size: 13px; color: #8a7c66; }
   .card { display: block; background: #fff; border: 1px solid #e8dfd0; border-radius: 14px; padding: 16px 18px; margin: 12px 0; text-decoration: none; }
@@ -125,12 +177,13 @@ function pageShell({ title, description, canonical, body }) {
 <meta property="og:type" content="article">
 <meta property="og:url" content="${canonical}">
 <meta property="og:image" content="${BASE_URL}/og-image.png">
+${TRACKER_TAG}
 <style>${SHARED_CSS}</style>
 </head>
 <body><div class="wrap">
 <header class="site"><a href="/">Moody<span>Eat</span></a></header>
 ${body}
-<footer>MoodyEat plans your evening out — free, no signup. <a href="/">Build a quest</a> · <a href="/guides/">All guides</a></footer>
+<footer>MoodyEat plans your outing: free, no signup. <a href="/">Build a quest</a> · <a href="/guides/">All guides</a></footer>
 </div></body>
 </html>`
 }
@@ -144,11 +197,21 @@ function questCard(entry) {
 
 function guidePage(entry, others) {
   const { quest, city } = entry
-  const occasion = OCCASION_LABEL[quest.occasion] ?? quest.occasion
+  const words = occasionWords(quest.occasion)
   const stopNames = quest.stops.map((s) => s.place.name)
+  const joiner = quest.title.includes(':') ? ' - ' : ': '
+  const baseTitle = `${words.title} ${city.name}${joiner}${quest.title}`
+  const mins = quest.total_duration_minutes
+  const lead =
+    typeof mins === 'number' && mins > 0
+      ? (() => {
+          const h = Math.round(mins / 30) / 2
+          return `About ${h === 1 ? '1 hour' : `${h} hours`}, with`
+        })()
+      : 'With'
   const description =
-    `${occasion} plan in ${city.name}: ${stopNames.join(' → ')}. ` +
-    `Timings, why each spot, and a shareable map — planned in 30 seconds on MoodyEat.`
+    `${words.title} ${city.name}: ${stopNames.join(', then ')}. ` +
+    `${lead} timings, what to know at each stop and a map.`
 
   const stopsHtml = quest.stops
     .map((s, i) => {
@@ -167,14 +230,14 @@ function guidePage(entry, others) {
   const othersHtml = others
     .map(
       (o) =>
-        `<li><a href="${o.path}">${esc(o.quest.title)}</a> — ${OCCASION_LABEL[o.quest.occasion] ?? o.quest.occasion}</li>`,
+        `<li><a href="${o.path}">${esc(o.quest.title)}</a>: ${esc(occasionWords(o.quest.occasion).label)}</li>`,
     )
     .join('\n')
 
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
-    name: `${quest.title} — ${occasion} in ${city.name}`,
+    name: baseTitle,
     description,
     itemListElement: quest.stops.map((s, i) => ({
       '@type': 'ListItem',
@@ -184,13 +247,18 @@ function guidePage(entry, others) {
     })),
   }
 
+  const openPlan = (position) =>
+    `<a class="cta" href="/quest/preview/${esc(quest.id)}" data-umami-event="guide_plan_opened" data-umami-event-position="${position}" data-umami-event-quest="${esc(quest.id)}">Open this plan on the map →</a>`
+
   const body = `
-<p class="eyebrow">${esc(occasion)} · <a href="/guides/${city.key}/">${esc(city.name)}</a></p>
+<p class="eyebrow">${esc(words.label)} · <a href="/guides/${city.key}/">${esc(city.name)}</a></p>
 <h1>${esc(quest.title)}</h1>
 <p class="lede">${esc(quest.narrative)}</p>
+${openPlan('top')}
 ${stopsHtml}
-<a class="cta" href="/?city=${city.key}">Plan your own evening in 30 seconds →</a>
-<a class="cta secondary" href="/create">Or build it stop by stop</a>
+${openPlan('bottom')}
+<a class="cta secondary" href="/?city=${city.key}" data-umami-event="guide_build_own_tapped">Or plan your own in 30 seconds</a>
+<p class="cities">Know your spots? <a href="/create">Build one stop by stop</a></p>
 <section class="more">
 <p class="eyebrow">More ${esc(city.name)} plans</p>
 <ul>${othersHtml}</ul>
@@ -198,7 +266,7 @@ ${stopsHtml}
 <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>`
 
   return pageShell({
-    title: `${quest.title} — ${occasion} in ${city.name} | MoodyEat`,
+    title: withBrand(baseTitle),
     description,
     canonical: `${BASE_URL}${entry.path}`,
     body,
@@ -213,7 +281,7 @@ function cityHubPage(city, entries, otherCities) {
   const sections = Object.entries(byOccasion)
     .map(
       ([occ, list]) => `
-<p class="eyebrow">${esc(OCCASION_LABEL[occ] ?? occ)}</p>
+<h2 class="section">${esc(occasionWords(occ).heading)} ${esc(city.name)}</h2>
 ${list.map(questCard).join('\n')}`,
     )
     .join('\n')
@@ -222,16 +290,20 @@ ${list.map(questCard).join('\n')}`,
     .map((c) => `<a href="/guides/${c.key}/">${esc(c.name)}</a>`)
     .join(' · ')
 
-  const description = `Hand-planned evenings out in ${city.name}: date nights, friends hangouts, solo days, and family outings — with timings, real places, and maps.`
+  const n = entries.length
+  const lead = byOccasion.date
+    ? `Date ideas and things to do in ${city.name}`
+    : `Things to do in ${city.name}`
+  const description = `${n} hand-planned outings in ${city.name}: dates, plans with friends, solo days and family outings, each with timings, real places and a map.`
   const body = `
-<h1>${esc(city.name)} evening plans, ready to go</h1>
+<h1>${esc(lead)}</h1>
 <p class="lede">${description}</p>
 ${sections}
-<a class="cta" href="/?city=${city.key}">Plan a custom evening in 30 seconds →</a>
+<a class="cta" href="/?city=${city.key}" data-umami-event="guide_build_own_tapped">Plan your own in 30 seconds →</a>
 <p class="cities">Also: ${elsewhere}</p>`
 
   return pageShell({
-    title: `Things to do in ${city.name}: ready-made evening plans | MoodyEat`,
+    title: withBrand(`${lead}: ${n} ready-made plans`),
     description,
     canonical: `${BASE_URL}/guides/${city.key}/`,
     body,
@@ -248,15 +320,15 @@ ${entries.map(questCard).join('\n')}`,
     )
     .join('\n')
 
-  const description = `Hand-planned evenings out in ${names}: date nights, friends hangouts, solo days, and family outings — with timings, real places, and maps.`
+  const description = `Hand-planned outings in ${names}: dates, plans with friends, solo days and family outings, each with timings, real places and a map.`
   const body = `
-<h1>Evening plans, ready to go</h1>
+<h1>Ready-made plans for a date or a day out</h1>
 <p class="lede">${description} Somewhere else? MoodyEat builds a plan around wherever you are.</p>
 ${sections}
-<a class="cta" href="/">Plan a custom evening in 30 seconds →</a>`
+<a class="cta" href="/" data-umami-event="guide_build_own_tapped">Plan your own in 30 seconds →</a>`
 
   return pageShell({
-    title: `Ready-made evening plans in ${names} | MoodyEat`,
+    title: withBrand(`Date ideas and things to do in ${names}`),
     description,
     canonical: `${BASE_URL}/guides/`,
     body,

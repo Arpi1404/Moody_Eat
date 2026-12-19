@@ -349,7 +349,18 @@ verified in a real browser before push.
     - **Guides.** `/guides/<city>/<slug>/` with a hub per city. The 12 old
       `/guides/<slug>/` addresses are static redirect stubs
       (`LEGACY_REDIRECTS` in `generate-guides.mjs`; the build fails if one
-      points at a page that no longer exists).
+      points at a page that no longer exists). Guide pages now carry the
+      same analytics tag as the app, built from index.html's tag minus
+      `data-before-send`. Each quest's guide has an "Open this plan" button
+      to `/quest/preview/<id>`; events are `guide_plan_opened` (position:
+      top | bottom, quest: the quest id) and `guide_build_own_tapped`.
+      Titles lead with what people search ("Date idea in <City>: …"). The
+      generator takes an optional output folder, and `tests/guides.test.mjs`
+      builds into a temp folder.
+      A new hand-made quest's guide page goes live with the frontend, but
+      its "Open this plan" button needs a backend that already has that
+      quest, so deploy the backend first; `test_curated_quests.py` fails
+      if the snapshot and the backend's quests differ.
     - **Analytics.** `curated_city_shown` (city, source: link | saved |
       device | ip | default), `curated_city_changed` (city), and
       `curated_quest_tapped` now carries `city`.
