@@ -570,10 +570,17 @@ export function HomePage() {
             Tell us the mood.<br />
             <em>We'll handle the plans.</em>
           </h1>
-          {/* Wider screens only: on a phone the plan below says it better. */}
+          {/* The full sentence takes three lines on a phone and pushes the
+              button off the first screen, so a phone gets a one-line version.
+              Only one of the two is ever displayed. */}
           <p className="home-hero-sub">
-            Pick an occasion and we'll put together a quest: a few good places
-            in the right order, mapped and timed.
+            <span className="home-hero-sub-wide">
+              Pick an occasion and we'll put together a quest: a few good
+              places in the right order, mapped and timed.
+            </span>
+            <span className="home-hero-sub-phone">
+              A few good places, in order, mapped and timed.
+            </span>
           </p>
           <HeroPlan
             quests={heroList}
