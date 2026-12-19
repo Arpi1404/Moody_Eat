@@ -833,6 +833,33 @@ verified in a real browser before push.
       for every search. One such quest took 40 lookups and 8 seconds to say
       that nothing was found.
 
+28. **The site can be installed on a phone (Dec 2026).** A browser can add
+    MoodyEat to the home screen, where it opens without the browser's own
+    bars. The Android app would be built on this.
+    - `public/manifest.webmanifest` holds the name, colours and icons. The
+      icons (`public/icons/`) are the header logo; `favicon.svg` was still
+      the stock logo of Vite, the build tool. The guide pages link both.
+    - `public/sw.js` shows `public/offline.html` when a page cannot be
+      reached and stores nothing else, because Google does not allow its
+      place data to be kept. So saved quests do not open offline.
+    - Changing `offline.html`: raise the number in `CACHE` in `sw.js`.
+    - Switching it off: take the `register` call out of `main.tsx` and ship
+      this as `sw.js`. Each browser picks it up the next time it opens a
+      page. Deleting the file is not enough: the catch-all rewrite answers
+      with the home page, and browsers then keep the copy they have. Both
+      were tried.
+      ```
+      self.addEventListener('install', () => self.skipWaiting())
+      self.addEventListener('activate', (event) => event.waitUntil(
+        caches.delete('offline-1').then(() => self.registration.unregister())))
+      ```
+    - `main.tsx` and the guide pages decline the install bar Chrome on
+      Android shows along the bottom of the screen. Installing is in the
+      browser's menu.
+    - On an iPhone the home screen copy shares nothing with Safari: iOS
+      keeps the two apart. It starts with no saved quests, no journal and,
+      for a creator, no key for their page.
+
 Also merged during this period (by the owner, not this engagement):
 **`51645a2`** — dark editorial share-card redesign PR + `/api/quest-og`
 crawler preview function.
