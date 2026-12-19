@@ -290,6 +290,9 @@ verified in a real browser before push.
       never blocks the page; the "How it works" sheet opens only if
       tapped. Not shown to anyone whose browser already holds a quest, and
       not again after it is dismissed, finished, or a quest is generated.
+      Below 768px it sits in the page, as the last thing in the hero
+      (fixed above the bottom nav it covered "Build my quest" on shorter
+      phones, Dec 2026); from 768px it floats in the bottom-right corner.
     - The sheet is one card on purpose: pick an occasion and an area, get
       a plan, with a "See an example quest" button. It was four cards
       covering every feature, which nobody retained; what a quest lets you

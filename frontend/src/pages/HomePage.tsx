@@ -609,6 +609,21 @@ export function HomePage() {
           <span className="home-hero-note">
             Free · no sign-up · ready in seconds
           </span>
+          {/* In the page on a phone, where a fixed bar covered the button
+              above; CSS floats it in a corner on wide screens. */}
+          {tour === 'nudge' && !activeOccasion && (
+            <WelcomeNudge
+              onOpen={() => {
+                track('tour_opened', { source: 'nudge' })
+                setTour('open')
+              }}
+              onDismiss={() => {
+                markTourSeen()
+                track('tour_nudge_dismissed')
+                setTour('hidden')
+              }}
+            />
+          )}
         </header>
 
         <section data-fade className="fade-up">
@@ -928,19 +943,6 @@ export function HomePage() {
         </>
       )}
 
-      {tour === 'nudge' && !activeOccasion && (
-        <WelcomeNudge
-          onOpen={() => {
-            track('tour_opened', { source: 'nudge' })
-            setTour('open')
-          }}
-          onDismiss={() => {
-            markTourSeen()
-            track('tour_nudge_dismissed')
-            setTour('hidden')
-          }}
-        />
-      )}
       {tour === 'open' && (
         <TourSheet
           onClose={closeTour}

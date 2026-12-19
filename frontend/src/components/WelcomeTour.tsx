@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react'
 
 /** The small "New here?" card a first-time visitor sees on the home page.
- * It never blocks the page: the explainer only opens if they ask for it. */
+ * It never blocks the page: the explainer only opens if they ask for it.
+ * On a phone it sits in the page under the hero; on wide screens CSS floats
+ * it in a corner. */
 export function WelcomeNudge({
   onOpen,
   onDismiss,
