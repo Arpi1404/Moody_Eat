@@ -1493,6 +1493,11 @@ a.explore-edit-filters {
   max-width: 460px;
 }
 
+/* The one-line version for phones; see the 600px block further down. */
+.home-hero-sub-phone {
+  display: none;
+}
+
 .home-cta-row {
   display: flex;
   flex-wrap: wrap;
@@ -8216,8 +8221,18 @@ a.explore-edit-filters {
     gap: 14px;
     padding-top: 0;
   }
+  /* One line at 360px wide and up; tucked under the headline. */
   .home-hero .home-hero-sub {
+    margin-top: -6px;
+    font-size: 13px;
+    line-height: 1.45;
+    text-wrap: balance;
+  }
+  .home-hero .home-hero-sub-wide {
     display: none;
+  }
+  .home-hero .home-hero-sub-phone {
+    display: inline;
   }
   .home-hero .home-cta-row {
     align-self: stretch;
@@ -8493,6 +8508,14 @@ a.explore-edit-filters {
 @media (max-width: 719px) {
   .hero-plan-photo {
     aspect-ratio: 12 / 5;
+  }
+}
+
+/* The explanation line under the headline takes about 28px on a phone, so the
+   photo gives most of it back: at 375px wide it is 333 / 2.8, 20px lower. */
+@media (max-width: 600px) {
+  .hero-plan-photo {
+    aspect-ratio: 14 / 5;
   }
 }
 
