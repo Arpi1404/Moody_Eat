@@ -21,5 +21,5 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
 // Chrome on Android would offer to install the site in a bar of its own along
 // the bottom of the screen, where "Build my quest" and a quest's buttons are.
-// Installing stays in the browser's menu.
+// Installing stays in the browser's menu. The guide pages do the same.
 window.addEventListener('beforeinstallprompt', (event) => event.preventDefault())

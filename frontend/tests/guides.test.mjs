@@ -91,6 +91,16 @@ test('no content page loads a script from another server', () => {
   }
 })
 
+test('every content page installs like the rest of the site', () => {
+  for (const rel of contentPages()) {
+    const html = read(rel)
+    assert.ok(html.includes('<link rel="manifest" href="/manifest.webmanifest">'), rel)
+    assert.ok(html.includes('<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">'), rel)
+    // Declines Chrome's own install bar, as src/main.tsx does for the app.
+    assert.match(html, /'beforeinstallprompt', \(event\) => event\.preventDefault\(\)/, rel)
+  }
+})
+
 test('redirect stubs carry no tracker tag', () => {
   const html = read('guides/jubilee-hills-slow-burn/index.html')
   assert.ok(html.includes('http-equiv="refresh"'))

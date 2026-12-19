@@ -174,6 +174,8 @@ function pageShell({ title, description, canonical, body }) {
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="MoodyEat">
+<script>addEventListener('beforeinstallprompt', (event) => event.preventDefault())</script>
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:type" content="article">

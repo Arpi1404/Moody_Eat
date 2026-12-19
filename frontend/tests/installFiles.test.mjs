@@ -75,11 +75,11 @@ test('every icon exists at the size it claims', () => {
   assert.equal(pngSize('public/icons/apple-touch-icon.png'), '180x180')
 })
 
-test('the site and the guides link the manifest and the iPhone icon', () => {
-  for (const page of ['index.html', 'scripts/generate-guides.mjs']) {
-    assert.match(read(page), /<link rel="manifest" href="\/manifest\.webmanifest"/, page)
-    assert.match(read(page), /<link rel="apple-touch-icon" href="\/icons\/apple-touch-icon\.png"/, page)
-  }
+// The guide pages are checked as generated, in guides.test.mjs.
+test('the site links the manifest and the iPhone icon', () => {
+  const html = read('index.html')
+  assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest"/)
+  assert.match(html, /<link rel="apple-touch-icon" href="\/icons\/apple-touch-icon\.png"/)
 })
 
 test('the service worker keeps the offline page and nothing else', async () => {
