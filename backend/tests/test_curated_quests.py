@@ -6,11 +6,13 @@ the wrong city). Whether a venue is still open and well rated is the job of
 `scripts/verify_curated.py`, which asks Google.
 """
 
+import json
 import math
 import re
 import uuid
 from collections import Counter
 from datetime import time
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -378,3 +380,23 @@ def test_curated_quest_by_unknown_id_is_a_404() -> None:
 
     assert missing.status_code == 404
     assert malformed.status_code == 422
+
+
+def test_guide_snapshot_matches_the_backend_quests() -> None:
+    """Each guide page's button opens /quest/preview/<id>, which the backend
+    answers from its own data, so the two lists must agree."""
+    fix = "run `python -m scripts.export_curated` from backend/ and commit the result"
+    path = Path(__file__).resolve().parents[2] / "frontend" / "scripts" / "curated-snapshot.json"
+    snapshot = json.loads(path.read_text(encoding="utf-8"))
+    snap = [q for city in snapshot["cities"] for q in city["quests"]]
+
+    backend_ids = {str(q.id) for city in CURATED_CITIES for q in city.quests}
+    assert {q["id"] for q in snap} == backend_ids, f"Snapshot and backend differ: {fix}"
+
+    for q in snap:
+        live = find_quest(uuid.UUID(q["id"]))
+        assert live is not None, f"{q['id']} missing from the backend: {fix}"
+        assert live.title == q["title"], f"Title differs for {q['id']}: {fix}"
+        assert [s.place.name for s in live.stops] == [
+            s["place"]["name"] for s in q["stops"]
+        ], f"Stops differ for {q['title']}: {fix}"
