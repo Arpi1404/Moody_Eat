@@ -80,6 +80,21 @@ export function PrivacyPage() {
           works fine — just type an area instead.
         </li>
         <li>
+          <strong>The map on a quest.</strong> Your browser gets the map
+          straight from Google. Google sees which area the map shows, and what
+          any website you open sees, like your IP address and the kind of
+          browser you use. It is told our site's address, not the link to your
+          quest.{' '}
+          <a
+            href="https://policies.google.com/privacy"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Google's privacy policy
+          </a>{' '}
+          covers what it does with that.
+        </li>
+        <li>
           <strong>Analytics.</strong> We use Umami, a cookie-free
           analytics tool that records aggregate page views and events (like
           "quest created") without identifying you.
@@ -116,9 +131,8 @@ export function PrivacyPage() {
 
       <h2>Third-party data</h2>
       <p>
-        Place details, ratings, photos, and opening hours come from Google
-        Places and map tiles from OpenStreetMap. Their own terms apply to that
-        content.
+        Place details, ratings, photos, opening hours and the map on a quest
+        come from Google. Its own terms apply to that content.
       </p>
 
       <h2>Sharing</h2>
@@ -202,6 +216,28 @@ export function TermsPage() {
         booking, offer or discount is theirs, not ours: we are not connected
         to them, earn nothing from the links, and can't promise a place is
         listed or that an offer applies.
+      </p>
+
+      <h2>Google Maps</h2>
+      <p>
+        MoodyEat includes Google Maps features and content. Using them is
+        subject to the{' '}
+        <a
+          href="https://maps.google.com/help/terms_maps/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Google Maps End User Additional Terms of Service
+        </a>{' '}
+        and the{' '}
+        <a
+          href="https://policies.google.com/privacy"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Google Privacy Policy
+        </a>
+        .
       </p>
 
       <h2>Accuracy</h2>
