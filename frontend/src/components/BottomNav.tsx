@@ -1,4 +1,4 @@
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 
 function HomeIcon() {
   return (
@@ -61,7 +61,10 @@ function ProfileIcon() {
 
 export function BottomNav() {
   const navigate = useNavigate()
-  const openPlanner = () => navigate('/?plan=date')
+  const { pathname } = useLocation()
+  // Already on the home page: no second copy of it in the history.
+  const openPlanner = () =>
+    navigate('/?plan=date', { replace: pathname === '/' })
 
   return (
     <nav className="bottom-nav" aria-label="Primary">

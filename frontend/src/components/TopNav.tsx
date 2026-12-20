@@ -84,7 +84,8 @@ export function TopNav() {
   }, [pathname])
 
   const openPlanner = () => {
-    navigate('/?plan=date')
+    // Already on the home page: no second copy of it in the history.
+    navigate('/?plan=date', { replace: pathname === '/' })
   }
 
   const ctaHidden = pathname === '/' && heroCtaInView

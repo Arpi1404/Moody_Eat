@@ -894,6 +894,30 @@ verified in a real browser before push.
       draw, are limited to 0.
     - Google is told the site's address but not the page's
       (`auth_referrer_policy`), because a quest's link is private.
+30. **Back closes what is open (Dec 2026).** On a phone, going back with the
+    planner open left MoodyEat, and after the ✦ button on the home page it
+    did nothing. The planner, Share, Swap, Change plan and the rest are only
+    React state, so the browser never knew that anything had opened.
+    - `lib/panelHistory.ts` gives every open panel one step of its own in
+      the browser's history, at the page's own address. **A new panel needs
+      one line, `useBackCloses(open, close)`**; without it, Back leaves the
+      page behind that panel.
+    - The router is not told about these steps. To it a new step is a new
+      page: the quest would load again and draw another paid map.
+    - The steps are added when someone taps. Chrome and Safari pass over
+      steps that a page adds by itself.
+    - A planner that opens together with the page (a link to `/?plan=date`,
+      or ✦ on another page) has no step: Back goes where the visitor was.
+    - A page opened from inside a panel takes the place of the panel's step
+      (`replace: onPanelStep()`), or Back would need one press more.
+    - A quest that is ready after the visitor went back, or closed the
+      planner, does not open. Its Google calls are already spent.
+    - Panels add nothing to the visitor counts: their steps have no address
+      of their own.
+    - Left as it is: on a laptop the top bar sits above the planner, and
+      using it while the planner is open leaves one Back press too many.
+      Within a few milliseconds of a quest opening, Back can leave the
+      address of the page before in the address bar.
 
 Also merged during this period (by the owner, not this engagement):
 **`51645a2`** — dark editorial share-card redesign PR + `/api/quest-og`

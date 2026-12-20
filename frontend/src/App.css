@@ -2236,7 +2236,7 @@ a.explore-edit-filters {
 }
 
 .sheet-close {
-  display: none;
+  display: inline-flex;
   position: absolute;
   top: 16px;
   right: 16px;
@@ -2263,10 +2263,17 @@ a.explore-edit-filters {
   transform: rotate(90deg);
 }
 
-@media (min-width: 768px) {
+@media (max-width: 767px) {
+  /* These panels fill a phone's screen. A finger needs a larger button. */
   .sheet-close {
-    display: inline-flex;
+    top: 12px;
+    right: 12px;
+    width: 44px;
+    height: 44px;
   }
+}
+
+@media (min-width: 768px) {
   .sheet-handle {
     display: none;
   }

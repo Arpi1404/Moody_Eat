@@ -8,6 +8,7 @@ import {
   useNavigationType,
 } from 'react-router-dom'
 import { startsAtTop } from './lib/backMode'
+import { pageShown } from './lib/panelHistory'
 import Landing from './pages/Landing'
 import { HomePage } from './pages/HomePage'
 import { CreateQuestPage } from './pages/CreateQuestPage'
@@ -60,9 +61,10 @@ const HIDE_FOOTER_PREFIXES = ['/landing', '/quest/', '/q/', '/dev/']
 // becoming another (shuffle, change plan, own version) is the page redrawing
 // itself in place, so it keeps its scroll position.
 function ScrollToTop() {
-  const { pathname } = useLocation()
+  const { key, pathname } = useLocation()
   const navigationType = useNavigationType()
   const previous = useRef(pathname)
+  useLayoutEffect(() => pageShown(key), [key])
   useLayoutEffect(() => {
     const from = previous.current
     previous.current = pathname

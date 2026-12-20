@@ -26,6 +26,7 @@ import {
 } from '../components/PlanFields'
 import { EmptyState, ErrorState, LoadingState } from '../components/states'
 import { TourSheet, WelcomeNudge } from '../components/WelcomeTour'
+import { useBackCloses } from '../hooks/useBackCloses'
 import { track } from '../lib/analytics'
 import { heroQuests } from '../lib/catalogue'
 import { MAX_STOPS, type Start, maxStopsFor } from '../lib/startTime'
@@ -58,6 +59,7 @@ import {
   takeHomeView,
 } from '../lib/homeReturn'
 import { hasQuestHistory, markTourSeen, tourSeen } from '../lib/onboarding'
+import { onPanelStep } from '../lib/panelHistory'
 import { getRecentPlaceIds, recordQuestPlaces } from '../lib/questHistory'
 import '../App.css'
 
@@ -127,6 +129,10 @@ export function HomePage() {
   const restoreFrame = useRef(0)
 
   const [activeOccasion, setActiveOccasion] = useState<OccasionKey | null>(null)
+  // Opened from this page, the planner is a step in the history and Back
+  // closes it. Opened along with the page (a link to it, or ✦ on another
+  // page), Back already leads to where they were.
+  const [plannerIsStep, setPlannerIsStep] = useState(false)
   const [location, setLocation] = useState('')
   // Set while the location field holds a place with known coordinates — the
   // device's position (📍 button) or a picked suggestion. The quest is
@@ -165,6 +171,9 @@ export function HomePage() {
   const sheetRef = useRef<HTMLDivElement>(null)
   const locationInputRef = useRef<HTMLInputElement>(null)
   const submitSlowTimer = useRef<number | null>(null)
+  // Goes up when the planner closes or the page is left: a quest that is
+  // ready after that does not open by itself.
+  const buildRun = useRef(0)
   const curatedScrollRef = useRef<HTMLDivElement>(null)
   const curatedRequest = useRef(0)
   // The plan at the top suits the time they arrived, so it does not change
@@ -321,6 +330,7 @@ export function HomePage() {
 
   useEffect(() => {
     return () => {
+      buildRun.current += 1
       if (submitSlowTimer.current) window.clearTimeout(submitSlowTimer.current)
     }
   }, [])
@@ -330,12 +340,14 @@ export function HomePage() {
     const plan = searchParams.get('plan') as OccasionKey | null
     if (plan && PLAN_PARAM_KEYS.has(plan)) {
       setActiveOccasion(plan)
+      // ✦ on this page replaces the address; anything else came to the page.
+      setPlannerIsStep(navigationType === 'REPLACE')
       setSubmitError(null)
       const next = new URLSearchParams(searchParams)
       next.delete('plan')
       setSearchParams(next, { replace: true })
     }
-  }, [searchParams, setSearchParams])
+  }, [navigationType, searchParams, setSearchParams])
 
   // First visit: offer the tour a moment after the page has settled. It is
   // only ever an offer — the page stays fully usable around it.
@@ -370,6 +382,7 @@ export function HomePage() {
     track('tour_closed', { completed })
     setTour('hidden')
   }, [])
+  useBackCloses(tour === 'open', () => closeTour(false))
 
   // Fade sections in as they enter the viewport
   useEffect(() => {
@@ -401,6 +414,7 @@ export function HomePage() {
     (key: OccasionKey) => {
       track('home_tile_tapped', { occasion: key })
       setActiveOccasion(key)
+      setPlannerIsStep(true)
       setSubmitError(null)
       if (!location) tryGeolocation()
       // Focus the location input after the sheet animates in
@@ -410,10 +424,12 @@ export function HomePage() {
   )
 
   const closeSheet = useCallback(() => {
+    buildRun.current += 1
     setActiveOccasion(null)
     setSubmitting(false)
     setSubmitError(null)
   }, [])
+  useBackCloses(activeOccasion !== null && plannerIsStep, closeSheet)
 
   // Close on Escape; lock body scroll while sheet is open
   useEffect(() => {
@@ -444,6 +460,7 @@ export function HomePage() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!activeOccasion || !location.trim() || submitting) return
+    const run = ++buildRun.current
     setSubmitting(true)
     setSubmitSlow(false)
     setSubmitError(null)
@@ -490,6 +507,7 @@ export function HomePage() {
         stops_requested: plan.stops,
         stop_count: quest.stops.length,
       })
+      if (run !== buildRun.current) return
       // Only flag a shortfall against what the user actually asked for — a
       // 1- or 2-stop quest is a deliberate choice now, not a failure.
       const softMessage = shortfallMessage(
@@ -508,8 +526,10 @@ export function HomePage() {
       })
       navigate(`/quest/${quest.id}`, {
         state: { quest, softMessage, justCreated: true, request, direct: true },
+        replace: onPanelStep(),
       })
     } catch (err) {
+      if (run !== buildRun.current) return
       setSubmitError(
         err instanceof Error ? err.message : 'Something went wrong.',
       )
@@ -536,7 +556,10 @@ export function HomePage() {
         scrollY: window.scrollY,
         rowScrollLeft: curatedScrollRef.current?.scrollLeft ?? 0,
       })
-      navigate(`/quest/preview/${quest.id}`, { state: { quest, direct: true } })
+      navigate(`/quest/preview/${quest.id}`, {
+        state: { quest, direct: true },
+        replace: onPanelStep(),
+      })
     },
     [navigate, curatedCity],
   )
