@@ -875,13 +875,13 @@ verified in a real browser before push.
       and builds it into the site. Anyone can read it there, which is
       expected: its limits are what protect it. This repository is public,
       so keep it out of here.
-    - No key, a blocked script, or Google saying no (a refused key, a used-up
-      daily limit, an unpaid bill): the map is left out and the rest of the
-      page works. Google can also draw the map under a "This page can't load
-      Google Maps correctly" pop-up without telling the page, so
-      `onMapsRefused` looks for that pop-up too. Both were tested by changing
-      the verdict in Google's real answer (field 9 of `GetViewportInfo`: 1 is
-      fine, 2 the pop-up, 3 refused), not yet with a real used-up limit.
+    - No key, a blocked script, a refused key or a used-up daily limit: the
+      map is left out and the rest of the page works. Past the limit Google
+      does not tell the page: it draws the map under a "This page can't load
+      Google Maps correctly" pop-up, so `onMapsRefused` looks for that pop-up
+      (seen with the limit set to 1 on 20 Dec 2026). To see it again without
+      touching the limit, change the verdict in Google's answer: field 9 of
+      `GetViewportInfo` is 1 for fine, 2 for the pop-up, 3 for refused.
     - If one of Google's own files does not arrive, the box stays empty until
       the page is reloaded. Each quest opened also leaves about 1 MB of
       Google's map in memory until then.

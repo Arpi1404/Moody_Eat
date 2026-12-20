@@ -59,9 +59,9 @@ export function loadGoogleMaps(key: string): Promise<google.maps.MapsLibrary> {
 /** Calls `tell` if Google refuses to draw a map, which it can do after the
  * script has loaded. Returns a way to stop listening.
  *
- * Past a daily limit, or when a bill is not paid, Google may not refuse but
- * put a "can't load Google Maps correctly" pop-up over the map in `box`,
- * without telling the page. That counts as a refusal here. */
+ * Past a daily limit Google does not refuse. It puts a "can't load Google Maps
+ * correctly" pop-up over the map in `box`, without telling the page. That
+ * counts as a refusal here. */
 export function onMapsRefused(box: Element, tell: () => void): () => void {
   refusalListeners.add(tell)
   const watcher = new MutationObserver(() => {
