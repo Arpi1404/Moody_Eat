@@ -4,6 +4,7 @@ import type { Quest, Stop, StopAlternative, StopKind } from '../types/quest'
 import { CoachMark } from '../components/CoachMark'
 import { PlaceLink } from '../components/PlaceLink'
 import { QuestMap } from '../components/QuestMap'
+import { useBackCloses } from '../hooks/useBackCloses'
 import { bookingLinks } from '../lib/bookingLinks'
 import { phoneLink, websiteLink } from '../lib/placeContact'
 import { EmptyState } from '../components/states'
@@ -515,6 +516,7 @@ export function QuestCard({
     setSearches({})
     setSelectedAlternative(null)
   }, [])
+  useBackCloses(swapSheetOpen, closeSheet)
 
   const runSearch = useCallback(
     (index: number, isAdding: boolean, wanted: StopKind | null) => {

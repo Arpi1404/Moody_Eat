@@ -18,6 +18,7 @@ import {
 } from '../lib/questFeedback'
 import { TooManyQuestsError } from '../lib/tooManyQuests'
 import { isSavedQuestId, useSavedQuests } from '../hooks/useSavedQuests'
+import { useBackCloses } from '../hooks/useBackCloses'
 import { useJournal } from '../hooks/useJournal'
 import { useQuestHints } from '../hooks/useQuestHints'
 import { ChangePlanSheet } from '../components/ChangePlanSheet'
@@ -35,6 +36,7 @@ import { forgetKeys, storedKey } from '../lib/creatorKey'
 import { withoutLinks } from '../lib/creatorText'
 import { OCCASION_LABELS } from '../lib/occasions'
 import { QUEST_HINTS, QUEST_HINTS_REPLAY_ORDER } from '../lib/onboarding'
+import { onPanelStep } from '../lib/panelHistory'
 import { type PlanChange, shortfallMessage } from '../lib/planOptions'
 import { MAX_STOPS } from '../lib/questBuild'
 import { recordQuestPlaces } from '../lib/questHistory'
@@ -63,6 +65,10 @@ interface Undo {
   /** Analytics event for taking the change back. */
   event?: string
 }
+
+/** The router's name for the page on screen. A plan that is ready after the
+ * visitor has gone back does not open by itself. */
+const pageEntry = (): unknown => window.history.state?.key
 
 interface ActiveQuest extends Quest {
   started_at: string
@@ -293,6 +299,9 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   const [changePlanOpen, setChangePlanOpen] = useState(false)
   const [redrawing, setRedrawing] = useState(false)
   const [redrawError, setRedrawError] = useState<string | null>(null)
+  // Goes up when Back closes Change plan: a plan that arrives after that is
+  // not opened.
+  const redrawRun = useRef(0)
   const [swapSheetOpen, setSwapSheetOpen] = useState(false)
   // Set once a memory is saved: the moment to point at Share.
   const [sharePrompt, setSharePrompt] = useState(false)
@@ -311,6 +320,17 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   const toastSeq = useRef(0)
   const mounted = useRef(true)
   const createdBannerTimer = useRef<number | null>(null)
+
+  useBackCloses(changePlanOpen, () => {
+    redrawRun.current += 1
+    setRedrawing(false)
+    closeChangePlan()
+  })
+  useBackCloses(journalOpen, () => setJournalOpen(false))
+  useBackCloses(shareMenuOpen, () => closeShareMenu())
+  useBackCloses(shareMenuOpen && sharePreviewUrl !== null, () =>
+    closeSharePreview(),
+  )
 
   const savedToCollection = quest ? isQuestSaved(quest.id) : false
   // Until the choice is made, nothing on this page may write over their
@@ -700,6 +720,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
     if (!generationRequest || shuffling) return
     hintUsed('shuffle')
     setShuffling(true)
+    const here = pageEntry()
     try {
       const nextQuest = await generateQuest({
         ...generationRequest,
@@ -709,11 +730,15 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
         occasion: generationRequest.occasion,
         budget: generationRequest.cost_estimate,
       })
+      if (pageEntry() !== here) return
       recordQuestPlaces(nextQuest)
       localStorage.setItem(`quest_${nextQuest.id}`, JSON.stringify(nextQuest))
       const handEdited = readEditedQuest(quest.id)
+      // Under an open panel the new plan takes the place of the panel's step,
+      // and the last plan, not the page they came from, is one step back.
+      const came = { ...cameFrom, direct: direct && !onPanelStep() }
       navigate(`/quest/${nextQuest.id}`, {
-        state: { quest: nextQuest, request: generationRequest, ...cameFrom },
+        state: { quest: nextQuest, request: generationRequest, ...came },
         replace: true,
       })
       // A new plan replaces this one on screen. Someone who had changed this
@@ -723,7 +748,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
           actionLabel: 'Back to my edit',
           onAction: () =>
             navigate(`/quest/${handEdited.id}`, {
-              state: { quest: handEdited, request: generationRequest, ...cameFrom },
+              state: { quest: handEdited, request: generationRequest, ...came },
               replace: true,
             }),
           durationMs: 8000,
@@ -761,8 +786,10 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
     if (redrawing) return
     setRedrawing(true)
     setRedrawError(null)
+    const run = ++redrawRun.current
     try {
       const nextQuest = await generateQuest(nextRequest)
+      if (run !== redrawRun.current) return
       const wanted = nextRequest.stop_count ?? nextQuest.stops.length
       // An empty plan is no plan: stay on this one and say so in the sheet.
       if (nextQuest.stops.length === 0) {
@@ -798,6 +825,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
           from: state?.from,
           fromLabel: state?.fromLabel,
         },
+        replace: onPanelStep(),
       })
       showToast(
         changed.includes('occasion')
@@ -805,11 +833,12 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
           : "Here's your new plan.",
         {
           actionLabel: 'Back to the last one',
-          onAction: () => navigate(-1),
+          onAction: () => navigate(onPanelStep() ? -2 : -1),
           durationMs: 8000,
         },
       )
     } catch (err) {
+      if (run !== redrawRun.current) return
       // The server's own words when it gave any: at the limit it says how
       // long to wait.
       setRedrawError(
@@ -818,7 +847,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
           : "Couldn't draw a new plan. Try again.",
       )
     } finally {
-      setRedrawing(false)
+      if (run === redrawRun.current) setRedrawing(false)
     }
   }
 

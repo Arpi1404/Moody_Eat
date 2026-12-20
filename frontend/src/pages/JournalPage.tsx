@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useBackCloses } from '../hooks/useBackCloses'
 import { useJournal } from '../hooks/useJournal'
 import { EmptyState, LoadingState } from '../components/states'
 import type { JournalEntry } from '../types/journal'
@@ -188,6 +189,8 @@ export function JournalPage() {
   const [loading, setLoading] = useState(true)
   const [editingEntry, setEditingEntry] = useState<JournalEntry | null>(null)
   const [pendingDelete, setPendingDelete] = useState<JournalEntry | null>(null)
+  useBackCloses(editingEntry !== null, () => setEditingEntry(null))
+  useBackCloses(pendingDelete !== null, () => setPendingDelete(null))
   const [toast, setToast] = useState<string | null>(null)
   const toastTimer = useRef<number | null>(null)
   const sortedEntries = [...entries].sort(

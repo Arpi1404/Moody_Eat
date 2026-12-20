@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { getApiBase } from '../api'
+import { useBackCloses } from '../hooks/useBackCloses'
 import { useSavedQuests, type SavedQuest } from '../hooks/useSavedQuests'
 import { EmptyState, LoadingState } from '../components/states'
 import { track } from '../lib/analytics'
@@ -81,6 +82,7 @@ export function SavedQuestsPage() {
   const [loading, setLoading] = useState(true)
   const [toast, setToast] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<string | null>(null)
+  useBackCloses(pendingDelete !== null, () => setPendingDelete(null))
   const toastTimer = useRef<number | null>(null)
 
   useEffect(() => {

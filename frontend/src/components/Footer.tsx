@@ -1,9 +1,10 @@
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { CONTACT_EMAIL, CONTACT_MAILTO, CONTACT_URL } from '../lib/contact'
 import { track } from '../lib/analytics'
 
 export function Footer() {
   const year = new Date().getFullYear()
+  const { pathname } = useLocation()
   return (
     <footer className="site-footer" aria-label="Footer">
       <div className="site-footer-inner">
@@ -21,7 +22,10 @@ export function Footer() {
         </span>
         <nav className="site-footer-links" aria-label="Footer navigation">
           {/* Plain <a>: /guides/ is prerendered static HTML outside the SPA */}
-          <Link to="/?tour=1">How it works</Link>
+          {/* On the home page: no second copy of it in the history. */}
+          <Link to="/?tour=1" replace={pathname === '/'}>
+            How it works
+          </Link>
           <a href="/guides/">City guides</a>
           <Link to="/privacy">Privacy</Link>
           <Link to="/terms">Terms</Link>
