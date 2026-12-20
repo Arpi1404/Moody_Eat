@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { MapContainer, Marker, Polyline, TileLayer, useMap } from 'react-leaflet'
-import L from 'leaflet'
 import { fetchStopAdditions, fetchStopAlternatives, getApiBase } from '../api'
 import type { Quest, Stop, StopAlternative, StopKind } from '../types/quest'
 import { CoachMark } from '../components/CoachMark'
 import { PlaceLink } from '../components/PlaceLink'
+import { QuestMap } from '../components/QuestMap'
 import { bookingLinks } from '../lib/bookingLinks'
 import { phoneLink, websiteLink } from '../lib/placeContact'
 import { EmptyState } from '../components/states'
@@ -83,28 +82,6 @@ type OptionSearch =
 const searchKey = (kind: StopKind | null): string => kind ?? 'similar'
 
 const NO_ALTERNATIVES: StopAlternative[] = []
-
-function makeMarker(n: number): L.DivIcon {
-  return L.divIcon({
-    className: '',
-    html: `<div class="qp-map-marker">${n}</div>`,
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
-  })
-}
-
-function FitBounds({ positions }: { positions: [number, number][] }) {
-  const map = useMap()
-  useEffect(() => {
-    if (positions.length === 0) return
-    if (positions.length === 1) {
-      map.setView(positions[0], 15)
-    } else {
-      map.fitBounds(L.latLngBounds(positions), { padding: [24, 24] })
-    }
-  }, [map, positions])
-  return null
-}
 
 function StopPhoto({ place }: { place: Stop['place'] }) {
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>(
@@ -525,10 +502,6 @@ export function QuestCard({
     () => new Set(completedStopIndexes),
     [completedStopIndexes],
   )
-  const positions: [number, number][] = displayQuest.stops.map((s) => [
-    s.place.lat,
-    s.place.lng,
-  ])
 
   // Goes up each time the sheet opens or closes, so a response that arrives
   // for an earlier sheet is ignored (the fetch itself is not abortable here).
@@ -691,41 +664,7 @@ export function QuestCard({
         />
       )}
 
-      {positions.length > 0 && (
-        <div className="qp-map-wrap">
-          <MapContainer
-            center={positions[0]}
-            zoom={14}
-            scrollWheelZoom={false}
-            style={{ width: '100%', height: '100%' }}
-            zoomControl={false}
-          >
-            <TileLayer
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            />
-            {positions.length > 1 && (
-              <Polyline
-                positions={positions}
-                pathOptions={{
-                  color: '#38bdf8',
-                  weight: 2.5,
-                  dashArray: '6 5',
-                  opacity: 0.85,
-                }}
-              />
-            )}
-            {displayQuest.stops.map((stop, i) => (
-              <Marker
-                key={`${stop.place.provider_id}-${i}`}
-                position={[stop.place.lat, stop.place.lng]}
-                icon={makeMarker(i + 1)}
-              />
-            ))}
-            <FitBounds positions={positions} />
-          </MapContainer>
-        </div>
-      )}
+      {displayQuest.stops.length > 0 && <QuestMap stops={displayQuest.stops} />}
 
       {onReplayHints && displayQuest.stops.length > 0 && (
         <div className="qp-help">

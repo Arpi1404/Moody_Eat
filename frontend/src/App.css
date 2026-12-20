@@ -3793,9 +3793,14 @@ a.explore-edit-filters {
   position: relative;
   z-index: 0;
   isolation: isolate;
+  /* Until the map is drawn. */
+  background: rgba(232, 223, 211, 0.45);
 }
 
+/* Its centre is the place: googleMaps.ts sets left and top. */
 .qp-map-marker {
+  position: absolute;
+  transform: translate(-50%, -50%);
   width: 28px;
   height: 28px;
   border-radius: 50%;
@@ -4852,7 +4857,7 @@ a.explore-edit-filters {
   opacity: 1;
 }
 
-/* Share action sheet — z-index above Leaflet panes (which top out at 700) */
+/* Share action sheet */
 .qp-share-overlay {
   position: fixed;
   inset: 0;

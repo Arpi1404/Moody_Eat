@@ -860,6 +860,41 @@ verified in a real browser before push.
       keeps the two apart. It starts with no saved quests, no journal and,
       for a creator, no key for their page.
 
+29. **The map on a quest is Google's (Dec 2026).** It was OpenStreetMap
+    drawn by Leaflet. Google's terms (Maps Service Terms 15.2) do not allow
+    its place data next to anyone else's map, and every stop has some.
+    - `lib/googleMaps.ts` fetches Google's script and draws the pins and the
+      line; `components/QuestMap.tsx` is the map. The Terms and Privacy
+      pages carry the notices Google asks for.
+    - The key is "MoodyEat website map" in Google Cloud. It can only draw
+      maps, and only on moodyeat.in, www.moodyeat.in, the Vercel previews
+      (`*-arpi1404s-projects.vercel.app`) and localhost ports 5173 and 5500.
+      A site at any new address needs adding to it first. The backend's key
+      is a different one.
+    - Vercel holds it as `VITE_GOOGLE_MAPS_KEY`, for Production and Preview,
+      and builds it into the site. Anyone can read it there, which is
+      expected: its limits are what protect it. This repository is public,
+      so keep it out of here.
+    - No key, a blocked script, a refused key or a used-up daily limit: the
+      map is left out and the rest of the page works. Past the limit Google
+      does not tell the page: it draws the map under a "This page can't load
+      Google Maps correctly" pop-up, so `onMapsRefused` looks for that pop-up
+      (seen with the limit set to 1 on 20 Dec 2026). To see it again without
+      touching the limit, change the verdict in Google's answer: field 9 of
+      `GetViewportInfo` is 1 for fine, 2 for the pop-up, 3 for refused.
+    - If one of Google's own files does not arrive, the box stays empty until
+      the page is reloaded. Each quest opened also leaves about 1 MB of
+      Google's map in memory until then.
+    - Each quest page opened is one map view. Moving the map and changing
+      stops are free. Google's India price list has 70,000 free a month,
+      the worldwide one 10,000. A daily limit of 300 stays inside both
+      (`cap-map-views-per-day` in Google Cloud, set 20 Dec 2026). Raise it
+      there if quests open without a map on busy days; it starts again at
+      midnight Pacific time. Google's 3D maps, which the key would also
+      draw, are limited to 0.
+    - Google is told the site's address but not the page's
+      (`auth_referrer_policy`), because a quest's link is private.
+
 Also merged during this period (by the owner, not this engagement):
 **`51645a2`** — dark editorial share-card redesign PR + `/api/quest-og`
 crawler preview function.
