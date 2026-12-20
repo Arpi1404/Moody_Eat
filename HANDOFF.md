@@ -908,6 +908,8 @@ verified in a real browser before push.
       steps that a page adds by itself.
     - A planner that opens together with the page (a link to `/?plan=date`,
       or ✦ on another page) has no step: Back goes where the visitor was.
+      In a new tab there is nowhere to go back to, so there it has one.
+      Chrome lets Back use that one only after a tap on the page.
     - A page opened from inside a panel takes the place of the panel's step
       (`replace: onPanelStep()`), or Back would need one press more.
     - A quest that is ready after the visitor went back, or closed the

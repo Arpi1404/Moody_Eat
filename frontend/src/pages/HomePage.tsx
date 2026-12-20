@@ -341,7 +341,10 @@ export function HomePage() {
     if (plan && PLAN_PARAM_KEYS.has(plan)) {
       setActiveOccasion(plan)
       // ✦ on this page replaces the address; anything else came to the page.
-      setPlannerIsStep(navigationType === 'REPLACE')
+      // In a new tab there is nothing before the page for Back to return to.
+      setPlannerIsStep(
+        navigationType === 'REPLACE' || window.history.length === 1,
+      )
       setSubmitError(null)
       const next = new URLSearchParams(searchParams)
       next.delete('plan')
