@@ -921,6 +921,17 @@ verified in a real browser before push.
       Within a few milliseconds of a quest opening, Back can leave the
       address of the page before in the address bar.
 
+31. **Security fixes (Dec 2026).** Taken from `feature/3quests`, which holds
+    them too, along with work that is not for main yet.
+    - *Photo endpoint.* `place_id` must look like one (it goes into an
+      address asked of Google with our key), widths snap to 400/800/1600 (each
+      size is billed), the cache is capped at 48 MB, and "no photo" is
+      remembered for an hour. Needs a backend deploy to take effect.
+    - *Headers.* `vercel.json` sets them for every page; the `/inbox`
+      `no-referrer` comes after the general one and must win. Check on the
+      live site after publishing: `curl -sI https://www.moodyeat.in/inbox`.
+    - *Packages.* `npm audit` is at 0, with no major upgrade.
+
 Also merged during this period (by the owner, not this engagement):
 **`51645a2`** — dark editorial share-card redesign PR + `/api/quest-og`
 crawler preview function.

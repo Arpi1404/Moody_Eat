@@ -733,7 +733,9 @@ async def search_places_by_name(
 
 @router.get("/api/places/photo")
 async def place_photo(
-    place_id: str = Query(min_length=1),
+    # It ends up in an address asked of Google with our key: see
+    # _PLACE_ID_PATTERN.
+    place_id: str = Query(pattern=_PLACE_ID_PATTERN),
     max_width: int = Query(default=800, ge=100, le=1600),
 ) -> Response:
     result = await fetch_place_photo(place_id, max_width)
@@ -743,7 +745,10 @@ async def place_photo(
     return Response(
         content=data,
         media_type=content_type,
-        headers={"Cache-Control": "public, max-age=3600"},
+        headers={
+            "Cache-Control": "public, max-age=3600",
+            "X-Content-Type-Options": "nosniff",
+        },
     )
 
 
