@@ -48,6 +48,7 @@ from quest_generator import (
     _add_min,
     _popularity_cap,
     _score,
+    _split_near,
     _swap_kind,
     _travel_time,
     _why,
@@ -177,7 +178,8 @@ def _best_first(
     places_type: str,
     wanted: TemplateStop | None,
 ) -> None:
-    """Sort places for one stop: the wanted kind first, then by score.
+    """Sort places for one stop: the wanted kind first, then the good ones
+    near `anchor`, walkable if any are, then by score.
 
     A search for `bar` also returns the restaurants that carry the tag, and
     "Dessert" searches bakeries, many of which only take cake orders. Nothing
@@ -198,6 +200,23 @@ def _best_first(
             place.distance_meters,
         )
     )
+    # Near ones first, but only among places of the same standing: a near place
+    # of the wrong kind still comes after every place of the right one.
+    right = [
+        p for p in places
+        if wanted is None or wanted.suits(p.name, p.primary_type, p.types)
+    ]
+    ordered: list[PlaceItem] = []
+    for group in (right, places[len(right):]):
+        near, far = _split_near(
+            group,
+            quest.total_cost_estimate,
+            anchor.lat,
+            anchor.lng,
+            popularity_cap=popularity_cap,
+        )
+        ordered += near + far
+    places[:] = ordered
 
 
 def _is_film(stop: Stop) -> bool:

@@ -28,7 +28,7 @@ import { QuestFeedback } from '../components/QuestFeedback'
 import { ErrorState, LoadingState } from '../components/states'
 import { track } from '../lib/analytics'
 import { backMode, backTarget } from '../lib/backMode'
-import { budgetLabel, formatInrEstimate } from '../lib/budget'
+import { budgetLabel, questPriceLabel } from '../lib/budget'
 import { closedNotice, indiaWeekday } from '../lib/closedDays'
 import { CONTACT_URL } from '../lib/contact'
 import { addMyQuest, CreatorError, isDeadKey } from '../lib/creatorApi'
@@ -606,10 +606,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   const durationLabel = Number.isInteger(durationHours)
     ? `${durationHours}h`
     : `${durationHours.toFixed(1)}h`
-  const totalEstimateLabel = formatInrEstimate(
-    quest.est_total_per_person_min_inr,
-    quest.est_total_per_person_max_inr,
-  )
+  const totalEstimateLabel = questPriceLabel(quest)
 
   const daysNotice = closedNotice(quest, indiaWeekday())
 
@@ -1248,7 +1245,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
               </span>
             )}
             <span className="qp-chip">{durationLabel}</span>
-            <span className="qp-chip">{budgetLabel(quest.total_cost_estimate)}</span>
+            <span className="qp-chip">{budgetLabel(quest)}</span>
             {totalEstimateLabel && (
               <span className="qp-chip" title="Estimated spend per person">
                 {totalEstimateLabel}/person

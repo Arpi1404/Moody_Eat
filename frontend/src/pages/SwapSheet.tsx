@@ -1,23 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { getApiBase } from '../api'
 import { PlaceLink } from '../components/PlaceLink'
-import { formatInrEstimate } from '../lib/budget'
+import { costChange, stopPriceLabel } from '../lib/budget'
+import { distanceText, signedDistance } from '../lib/country'
 import { STOP_KINDS } from '../lib/stopKinds'
-import type { StopAlternative, StopKind } from '../types/quest'
-
-function formatDistanceDelta(meters: number): string {
-  const sign = meters > 0 ? '+' : ''
-  const abs = Math.abs(meters)
-  if (abs >= 1000) {
-    return `${sign}${(meters / 1000).toFixed(1)}km`
-  }
-  return `${sign}${Math.round(meters)}m`
-}
-
-function formatMoneyDelta(value: number): string | null {
-  if (value === 0) return null
-  return `${value > 0 ? '+' : '-'}₹${Math.abs(value)}`
-}
+import type { Stop, StopAlternative, StopKind } from '../types/quest'
 
 function formatMinuteDelta(value: number): string {
   if (value === 0) return '0 min'
@@ -27,16 +14,11 @@ function formatMinuteDelta(value: number): string {
 /** What adding a place does to the quest. Nothing here is better or worse than
  * the other, so the badges carry no colour. */
 function AdditionBadges({ option }: { option: StopAlternative }) {
-  const price = formatInrEstimate(
-    option.est_cost_per_person_min_inr,
-    option.est_cost_per_person_max_inr,
-  )
-  const away = option.place.distance_meters
+  const price = stopPriceLabel(option)
   return (
     <span className="swap-delta-row">
       <span className="swap-delta-badge">
-        {away >= 1000 ? `${(away / 1000).toFixed(1)}km` : `${Math.round(away)}m`}{' '}
-        away
+        {distanceText(option.place.distance_meters, option.place)} away
       </span>
       <span className="swap-delta-badge">
         {formatMinuteDelta(option.delta.time_change_minutes)} longer
@@ -77,8 +59,7 @@ function AlternativePhoto({
 /** The sheet for swapping a stop, and for adding one after it. */
 export function SwapSheet({
   mode,
-  stopName,
-  dropsNote,
+  stop,
   kind,
   searched,
   alternatives,
@@ -92,9 +73,7 @@ export function SwapSheet({
 }: {
   mode: 'swap' | 'add'
   /** The stop being replaced, or the one a new stop will follow. */
-  stopName: string
-  /** The stop has a note someone typed, which a swap would remove. */
-  dropsNote: boolean
+  stop: Stop
   /** null: the same type as the stop now (swap), or nothing chosen yet (add). */
   kind: StopKind | null
   /** False until a search has been asked for: adding starts with a choice. */
@@ -110,6 +89,9 @@ export function SwapSheet({
   onCancel: () => void
 }) {
   const adding = mode === 'add'
+  const stopName = stop.place.name
+  // A note someone typed, which a swap would remove.
+  const dropsNote = Boolean(stop.note_by_creator)
   const plural = STOP_KINDS.find((option) => option.key === kind)?.plural
   const settled = searched && !loading && !error
   const sheetRef = useRef<HTMLElement>(null)
@@ -243,6 +225,7 @@ export function SwapSheet({
             {alternatives.map((alternative) => {
               const active =
                 selected?.place.provider_id === alternative.place.provider_id
+              const cost = costChange(stop, alternative, alternative.delta.cost_change)
               // The card is a wrapper, not a button, so the Google Maps link
               // can sit inside it: a link nested in a button is invalid HTML.
               return (
@@ -278,19 +261,19 @@ export function SwapSheet({
                               alternative.delta.time_change_minutes,
                             )}
                           </span>
-                          {formatMoneyDelta(alternative.delta.cost_change) !==
-                            null && (
+                          {cost && (
                             <span
-                              className={`swap-delta-badge${alternative.delta.cost_change > 0 ? ' swap-delta-badge--negative' : ' swap-delta-badge--positive'}`}
+                              className={`swap-delta-badge${cost.amount > 0 ? ' swap-delta-badge--negative' : ' swap-delta-badge--positive'}`}
                             >
-                              {formatMoneyDelta(alternative.delta.cost_change)}
+                              {cost.label}
                             </span>
                           )}
                           <span
                             className={`swap-delta-badge${alternative.delta.distance_change_meters > 0 ? ' swap-delta-badge--negative' : alternative.delta.distance_change_meters < 0 ? ' swap-delta-badge--positive' : ''}`}
                           >
-                            {formatDistanceDelta(
+                            {signedDistance(
                               alternative.delta.distance_change_meters,
+                              alternative.place,
                             )}
                           </span>
                         </span>

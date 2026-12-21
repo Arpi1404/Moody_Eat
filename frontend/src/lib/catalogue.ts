@@ -2,7 +2,7 @@
 // first.
 
 import type { Quest, Stop, Weekday } from '../types/quest'
-import { budgetLabel, formatInrEstimate } from './budget'
+import { budgetLabel, questPriceLabel } from './budget'
 import {
   closedTodayLine,
   indiaDayNumber,
@@ -19,13 +19,10 @@ export function durationText(minutes: number): string {
   return Number.isInteger(hours) ? `${hours}h` : `${hours.toFixed(1)}h`
 }
 
-/** The ₹ range per person when the quest has one, else its budget tier. */
+/** The price range per person when the quest has one, else its budget tier. */
 export function costText(quest: Quest): string {
-  const range = formatInrEstimate(
-    quest.est_total_per_person_min_inr,
-    quest.est_total_per_person_max_inr,
-  )
-  if (!range) return budgetLabel(quest.total_cost_estimate)
+  const range = questPriceLabel(quest)
+  if (!range) return budgetLabel(quest)
   return range === 'Free' ? range : `${range}/person`
 }
 

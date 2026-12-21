@@ -408,7 +408,7 @@ class NearbyPlacesService:
                     types=raw.types,
                     primary_type=raw.primary_type,
                     provider_id=raw.provider_id,
-                    **_contact_and_hours(raw),
+                    **_new_api_extras(raw),
                 )
             )
 
@@ -473,7 +473,7 @@ class NearbyPlacesService:
                     types=raw.types,
                     primary_type=raw.primary_type,
                     provider_id=raw.provider_id,
-                    **_contact_and_hours(raw),
+                    **_new_api_extras(raw),
                 )
             )
             if len(places) == _NAME_SEARCH_MAX_RESULTS:
@@ -544,7 +544,7 @@ class NearbyPlacesService:
                     primary_type=raw.primary_type,
                     provider_id=raw.provider_id,
                     intent_rank=rank,
-                    **_contact_and_hours(raw),
+                    **_new_api_extras(raw),
                 )
             )
         # Counts only: the phrase is ours, but the area may have been typed.
@@ -727,9 +727,14 @@ class NearbyPlacesService:
         return strict
 
 
-def _contact_and_hours(raw: RawPlace) -> dict[str, object]:
+def _new_api_extras(raw: RawPlace) -> dict[str, object]:
     """The PlaceItem fields that come with a search on Places API (New)."""
+    local = raw.price_range_local
     return {
+        "price_range_local": (
+            {"currency": local[0], "start": local[1], "end": local[2]} if local else None
+        ),
+        "country": raw.country,
         "phone": raw.phone,
         "website": raw.website,
         "opening_periods": (

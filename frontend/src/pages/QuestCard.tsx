@@ -9,7 +9,7 @@ import { bookingLinks } from '../lib/bookingLinks'
 import { phoneLink, websiteLink } from '../lib/placeContact'
 import { EmptyState } from '../components/states'
 import { track } from '../lib/analytics'
-import { formatInrEstimate } from '../lib/budget'
+import { stopPriceLabel } from '../lib/budget'
 import type { QuestHint } from '../lib/onboarding'
 import {
   MAX_STOPS,
@@ -181,10 +181,7 @@ function StopCard({
   /** Scroll to the hint when it appears (a replay the person asked for). */
   revealHint?: boolean
 }) {
-  const priceEstimate = formatInrEstimate(
-    stop.est_cost_per_person_min_inr,
-    stop.est_cost_per_person_max_inr,
-  )
+  const priceEstimate = stopPriceLabel(stop)
   const call = phoneLink(stop.place.phone)
   const website = websiteLink(stop.place.website)
   const booking = bookingLinks(stop.place, stop.category)
@@ -756,8 +753,7 @@ export function QuestCard({
       {activeStopIndex != null && (
         <SwapSheet
           mode={adding ? 'add' : 'swap'}
-          stopName={quest.stops[activeStopIndex].place.name}
-          dropsNote={Boolean(quest.stops[activeStopIndex].note_by_creator)}
+          stop={quest.stops[activeStopIndex]}
           kind={kind}
           searched={searched}
           alternatives={alternatives}

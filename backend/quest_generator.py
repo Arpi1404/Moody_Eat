@@ -16,6 +16,7 @@ from price_inference import (
     PRICE_SOURCE_GOOGLE_RANGE,
     PRICE_SOURCE_HEURISTIC,
     PRICE_SOURCE_UNKNOWN,
+    charges_in_rupees,
     estimate_cost_band,
     price_signal,
 )
@@ -69,6 +70,26 @@ _DRIVE_M_PER_MIN: float = 350.0  # ≈ 21 km/h in city traffic
 # the limit is kept short: 800 m is ten minutes on paper and nearer fifteen on
 # foot.
 _WALK_THRESHOLD_M: float = 800.0  # ≤ 800 m → walk; above → drive
+
+# ── Keeping stops walkable ────────────────────────────────────────────────────
+# Distance is only one part of a place's score, so on score alone a famous bakery
+# across the river beats a good one round the corner. After the first stop, a
+# place within walking distance goes ahead of any farther one, as long as it is
+# nearly as good: this is how much score it may give up.
+_WALKABLE_SCORE_MARGIN: float = 0.10
+# Nor does being near excuse a price. It may fit the budget this much worse than
+# the best place does (see _PRICE_FIT): on a mid budget that lets in the levels
+# either side, and on a cheap or a splurge one it does not.
+_WALKABLE_PRICE_FIT_MARGIN: float = 0.30
+# With nothing good within walking distance, the same goes for a place this
+# close: a mile's ride on this side of the river before three across it.
+_CLOSE_BY_M: float = 1_600.0
+# A search returns at most 20 places, the best known of a 3 km circle. In a busy
+# city that can leave out everything near the previous stop, so when a stop's
+# search came back this full with nothing walkable in it, the streets around the
+# previous stop are searched once. One more paid search, at most, per stop.
+_DENSE_AREA_COUNT: int = 8
+_DENSE_AREA_RADIUS_M: float = 3_000.0
 
 # ── Dwell time per stop category (minutes) ────────────────────────────────────
 
@@ -723,6 +744,44 @@ def _rank_unused(
     )
 
 
+def _split_near(
+    ranked: list[PlaceItem],
+    cost: CostEstimate,
+    prev_lat: float | None,
+    prev_lng: float | None,
+    *,
+    popularity_cap: int | None = None,
+) -> tuple[list[PlaceItem], list[PlaceItem]]:
+    """A ranked list as (good places near the previous stop, everything else),
+    each still in rank order. Near is within walking distance or, when nothing
+    good is, within _CLOSE_BY_M. The first part is empty for a first stop and
+    wherever nothing near is good enough."""
+    if not ranked or prev_lat is None or prev_lng is None:
+        return [], ranked
+
+    def score(place: PlaceItem) -> float:
+        return _score(place, cost, prev_lat, prev_lng, popularity_cap=popularity_cap)
+
+    floor = score(ranked[0]) - _WALKABLE_SCORE_MARGIN
+    fit_floor = _price_fit_score(ranked[0], cost)[0] - _WALKABLE_PRICE_FIT_MARGIN
+
+    def fits_the_budget(place: PlaceItem) -> bool:
+        fit, _, source = _price_fit_score(place, cost)
+        return source == PRICE_SOURCE_UNKNOWN or fit >= fit_floor
+
+    good = [
+        (haversine_m(prev_lat, prev_lng, p.lat, p.lng), p)
+        for p in ranked
+        if score(p) >= floor and fits_the_budget(p)
+    ]
+    for reach in (_WALK_THRESHOLD_M, _CLOSE_BY_M):
+        near = [p for distance, p in good if distance <= reach]
+        if near:
+            near_ids = {p.provider_id for p in near}
+            return near, [p for p in ranked if p.provider_id not in near_ids]
+    return [], ranked
+
+
 def _variety_shuffle(
     ranked: list[PlaceItem],
     cost: CostEstimate,
@@ -1080,10 +1139,17 @@ async def _pick_viable_candidate(
         ranked = _rank_unused(
             candidates, cost, prev_lat, prev_lng, used, popularity_cap=popularity_cap
         )
+    near, far = _split_near(
+        ranked, cost, prev_lat, prev_lng, popularity_cap=popularity_cap
+    )
     if rng is not None:
-        ranked = _variety_shuffle(
-            ranked, cost, prev_lat, prev_lng, rng, popularity_cap=popularity_cap
+        near, far = (
+            _variety_shuffle(
+                part, cost, prev_lat, prev_lng, rng, popularity_cap=popularity_cap
+            )
+            for part in (near, far)
         )
+    ranked = near + far
     drop_counts: Counter[str] = Counter()
     if len(ranked) < len(candidates):
         drop_counts["already_used"] = len(candidates) - len(ranked)
@@ -1250,6 +1316,38 @@ async def _intent_candidates(
     return strong
 
 
+async def _search_on_foot(
+    service: NearbyPlacesService,
+    tmpl: TemplateStop,
+    req: QuestGenerationRequest,
+    place_type: str,
+    lat: float,
+    lng: float,
+    *,
+    by_intent: bool,
+) -> list[PlaceItem]:
+    """Strong places within walking distance of the previous stop, found the
+    way the stop's first search found its own. Empty when the search fails:
+    the farther places are still there to choose from."""
+    here = f"{lat},{lng}"
+    if by_intent and (query := _intent_query(tmpl, req)) is not None:
+        try:
+            found = await service.search_by_intent(
+                location=here,
+                text=query,
+                place_type=place_type,
+                max_distance_m=_WALK_THRESHOLD_M,
+            )
+        except PlacesProviderError as exc:
+            logger.warning("walkable_search_failed err_type=%s", exc.__class__.__name__)
+            return []
+    else:
+        found = await _search_tier(service, here, place_type, int(_WALK_THRESHOLD_M)) or []
+    strong = [p for p in found if _is_strong(p)]
+    logger.info("walkable_search role=%s strong=%d", tmpl.role, len(strong))
+    return strong
+
+
 async def _fill_stop(
     tmpl: TemplateStop,
     place_types: tuple[str, ...],
@@ -1282,8 +1380,37 @@ async def _fill_stop(
     Second pass, only when the first finds nothing: any place carrying the
     tag, with the usual last-resort fallbacks. A stop is never left empty for
     the sake of the first pass.
+
+    After the first stop, a busy area whose search has nothing good within
+    walking distance is searched once more around the previous stop.
     """
     pools: dict[str, list[PlaceItem]] = {}
+    searched_on_foot = False
+
+    def _usable(candidates: list[PlaceItem]) -> list[PlaceItem]:
+        return [
+            p for p in candidates
+            if (p.primary_type or "").casefold() not in avoid_primary
+        ]
+
+    def _fitting(candidates: list[PlaceItem]) -> list[PlaceItem]:
+        return [p for p in candidates if tmpl.suits(p.name, p.primary_type, p.types)]
+
+    def _needs_a_walkable_one(fitting: list[PlaceItem], place_type: str) -> bool:
+        """A busy area, and nothing unused, near and good enough in it."""
+        around = sum(1 for p in fitting if p.distance_meters <= _DENSE_AREA_RADIUS_M)
+        if around < _DENSE_AREA_COUNT:
+            return False
+        cap = _popularity_cap(req.occasion, place_type)
+        ranked = _rank_unused(
+            fitting, req.cost_estimate, prev_lat, prev_lng, used | seen, popularity_cap=cap
+        )
+        near, _ = _split_near(
+            ranked, req.cost_estimate, prev_lat, prev_lng, popularity_cap=cap
+        )
+        return not any(
+            haversine_m(prev_lat, prev_lng, p.lat, p.lng) <= _WALK_THRESHOLD_M for p in near
+        )
 
     async def _pick_from(
         candidates: list[PlaceItem],
@@ -1320,11 +1447,7 @@ async def _fill_stop(
             candidates = intent_pool
         else:
             candidates = await _search_with_expansion(service, req.location, place_type)
-        if avoid_primary:
-            candidates = [
-                p for p in candidates
-                if (p.primary_type or "").casefold() not in avoid_primary
-            ]
+        candidates = _usable(candidates)
         pools[place_type] = candidates
         if not candidates:
             logger.info(
@@ -1332,11 +1455,31 @@ async def _fill_stop(
                 place_type,
             )
             continue
-        fitting = [
-            p for p in candidates if tmpl.suits(p.name, p.primary_type, p.types)
-        ]
+        fitting = _fitting(candidates)
         if not fitting:
             continue
+        if (
+            not searched_on_foot
+            and prev_lat is not None
+            and prev_lng is not None
+            and _needs_a_walkable_one(fitting, place_type)
+        ):
+            searched_on_foot = True
+            nearby = _usable(
+                await _search_on_foot(
+                    service,
+                    tmpl,
+                    req,
+                    place_type,
+                    prev_lat,
+                    prev_lng,
+                    by_intent=index == 0 and intent_pool is not None,
+                )
+            )
+            known = {p.provider_id for p in candidates}
+            candidates = candidates + [p for p in nearby if p.provider_id not in known]
+            pools[place_type] = candidates
+            fitting = _fitting(candidates)
         picked = await _pick_from(fitting, place_type, strict=True)
         if picked is not None:
             return picked
@@ -1810,7 +1953,9 @@ async def assemble_quest(
         req.duration_hours,
     )
 
-    priced = [s for s in stops if s.est_cost_per_person_min_inr is not None]
+    # No rupee total for an outing that is not paid for in rupees.
+    in_rupees = all(charges_in_rupees(s.place) for s in stops)
+    priced = [s for s in stops if in_rupees and s.est_cost_per_person_min_inr is not None]
     est_total_min = sum(s.est_cost_per_person_min_inr or 0 for s in priced) if priced else None
     est_total_max = sum(s.est_cost_per_person_max_inr or 0 for s in priced) if priced else None
 

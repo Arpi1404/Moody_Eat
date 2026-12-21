@@ -931,6 +931,27 @@ verified in a real browser before push.
       `no-referrer` comes after the general one and must win. Check on the
       live site after publishing: `curl -sI https://www.moodyeat.in/inbox`.
     - *Packages.* `npm audit` is at 0, with no major upgrade.
+32. **Plans abroad: local currency, miles, walkable stops (Dec 2026).**
+    - *Currency.* `place.price_range_local` holds Google's own range in the
+      place's money. The `*_inr` fields stay rupees only and are empty abroad,
+      since saved and shared quests and older copies of the site read them as
+      rupees. Show prices only through `lib/budget.ts`: it hides the made-up
+      rupee figures older foreign quests carry, writes "$$" when Google gives
+      a level but no amount, and gives no total unless it can be added up.
+    - *Country.* `places.postalAddress.regionCode` was added to both searches
+      (Pro tier, so no dearer). `lib/country.ts` falls back to the end of the
+      address, then the phone code, for quests without it. US and UK distances
+      are in miles.
+    - *Walkable.* After the first stop, a good place within 800 m goes first,
+      then one within 1.6 km, then the rest by score (`_split_near`). It must
+      be nearly as good and fit the budget nearly as well. When a full search
+      holds nothing walkable, the streets around the previous stop are
+      searched: at most one more paid search per later stop. Applies in India
+      too. Rivers are not detected; distances are straight lines, so this
+      only makes crossing one unlikely. The first stop is chosen as before.
+    - Checked against made-up places in New York, London and Hyderabad, not
+      against live Google. Deploy the backend first; the site works with the
+      old one, but shows "$$" and never "$20–30".
 
 Also merged during this period (by the owner, not this engagement):
 **`51645a2`** — dark editorial share-card redesign PR + `/api/quest-og`

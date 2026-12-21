@@ -176,6 +176,12 @@ export type PlaceItem = {
   /** Per-person price range in INR from Places API (New). null when unknown. */
   price_range_start_inr?: number | null
   price_range_end_inr?: number | null
+  /** The same range where prices are not in rupees, in the place's own money
+   * (`currency` is an ISO code, "USD"). `end` is null for "more than $100". */
+  price_range_local?: { currency: string; start: number; end?: number | null } | null
+  /** Two-letter country code. Missing on quests made before it was sent: use
+   * countryOf (lib/country.ts), which knows where else to look. */
+  country?: string | null
   business_status?: string | null
   types?: string[] | null
   /** What Google says the place mainly is, e.g. "pizza_restaurant". null when unknown. */

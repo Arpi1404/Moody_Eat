@@ -489,6 +489,7 @@ def test_nearby_field_mask_is_exactly_these_fields() -> None:
         "places.websiteUri",
         # Pro.
         "places.utcOffsetMinutes",
+        "places.postalAddress.regionCode",
     }
 
 
