@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useBackCloses } from '../hooks/useBackCloses'
 import { useJournal } from '../hooks/useJournal'
+import { SheetClose, SheetHandle } from '../components/SheetControls'
 import { EmptyState, LoadingState } from '../components/states'
 import type { JournalEntry } from '../types/journal'
 import type { Quest } from '../types/quest'
@@ -291,7 +292,11 @@ export function JournalPage() {
             role="dialog"
             aria-modal="true"
           >
-            <div className="journal-sheet-handle" aria-hidden />
+            <SheetHandle
+              className="journal-sheet-handle"
+              onClose={() => setEditingEntry(null)}
+            />
+            <SheetClose onClose={() => setEditingEntry(null)} />
             <header className="journal-sheet-header">
               <p className="journal-sheet-eyebrow">Edit memory</p>
               <h2>Quest details unavailable</h2>

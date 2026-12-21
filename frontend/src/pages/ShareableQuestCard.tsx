@@ -1,7 +1,9 @@
 import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { getApiBase } from '../api'
 import { budgetLabel, formatInrEstimate } from '../lib/budget'
+import { durationText } from '../lib/catalogue'
 import { OCCASION_LABELS as SHARED_OCCASION_LABELS } from '../lib/occasions'
+import { pictureDayLine } from '../lib/startTime'
 import type { Quest, Stop, StopCategory } from '../types/quest'
 
 const OCCASION_LABELS: Record<string, string> = SHARED_OCCASION_LABELS
@@ -29,11 +31,6 @@ const CATEGORY_EMOJI: Record<StopCategory, string> = {
   activity: '🎯',
   attraction: '🌆',
   other: '📍',
-}
-
-function formatDuration(minutes: number): string {
-  const hours = minutes / 60
-  return Number.isInteger(hours) ? `${hours} hrs` : `${hours.toFixed(1)} hrs`
 }
 
 /** "17:30" or "17:30:00" → "5:30 PM"; null when the value isn't a clock time.
@@ -94,6 +91,28 @@ function ShareableStopThumbnail({ stop }: { stop: Stop }) {
   )
 }
 
+const cutOff = (text: HTMLElement) => text.scrollHeight > text.clientHeight + 1
+
+/** The whole title, as large as its lines allow. */
+function fitTitle(title: HTMLElement) {
+  title.style.fontSize = ''
+  let size = parseFloat(getComputedStyle(title).fontSize)
+  while (size > 40 && cutOff(title)) {
+    size -= 4
+    title.style.fontSize = `${size}px`
+  }
+}
+
+/** Ends a text that is too long at a word, with "…". The browser's own "…"
+ * does not make it into the picture. */
+function shorten(text: HTMLElement) {
+  const words = (text.textContent ?? '').split(' ')
+  while (words.length > 1 && cutOff(text)) {
+    words.pop()
+    text.textContent = `${words.join(' ').replace(/[\s,.;:–—-]+$/, '')}…`
+  }
+}
+
 function stopMeta(stop: Stop): string {
   const parts: string[] = [CATEGORY_LABELS[stop.category] ?? 'Spot']
   if (stop.place.rating != null) parts.push(`★ ${stop.place.rating.toFixed(1)}`)
@@ -121,6 +140,8 @@ export const ShareableQuestCard = forwardRef<HTMLDivElement, { quest: Quest }>(
     // which holds the longest four-stop card.
     const routeRef = useRef<HTMLOListElement | null>(null)
     const [overflowed, setOverflowed] = useState(false)
+    // Long quests get a 4th stop; tighten the layout so it still fits.
+    const dense = quest.stops.length >= 4 || overflowed
     useLayoutEffect(() => {
       let live = true
       // Reading a size lays the card out, which is what asks for its fonts.
@@ -129,17 +150,25 @@ export const ShareableQuestCard = forwardRef<HTMLDivElement, { quest: Quest }>(
       // differently and would call for the dense layout when it is not needed.
       void document.fonts.ready.then(() => {
         const route = routeRef.current
-        if (live && route && route.scrollHeight > route.clientHeight) {
+        const card = route?.closest('.share-card')
+        if (!live || !route || !card) return
+        card.querySelectorAll<HTMLElement>('.share-title').forEach(fitTitle)
+        // The dense layout comes back here.
+        if (!dense && route.scrollHeight > route.clientHeight) {
           setOverflowed(true)
+          return
         }
+        card
+          .querySelectorAll<HTMLElement>(
+            '.share-narrative, .share-stop-name, .share-stop-vibe',
+          )
+          .forEach(shorten)
       })
       return () => {
         live = false
       }
-    }, [quest])
-    // Long quests get a 4th stop; tighten the layout so it still fits.
-    const denseClass =
-      quest.stops.length >= 4 || overflowed ? ' share-card--dense' : ''
+    }, [quest, dense])
+    const denseClass = dense ? ' share-card--dense' : ''
     const budget =
       formatInrEstimate(
         quest.est_total_per_person_min_inr,
@@ -169,7 +198,13 @@ export const ShareableQuestCard = forwardRef<HTMLDivElement, { quest: Quest }>(
         </header>
 
         <section className="share-hero">
-          <p className="share-eyebrow">Tonight's food quest</p>
+          <p className="share-eyebrow">
+            {pictureDayLine(
+              quest.outing_date,
+              quest.stops[0]?.time_block_start,
+              new Date(),
+            )}
+          </p>
           <h1 className="share-title">{quest.title}</h1>
           {quest.created_by && (
             <p className="share-byline">Curated by {quest.created_by}</p>
@@ -217,7 +252,7 @@ export const ShareableQuestCard = forwardRef<HTMLDivElement, { quest: Quest }>(
             <div className="share-stat">
               <span className="share-stat-label">Duration</span>
               <span className="share-stat-value">
-                {formatDuration(quest.total_duration_minutes)}
+                {durationText(quest.total_duration_minutes)}
               </span>
             </div>
             <span className="share-stat-divider" />

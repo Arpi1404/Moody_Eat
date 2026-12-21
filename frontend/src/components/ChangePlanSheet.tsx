@@ -8,6 +8,7 @@ import {
 } from '../lib/planOptions'
 import { maxStopsFor } from '../lib/startTime'
 import { BudgetField, OccasionField, StopsField, WhenField } from './PlanFields'
+import { SheetClose, SheetHandle } from './SheetControls'
 
 /** Where the quest is, in words. A "lat,lng" location with no label is the
  * device's position, which is never shown as numbers. */
@@ -99,26 +100,16 @@ export function ChangePlanSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby="change-plan-title"
-        className="sheet change-plan-sheet"
+        className="sheet sheet--foot change-plan-sheet"
         tabIndex={-1}
       >
-        <div className="sheet-handle" aria-hidden />
-        <button
-          type="button"
-          className="sheet-close"
-          aria-label="Close"
-          onClick={onClose}
-          disabled={busy}
-        >
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
-            <path
-              d="M3 3l8 8M11 3l-8 8"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-            />
-          </svg>
-        </button>
+        <SheetHandle
+          className="sheet-handle"
+          onClose={() => {
+            if (!busy) onClose()
+          }}
+        />
+        <SheetClose onClose={onClose} disabled={busy} />
 
         <div className="change-plan-head">
           <h2 id="change-plan-title" className="change-plan-title">
@@ -142,29 +133,31 @@ export function ChangePlanSheet({
           <BudgetField value={budget} onChange={setBudget} />
           <StopsField shown={plan.stops} max={stopsMax} onChange={setStopCount} />
 
-          <button
-            type="submit"
-            className="sheet-submit"
-            disabled={busy || changed.length === 0}
-          >
-            {busy ? (
-              'Finding spots…'
-            ) : (
-              <>
-                Update my quest <span aria-hidden>✦</span>
-              </>
+          <div className="sheet-foot">
+            {error && (
+              <p className="sheet-error" role="alert">
+                {error}
+              </p>
             )}
-          </button>
-          {changed.length === 0 && !busy && (
-            <p className="sheet-hint change-plan-hint">
-              This is the plan you have now. Change something to draw a new one.
-            </p>
-          )}
-          {error && (
-            <p className="sheet-error" role="alert">
-              {error}
-            </p>
-          )}
+            {changed.length === 0 && !busy && (
+              <p className="sheet-hint change-plan-hint">
+                This is the plan you have now. Change something to draw a new one.
+              </p>
+            )}
+            <button
+              type="submit"
+              className="sheet-submit"
+              disabled={busy || changed.length === 0}
+            >
+              {busy ? (
+                'Finding spots…'
+              ) : (
+                <>
+                  Update my quest <span aria-hidden>✦</span>
+                </>
+              )}
+            </button>
+          </div>
           <button
             type="button"
             className="change-plan-cancel"

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { SheetClose, SheetHandle } from '../components/SheetControls'
 import type { JournalEntry } from '../types/journal'
 import type { Quest } from '../types/quest'
 import { RATING_FACES } from '../lib/ratingFaces'
@@ -150,7 +151,8 @@ export function JournalSheet({
         aria-modal="true"
         aria-labelledby="journal-sheet-title"
       >
-        <div className="journal-sheet-handle" aria-hidden />
+        <SheetHandle className="journal-sheet-handle" onClose={onCancel} />
+        <SheetClose onClose={onCancel} />
         <header className="journal-sheet-header">
           <p className="journal-sheet-eyebrow">
             {mode === 'edit' ? 'Edit memory' : 'Quest complete'}
@@ -184,7 +186,7 @@ export function JournalSheet({
 
         <div className="journal-field">
           <label className="journal-upload">
-            <span className="journal-field-label">Photos optional</span>
+            <span className="journal-field-label">Photos (optional)</span>
             <span className="journal-upload-box">
               {processingPhotos ? 'Resizing photos...' : 'Add photos'}
             </span>
@@ -219,7 +221,7 @@ export function JournalSheet({
         </div>
 
         <label className="journal-field">
-          <span className="journal-field-label">One-line note optional</span>
+          <span className="journal-field-label">One-line note (optional)</span>
           <input
             className="journal-note-input"
             value={note}

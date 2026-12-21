@@ -921,6 +921,44 @@ verified in a real browser before push.
       Within a few milliseconds of a quest opening, Back can leave the
       address of the page before in the address bar.
 
+31. **Phones first (Dec 2026).** Most visitors use a phone. A check of every
+    page at 360×640, 390×664 and 430×750, in Chrome and in Safari's engine,
+    found buttons below the screen's edge, hidden messages, panels with no
+    way out, and story pictures without photos on iPhones.
+    - **Panels keep their button on screen.** A panel with `sheet--foot` puts
+      its button, and any message above it, in a foot that stays put while
+      the rest scrolls, on laptops too. Every panel has a bar to pull down
+      and a ✕ (`components/SheetControls.tsx`); the tour closes with "Got it".
+    - **Hover rules only apply with a mouse.** Every `:hover` rule sits inside
+      `@media (hover: hover)`, because on a phone a tapped button otherwise
+      stays highlighted. Put new ones there too.
+    - **Boxes use 16px text**, or an iPhone zooms in when one is tapped.
+    - **On a touch screen nothing puts the cursor in a box by itself**
+      (`lib/touch.ts`): that opens the keyboard over half the planner.
+    - **The story picture is drawn by `lib/cardPicture.ts`**, not by
+      html-to-image's `toPng` or `toBlob`. Safari draws the card before the
+      photos inside it are ready, so its first drawing has empty boxes. The
+      card is drawn again every 0.1 s until no photo box is one flat colour,
+      20 times at most. Check any change to the card in Safari's engine:
+      Chrome never shows the problem.
+    - The card's title gets smaller until all of it fits (40px at least).
+      Its day line comes from `pictureDayLine` in `lib/startTime.ts`.
+    - Durations read "4h 5m" everywhere (`durationText` in `lib/catalogue.ts`),
+      chat previews included (`api/quest-og.js`).
+    - Stopping a quest in progress can be undone for 8 seconds.
+    - A hint waits until the whole button it points at is on screen.
+    - **A built quest's address (`/quest/<id>`) opens only in the browser
+      that built it**: the quest is kept in that browser's storage, and a
+      phone browser's own Share button sends exactly that address. A friend
+      now reads "This link only opens in the browser the quest was made in…"
+      instead of an error. Not fixed yet, and the owner's call: put the plan
+      in the address after `#q=`, or store each quest when it is built
+      (which changes the privacy page's promise).
+    - Left as it is: the home page's slide dots are 24px wide, a few buttons
+      are 40px high, small text on the guides pages has 3.8–4.2:1 contrast,
+      and with text 30% larger two stop names on the home page and the
+      title in a quest's top bar are shortened.
+
 Also merged during this period (by the owner, not this engagement):
 **`51645a2`** — dark editorial share-card redesign PR + `/api/quest-og`
 crawler preview function.
@@ -932,10 +970,13 @@ the first time a rating is confirmed for a quest, replacing the old 👍/👎 `v
 `quest_feedback_message` (quest_id, rating; a message was confirmed, never its
 text), `quest_visit_feedback` (quest_id, rating, with_note; item 25), `custom_quest_created`,
 `build_own_tapped`, `stops_reordered`, `quest_shared` (share_method now
-includes `whatsapp`), `shared_quest_opened` (short_id — recipient opened a
+includes `whatsapp`, and `phone_menu` for "More apps" on touch screens; since
+item 31 Copy link counts only when the link really was copied), `shared_quest_opened` (short_id — recipient opened a
 /q/ link; server-side `views` in the quest store counts the same thing
 without needing the analytics provider), `custom_quest_created` also carries
-`has_creator_name`. Pre-existing funnel
+`has_creator_name`. `quest_stop_undone` (quest_id; item 31). Since item 31
+`hint_shown` counts a hint only once its whole button is on screen, so it
+reads lower than before. Pre-existing funnel
 events unchanged.
 
 ---

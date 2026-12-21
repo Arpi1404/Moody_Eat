@@ -14,9 +14,13 @@ import { OCCASION_LABELS } from './occasions'
 
 // ── Text ──────────────────────────────────────────────────────────────────────
 
+/** "4h", "2h 25m", "45m". Not "2.4h": the stops under it are on the clock. */
 export function durationText(minutes: number): string {
-  const hours = minutes / 60
-  return Number.isInteger(hours) ? `${hours}h` : `${hours.toFixed(1)}h`
+  const total = Math.max(0, Math.round(minutes))
+  const hours = Math.floor(total / 60)
+  const rest = total % 60
+  if (hours === 0) return `${rest}m`
+  return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`
 }
 
 /** The ₹ range per person when the quest has one, else its budget tier. */
