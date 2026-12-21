@@ -180,6 +180,18 @@ class TemplateStop:
     # Places whose name matches are passed over in the same way: for what the
     # primary type cannot tell (Google files a children's park under `park`).
     avoid_names: re.Pattern[str] | None = None
+    # A Text Search phrase to use in place of the first type search, for what a
+    # type cannot say ("quiet", "outdoor seating"). `splurge_phrase` replaces it
+    # on a splurge. See _intent_query in quest_generator.py for when it is used.
+    phrase: str | None = None
+    splurge_phrase: str | None = None
+    # Said of a place the phrase found. No comma: the site splits on ", ".
+    phrase_note: str | None = None
+    # With no phrase results the stop stays empty, instead of being searched
+    # by type: a type search cannot tell a rooftop from a basement.
+    phrase_only: bool = False
+    # Minutes spent here, when not the category's usual time.
+    dwell_min: int | None = None
 
     def suits(self, name: str, primary_type: str | None, types: Iterable[str] | None) -> bool:
         """True when a place is the kind this stop is for."""

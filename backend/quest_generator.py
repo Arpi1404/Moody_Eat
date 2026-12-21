@@ -7,6 +7,7 @@ import math
 import random
 import re
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import NamedTuple
@@ -30,6 +31,7 @@ from models import (
     QuestGenerationRequest,
     Stop,
     StopCategory,
+    StopRef,
     TravelMode,
 )
 from quest_templates import (
@@ -48,7 +50,9 @@ from quest_templates import (
     SPORT,
     SWEET_PRIMARY_TYPES,
     TREAT,
+    DayPlan,
     TemplateStop,
+    for_small_children,
 )
 from services.nearby_places_service import NearbyPlacesService
 from services.place_blurbs_service import generate_quest_narrative
@@ -80,6 +84,14 @@ _DWELL: dict[StopCategory, int] = {
     StopCategory.attraction: 30,
     StopCategory.other:      30,
 }
+
+
+def _stop_minutes(tmpl: TemplateStop) -> int:
+    """How long a planned stop usually takes."""
+    if tmpl.dwell_min is not None:
+        return tmpl.dwell_min
+    return _DWELL.get(tmpl.category, 30)
+
 
 # Longest a stop may be stretched (as a multiple of its default dwell) when the
 # user asks for a longer outing than the stops naturally fill.
@@ -527,9 +539,13 @@ def _quest_title(
     cost: CostEstimate,
     location: str,
     day_part: DayPart,
+    *,
+    name: str | None = None,
 ) -> str:
-    """Base title plus the area, so two quests in the Saved list stay distinct."""
-    base = _TITLES[occasion][cost][_TITLE_ORDER.index(day_part)]
+    """Base title plus the area, so two quests in the Saved list stay distinct.
+
+    `name` is a named plan's own ("Game On"), used as the base when given."""
+    base = name or _TITLES[occasion][cost][_TITLE_ORDER.index(day_part)]
     if _COORDS_RE.match(location):
         return base
     area = location.split(",")[0].strip()
@@ -1106,7 +1122,7 @@ async def _pick_viable_candidate(
         arrive = _add_min(cursor, travel_minutes)
         wait_min = _wait_for_meal_hour(arrive, not_before, max_wait_min)
         start = _add_min(arrive, wait_min)
-        end = _add_min(start, _DWELL.get(tmpl.category, 30))
+        end = _add_min(start, _stop_minutes(tmpl))
 
         mood_rule = _mood_reject_rule(place, occasion, start)
         if mood_rule is not None:
@@ -1205,6 +1221,14 @@ class _CandidatePick(NamedTuple):
 
 def _intent_query(tmpl: TemplateStop, req: QuestGenerationRequest) -> str | None:
     """The Text Search phrase for this stop, or None to search by type."""
+    if tmpl.phrase is not None:
+        # Meals and bars found by phrase cost more than a cheap plan promises
+        # (see _INTENT_QUERIES); cafes and games are priced much alike.
+        if req.cost_estimate == CostEstimate.cheap and tmpl.role in ("meal", "drinks"):
+            return None
+        if req.cost_estimate == CostEstimate.splurge and tmpl.splurge_phrase:
+            return tmpl.splurge_phrase
+        return tmpl.phrase
     if tmpl.role != "meal":
         return None
     meal = "dinner" if tmpl.family is DINNER_FAMILY else "lunch"
@@ -1212,35 +1236,51 @@ def _intent_query(tmpl: TemplateStop, req: QuestGenerationRequest) -> str | None
     return queries.get(req.cost_estimate) if queries else None
 
 
+# Phrase and place type -> what the search found, or None when it failed.
+_IntentMemo = dict[tuple[str, str], list[PlaceItem] | None]
+
+
 async def _intent_candidates(
     service: NearbyPlacesService,
     tmpl: TemplateStop,
     req: QuestGenerationRequest,
     place_type: str,
+    used: set[str],
+    memo: _IntentMemo,
 ) -> list[PlaceItem] | None:
-    """Strong places for a meal from a search by intent, or None when the
+    """Strong places for a stop from a search by intent, or None when the
     stop should search by type as before (no phrase for it, a failed search,
-    or too few usable places)."""
+    or too few usable places).
+
+    `memo` keeps each phrase's answer for the length of one request: plans
+    drawn together often share a phrase, and every search is paid for.
+    """
     query = _intent_query(tmpl, req)
     if query is None:
         return None
-    try:
-        found = await service.search_by_intent(
-            location=req.location,
-            text=query,
-            place_type=place_type,
-            max_distance_m=_INTENT_MAX_DISTANCE_M,
-        )
-    except PlacesProviderError as exc:
-        logger.warning("intent_search_failed err_type=%s", exc.__class__.__name__)
+    if (query, place_type) not in memo:
+        try:
+            memo[(query, place_type)] = await service.search_by_intent(
+                location=req.location,
+                text=query,
+                place_type=place_type,
+                max_distance_m=_INTENT_MAX_DISTANCE_M,
+            )
+        except PlacesProviderError as exc:
+            logger.warning("intent_search_failed err_type=%s", exc.__class__.__name__)
+            memo[(query, place_type)] = None
+    found = memo[(query, place_type)]
+    if found is None:
         return None
     strong = [p for p in found if _is_strong(p)]
     usable = [
         p for p in strong
         if tmpl.suits(p.name, p.primary_type, p.types)
         and p.provider_id not in req.exclude_place_ids
+        and p.provider_id not in used
     ]
-    if len(usable) < _INTENT_MIN_USABLE:
+    # For a mood, one place that fits beats the area's busiest that does not.
+    if len(usable) < (_INTENT_MIN_USABLE if tmpl.phrase is None else 1):
         logger.info(
             "intent_search_fallback role=%s found=%d usable=%d",
             tmpl.role, len(found), len(usable),
@@ -1266,7 +1306,9 @@ async def _fill_stop(
     not_before: time | None,
     max_wait_min: int,
     hours_memo: dict[str, PlaceHours],
+    intent_memo: _IntentMemo,
     avoid_primary: frozenset[str] = frozenset(),
+    must_suit: bool = False,
 ) -> _CandidatePick | None:
     """Pick a place for one stop of the plan, or None when nothing can be found.
 
@@ -1281,7 +1323,9 @@ async def _fill_stop(
 
     Second pass, only when the first finds nothing: any place carrying the
     tag, with the usual last-resort fallbacks. A stop is never left empty for
-    the sake of the first pass.
+    the sake of the first pass, unless it `must_suit` (a named plan's lead
+    stop): then the second pass also takes only places of the right kind (one whose hours are not
+    known, say), and the stop may stay empty.
     """
     pools: dict[str, list[PlaceItem]] = {}
 
@@ -1313,7 +1357,13 @@ async def _fill_stop(
 
     intent_pool: list[PlaceItem] | None = None
     if place_types:
-        intent_pool = await _intent_candidates(service, tmpl, req, place_types[0])
+        intent_pool = await _intent_candidates(
+            service, tmpl, req, place_types[0], used, intent_memo
+        )
+    if tmpl.phrase_only:
+        if intent_pool is None:
+            return None
+        place_types = place_types[:1]
 
     for index, place_type in enumerate(place_types):
         if index == 0 and intent_pool is not None:
@@ -1325,6 +1375,9 @@ async def _fill_stop(
                 p for p in candidates
                 if (p.primary_type or "").casefold() not in avoid_primary
             ]
+        # A soft play centre only admits adults with a child.
+        if tmpl.category == StopCategory.activity and req.occasion != Occasion.family:
+            candidates = [p for p in candidates if not for_small_children(p.name, p.types)]
         pools[place_type] = candidates
         if not candidates:
             logger.info(
@@ -1342,6 +1395,10 @@ async def _fill_stop(
             return picked
 
     for place_type, candidates in pools.items():
+        if must_suit:
+            candidates = [
+                p for p in candidates if tmpl.suits(p.name, p.primary_type, p.types)
+            ]
         if not candidates:
             continue
         picked = await _pick_from(candidates, place_type, strict=False)
@@ -1412,7 +1469,13 @@ def _schedule(
             time_block_end=t_end,
             travel_to_next_minutes=tp[0] if tp else None,
             travel_mode=tp[1] if tp else None,
-            why_this_place=_why(slot.place, cost, slot.dist_from_prev_m),
+            why_this_place=_why(
+                slot.place,
+                cost,
+                slot.dist_from_prev_m,
+                # Only of a place the phrase really found.
+                slot.tmpl.phrase_note if slot.place.intent_rank is not None else None,
+            ),
             est_cost_per_person_min_inr=band.min_inr if band else None,
             est_cost_per_person_max_inr=band.max_inr if band else None,
             price_source=band.source if band else None,
@@ -1572,10 +1635,49 @@ def _meal_can_start(tmpl: TemplateStop, start_min: int, max_wait_min: int) -> bo
 
 # ── Main orchestration ────────────────────────────────────────────────────────
 
+class PlanNotPossible(ValueError):
+    """A named plan whose lead stop cannot be had here, at this time."""
+
+
+@dataclass
+class QuestDraft:
+    """A quest with everything but its opening sentences."""
+
+    quest: Quest
+    # What generate_quest_narrative needs to write them.
+    facts: dict
+
+
 async def assemble_quest(
     req: QuestGenerationRequest,
     service: NearbyPlacesService,
 ) -> Quest:
+    return await finish_quest(await draft_quest(req, service))
+
+
+async def finish_quest(draft: QuestDraft) -> Quest:
+    """Write the quest's opening sentences (a call to the text model)."""
+    narrative = await generate_quest_narrative(**draft.facts)
+    return draft.quest.model_copy(update={"narrative": narrative})
+
+
+async def draft_quest(
+    req: QuestGenerationRequest,
+    service: NearbyPlacesService,
+    *,
+    plan_for: Callable[[DayPart], tuple[DayPlan, str] | None] | None = None,
+    taken: frozenset[str] = frozenset(),
+    intent_memo: _IntentMemo | None = None,
+) -> QuestDraft:
+    """Choose the places and times of a quest.
+
+    `plan_for` gives the plan and its name for the time of day, in place of
+    the occasion's usual one. Such a plan is only worth having with its lead
+    stop (the first of `keep`): without it, PlanNotPossible is raised.
+    `taken`: places never used, because another plan offered beside this one
+    has them.
+    """
+    intent_memo = {} if intent_memo is None else intent_memo
     if req.stop_count is not None:
         wanted = req.stop_count
     elif req.duration_hours is not None and req.duration_hours >= _LONG_QUEST_HOURS:
@@ -1623,7 +1725,16 @@ async def assemble_quest(
                 start_hm = (moved // 60, moved % 60)
 
     plan_part = _plan_day_part(req, start_hm)
-    plan = PLANS[req.occasion][plan_part]
+    plan_name: str | None = None
+    lead: TemplateStop | None = None
+    if plan_for is None:
+        plan = PLANS[req.occasion][plan_part]
+    else:
+        named = plan_for(plan_part)
+        if named is None:
+            raise PlanNotPossible("no plan at this time of day")
+        plan, plan_name = named
+        lead = plan.keep[0]
     meal_hour = _MEAL_NOT_BEFORE.get(plan_part)
     meal_not_before = time(*meal_hour) if meal_hour is not None else None
     # A plan that opens with the meal starts at the meal hour: a one-stop
@@ -1637,11 +1748,13 @@ async def assemble_quest(
         shift = (meal_hour[0] * 60 + meal_hour[1]) - (start_hm[0] * 60 + start_hm[1])
         if req.start_time is not None and shift > _MEAL_LED_MAX_SHIFT_MIN:
             short = False
+            if lead is not None:
+                raise PlanNotPossible("the meal is too far from the chosen start")
             template = plan.stops(wanted, short=False)
         if template and template[0].role == "meal":
             start_hm = max(start_hm, meal_hour)
 
-    used_ids: set[str] = set()
+    used_ids: set[str] = set(taken)
     seen_ids = frozenset(req.exclude_place_ids)
     slots: list[_Slot] = []
     hours_memo: dict[str, PlaceHours] = {}
@@ -1677,6 +1790,8 @@ async def assemble_quest(
         except Exception as exc:
             logger.warning("weather_check_failed err_type=%s", exc.__class__.__name__)
     outdoor_skipped = False
+    if lead is not None and rain_risk and OUTDOOR_TYPES.issuperset(lead.places_types):
+        raise PlanNotPossible("rain is likely")
     # Meal stops left out because the clock was wrong for them. Tried again,
     # at whatever time it is, only if nothing else could be placed at all:
     # a sparse area's one restaurant at 17:30 beats no plan.
@@ -1738,7 +1853,9 @@ async def assemble_quest(
                 not_before=not_before,
                 max_wait_min=max_wait_min,
                 hours_memo=hours_memo,
+                intent_memo=intent_memo,
                 avoid_primary=avoid,
+                must_suit=lead is not None and tmpl == lead,
             )
 
         start_min = _minutes(cursor)
@@ -1768,7 +1885,7 @@ async def assemble_quest(
             tmpl=tmpl,
             place=place,
             dist_from_prev_m=picked.dist_from_prev_m,
-            dwell_min=_DWELL.get(tmpl.category, 30),
+            dwell_min=_stop_minutes(tmpl),
             start=picked.start,
             end=picked.end,
         ))
@@ -1778,7 +1895,9 @@ async def assemble_quest(
         return True
 
     for tmpl in template:
-        await _place_stop(tmpl)
+        placed = await _place_stop(tmpl)
+        if not placed and lead is not None and tmpl == lead:
+            raise PlanNotPossible(f"nothing found for the lead stop ({tmpl.role})")
 
     # A stop that could not be filled is made up from the plan's spares (what
     # a longer version of the same outing would have added), so that ordering
@@ -1839,14 +1958,14 @@ async def assemble_quest(
         for slot, s in zip(slots, stops)
     ]
     day_part = _spoken_day_part(req, start_hm)
-    narrative = await generate_quest_narrative(
-        location=where,
-        occasion=req.occasion.value,
-        cost_estimate=req.cost_estimate.value,
-        people=req.people,
-        stop_summaries=stop_summaries,
-        day_part=day_part.value,
-    )
+    facts = {
+        "location": where,
+        "occasion": req.occasion.value,
+        "cost_estimate": req.cost_estimate.value,
+        "people": req.people,
+        "stop_summaries": stop_summaries,
+        "day_part": day_part.value,
+    }
 
     # Total quest duration: first stop start → last stop end (crossing midnight handled)
     first_min = stops[0].time_block_start.hour * 60 + stops[0].time_block_start.minute
@@ -1855,12 +1974,15 @@ async def assemble_quest(
         last_min += 24 * 60  # crossed midnight
     total_duration_minutes = last_min - first_min
 
-    return Quest(
+    # A named plan is pictured by what it is named for, not by the lunch before.
+    lead_at = next((i for i, slot in enumerate(slots) if slot.tmpl == lead), None)
+    quest = Quest(
         title=_quest_title(
             req.occasion,
             req.cost_estimate,
             (req.location_label or "").strip() or req.location,
             day_part,
+            name=plan_name,
         ),
         occasion=req.occasion,
         stops=stops,
@@ -1874,7 +1996,13 @@ async def assemble_quest(
             else None
         ),
         origin="generated",
-        narrative=narrative,
+        narrative="",
+        photo_stop=(
+            StopRef(stop_index=lead_at, place_id=stops[lead_at].place.provider_id)
+            if lead_at is not None
+            else None
+        ),
         outing_date=plan_day,
         start_note=start_note,
     )
+    return QuestDraft(quest=quest, facts=facts)

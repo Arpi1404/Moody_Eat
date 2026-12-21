@@ -1,3 +1,4 @@
+import { usePageTitle } from '../hooks/usePageTitle'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useJournal } from '../hooks/useJournal'
@@ -184,6 +185,7 @@ function JournalCard({
 }
 
 export function JournalPage() {
+  usePageTitle('Journal')
   const { entries, updateEntry, removeEntry } = useJournal()
   const [loading, setLoading] = useState(true)
   const [editingEntry, setEditingEntry] = useState<JournalEntry | null>(null)

@@ -3,11 +3,18 @@ import type { QuestGenerationRequest } from '../types/quest'
 import {
   type PlanChange,
   changedFields,
+  changedRequest,
   choiceFromRequest,
   resolvePlan,
 } from '../lib/planOptions'
 import { maxStopsFor } from '../lib/startTime'
-import { BudgetField, OccasionField, StopsField, WhenField } from './PlanFields'
+import {
+  BudgetField,
+  MoodField,
+  OccasionField,
+  StopsField,
+  WhenField,
+} from './PlanFields'
 
 /** Where the quest is, in words. A "lat,lng" location with no label is the
  * device's position, which is never shown as numbers. */
@@ -42,6 +49,7 @@ export function ChangePlanSheet({
   // Read once, when the sheet opens: the answers this quest was made with.
   const [initial] = useState(() => choiceFromRequest(new Date(), request))
   const [occasion, setOccasion] = useState(initial.occasion)
+  const [mood, setMood] = useState(initial.mood)
   const [budget, setBudget] = useState(initial.budget)
   const [stopCount, setStopCount] = useState(initial.stopCount)
   const [startChoice, setStartChoice] = useState(initial.start)
@@ -71,6 +79,7 @@ export function ChangePlanSheet({
   const now = new Date()
   const plan = resolvePlan(now, {
     occasion,
+    mood,
     budget,
     stopCount,
     start: startChoice,
@@ -82,7 +91,7 @@ export function ChangePlanSheet({
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault()
     if (busy || changed.length === 0) return
-    onSubmit({ ...request, ...plan.fields }, changed)
+    onSubmit(changedRequest(request, plan.fields), changed)
   }
 
   return (
@@ -138,6 +147,7 @@ export function ChangePlanSheet({
 
         <form className="sheet-fields" onSubmit={handleSubmit}>
           <OccasionField value={occasion} onChange={setOccasion} />
+          <MoodField occasion={occasion} value={mood} onChange={setMood} />
           <WhenField now={now} start={plan.start} onChange={setStartChoice} />
           <BudgetField value={budget} onChange={setBudget} />
           <StopsField shown={plan.stops} max={stopsMax} onChange={setStopCount} />

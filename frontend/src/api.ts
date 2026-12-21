@@ -1,5 +1,13 @@
+import { swapReason } from './lib/swapReasons'
 import { TooManyQuestsError } from './lib/tooManyQuests'
-import type { Quest, StopAlternative, StopKind } from './types/quest'
+import type {
+  Quest,
+  QuestGenerationRequest,
+  QuestOption,
+  StopAlternative,
+  StopKind,
+  StopSearch,
+} from './types/quest'
 
 const DEFAULT_BASE = 'http://127.0.0.1:8000'
 
@@ -7,48 +15,56 @@ export function getApiBase(): string {
   return import.meta.env.VITE_API_BASE_URL ?? DEFAULT_BASE
 }
 
-export async function generateQuest(payload: {
-  /** Typed area, or "lat,lng" when the device's position is used. */
-  location: string
-  /** Readable area for a "lat,lng" location — names the quest, display only. */
-  location_label?: string
-  occasion: string
-  cost_estimate: string
-  people: number
-  /** Legacy dwell-scaling knob; omit so stops keep their natural pace. */
-  duration_hours?: number
-  /** Shuffles near-tied picks; omit for the deterministic best plan. */
-  variety_seed?: number
-  /** 1–4 stops; omit for the default (2). */
-  stop_count?: number
-  /** When the outing starts; omit for the occasion's default start time. */
-  day_part?: string
-  /** Recently seen places to avoid (soft — never at the cost of a stop). */
-  exclude_place_ids?: string[]
-  /** The day, "YYYY-MM-DD", within the coming week. Omit for today. */
-  start_date?: string
-  /** "HH:MM", 07:00–22:00, local to the place. Wins over day_part. */
-  start_time?: string
-}): Promise<Quest> {
-  const res = await fetch(`${getApiBase()}/api/quest/generate`, {
+async function postPlan(
+  route: 'generate' | 'options',
+  request: QuestGenerationRequest,
+): Promise<Response> {
+  const res = await fetch(`${getApiBase()}/api/quest/${route}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(request),
+  }).catch(() => {
+    throw new Error("Couldn't reach MoodyEat. Check your connection and try again.")
   })
   if (res.status === 429) {
     const data = await res.json().catch(() => null)
     throw new TooManyQuestsError(data?.retry_after_seconds)
   }
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}))
-    const detail =
-      typeof data.detail === 'string'
-        ? data.detail
-        : (data.detail as { message?: string })?.message ??
-          'Could not generate quest.'
-    throw new Error(detail)
-  }
+  return res
+}
+
+async function planError(res: Response): Promise<Error> {
+  const data = await res.json().catch(() => ({}))
+  const detail =
+    typeof data.detail === 'string'
+      ? data.detail
+      : (data.detail as { message?: string })?.message ??
+        'Could not generate quest.'
+  return new Error(detail)
+}
+
+/** One quest. */
+export async function generateQuest(
+  request: QuestGenerationRequest,
+): Promise<Quest> {
+  const res = await postPlan('generate', request)
+  if (!res.ok) throw await planError(res)
   return res.json()
+}
+
+/** Up to three plans to choose from, each a different sort of outing. The
+ * site can go out before the server does: until then there is one plan. */
+export async function generateQuestOptions(
+  request: QuestGenerationRequest,
+): Promise<QuestOption[]> {
+  const res = await postPlan('options', request)
+  if (res.status === 404 || res.status === 405) {
+    const quest = await generateQuest(request)
+    return [{ mood: null, idea: null, name: quest.title, line: '', quest }]
+  }
+  if (!res.ok) throw await planError(res)
+  const data = (await res.json()) as { options: QuestOption[] }
+  return data.options
 }
 
 /** Store a quest server-side for short-link sharing. Returns the short id. */
@@ -113,9 +129,11 @@ async function fetchStopOptions(
   quest: Quest,
   stopIndex: number,
   route: 'alternatives' | 'additions',
-  kind: StopKind | null,
+  search: StopSearch,
 ): Promise<StopAlternative[]> {
-  const query = kind ? `?kind=${kind}` : ''
+  const reason = swapReason(search)?.key
+  const kind = reason || search === 'similar' ? null : search
+  const query = reason ? `?reason=${reason}` : kind ? `?kind=${kind}` : ''
   const res = await fetch(
     `${getApiBase()}/api/quest/${quest.id}/stop/${stopIndex}/${route}${query}`,
     {
@@ -138,20 +156,26 @@ async function fetchStopOptions(
   }
   const options: StopAlternative[] = await res.json()
   // Without the echo these are the old same-type results: showing them under
-  // the chosen kind would mislabel them.
-  if (kind && options.some((option) => option.kind !== kind)) {
+  // the chosen kind or reason would mislabel them.
+  if (
+    options.some(
+      (option) =>
+        (kind && option.kind !== kind) || (reason && option.reason !== reason),
+    )
+  ) {
     throw new Error(NOT_AVAILABLE_YET)
   }
   return options
 }
 
-/** Replacements for a stop: the same type as now, or of `kind`. */
+/** Replacements for a stop: more of the same, a kind, or what a reason calls
+ * for. */
 export function fetchStopAlternatives(
   quest: Quest,
   stopIndex: number,
-  kind: StopKind | null = null,
+  search: StopSearch = 'similar',
 ): Promise<StopAlternative[]> {
-  return fetchStopOptions(quest, stopIndex, 'alternatives', kind)
+  return fetchStopOptions(quest, stopIndex, 'alternatives', search)
 }
 
 /** Places of one kind that could be added right after a stop. */

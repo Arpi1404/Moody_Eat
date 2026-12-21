@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { keepInStorage } from '../lib/questStorage'
 import type { JournalEntry } from '../types/journal'
 
 const STORAGE_KEY = 'moodyeat:journal'
@@ -38,12 +39,7 @@ function readJournal(): JournalEntry[] {
 }
 
 function writeJournal(next: JournalEntry[]): boolean {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-  } catch {
-    return false
-  }
-
+  if (!keepInStorage(STORAGE_KEY, JSON.stringify(next))) return false
   inMemoryCache = next
   for (const listener of listeners) listener(next)
   return true

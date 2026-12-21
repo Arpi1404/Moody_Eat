@@ -3,7 +3,8 @@
 // the same choices always make the same request.
 // Pure functions of a clock, so `npm test` can check them.
 
-import type { QuestGenerationRequest } from '../types/quest'
+import type { Mood, QuestGenerationRequest } from '../types/quest'
+import { DEFAULT_MOOD } from './moods'
 import type { OccasionKey } from './occasions'
 import {
   DAY_PART_START,
@@ -60,6 +61,7 @@ export const PEOPLE_BY_OCCASION: Record<OccasionKey, number> = {
 
 export interface PlanChoice {
   occasion: OccasionKey
+  mood: Mood
   budget: Budget
   stopCount: number
   /** null = the occasion's usual start, today (or tomorrow once it is past). */
@@ -71,6 +73,7 @@ export type PlanFields = Required<
   Pick<
     QuestGenerationRequest,
     | 'occasion'
+    | 'mood'
     | 'cost_estimate'
     | 'people'
     | 'stop_count'
@@ -117,6 +120,7 @@ export function resolvePlan(now: Date, choice: PlanChoice): ResolvedPlan {
     stops,
     fields: {
       occasion: choice.occasion,
+      mood: choice.mood,
       cost_estimate: choice.budget,
       people: PEOPLE_BY_OCCASION[choice.occasion],
       stop_count: stops,
@@ -156,6 +160,7 @@ export function choiceFromRequest(
   const wanted = request.stop_count ?? DEFAULT_STOPS
   return {
     occasion,
+    mood: request.mood ?? DEFAULT_MOOD,
     budget: request.cost_estimate,
     stopCount: Math.max(MIN_STOPS, Math.min(MAX_STOPS, Math.round(wanted))),
     start: keepStartValid(now, {
@@ -166,7 +171,7 @@ export function choiceFromRequest(
 }
 
 /** The parts of a plan a person can change after the fact. */
-export type PlanChange = 'occasion' | 'when' | 'budget' | 'stops'
+export type PlanChange = 'occasion' | 'mood' | 'when' | 'budget' | 'stops'
 
 /** Which parts of `next` differ from the request the quest on screen came
  * from. Empty when asking again would draw the same plan. */
@@ -176,6 +181,7 @@ export function changedFields(
 ): PlanChange[] {
   const changed: PlanChange[] = []
   if (next.occasion !== request.occasion) changed.push('occasion')
+  if (next.mood !== (request.mood ?? DEFAULT_MOOD)) changed.push('mood')
   if (
     next.start_time !== request.start_time ||
     next.start_date !== request.start_date
@@ -187,6 +193,19 @@ export function changedFields(
     changed.push('stops')
   }
   return changed
+}
+
+/** The request for a changed plan. Another budget or number of stops is still
+ * the same sort of outing, so a named plan is kept; anything else lets go of
+ * it, and the server picks what suits. */
+export function changedRequest(
+  request: QuestGenerationRequest,
+  next: PlanFields,
+): QuestGenerationRequest {
+  const sameOuting = changedFields(request, next).every(
+    (change) => change === 'budget' || change === 'stops',
+  )
+  return { ...request, ...next, idea: sameOuting ? request.idea : undefined }
 }
 
 /** The note for a plan that came back with fewer stops than were asked for.

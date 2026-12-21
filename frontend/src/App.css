@@ -349,9 +349,7 @@
   background: var(--surface);
   color: var(--text-h);
   text-align: center;
-  box-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.24),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  box-shadow: var(--shadow-card);
 }
 
 .state-card--loading {
@@ -408,6 +406,9 @@
   font-size: 17px;
   line-height: 1.25;
   font-weight: 800;
+  /* Also when it is the page's h1, which is set tighter. */
+  font-family: var(--sans);
+  letter-spacing: normal;
 }
 
 .state-description {
@@ -444,16 +445,16 @@
   border-color: rgba(248, 113, 113, 0.32);
 }
 
-.state-card--error .state-icon {
-  background: rgba(248, 113, 113, 0.13);
-  color: #fecaca;
-}
-
+/* Same colours as everything else: pale red on white could not be read. */
 .state-card--error .state-action {
   margin-top: 18px;
-  border-color: rgba(248, 113, 113, 0.5);
-  background: rgba(248, 113, 113, 0.14);
-  color: #fecaca;
+  min-height: 44px;
+  padding: 10px 22px;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
 }
 
 .results-label {
@@ -6377,17 +6378,6 @@ a.explore-edit-filters {
   transform: scale(1.04);
 }
 
-.saved-card-image--fallback {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.saved-card-image--fallback span {
-  font-size: 36px;
-  opacity: 0.55;
-}
-
 .saved-card-body {
   display: flex;
   flex-direction: column;
@@ -7997,10 +7987,45 @@ a.explore-edit-filters {
   display: block;
 }
 
-/* No photo of the place: the occasion's own picture, toned down. */
-.quest-photo--fallback {
-  opacity: 0.7;
-  filter: saturate(0.8);
+/* On a picture that is not of the place itself. */
+.example-tag {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(28, 19, 16, 0.62);
+  color: #fff;
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+/* The stop card has its Swap and arrow buttons on the right. */
+.qp-stop-hero .example-tag {
+  right: auto;
+  left: 8px;
+}
+
+.swap-alt-example {
+  position: relative;
+  flex: 0 0 64px;
+  height: 64px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.swap-alt-example > span {
+  position: absolute;
+  inset: auto 0 0;
+  background: rgba(28, 19, 16, 0.62);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 16px;
+  text-align: center;
 }
 
 .quest-stops {
@@ -8691,4 +8716,297 @@ button.hero-plan:focus-visible,
   .home-contact {
     display: none;
   }
+}
+
+/* ── Mood, more options (planner sheet) ─────────────────────────────────── */
+
+.sheet-pill-row--wrap {
+  flex-wrap: wrap;
+}
+
+.sheet-pill-row--wrap .sheet-pill {
+  flex: 1 1 auto;
+}
+
+.sheet-more-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-h);
+  cursor: pointer;
+  list-style: none;
+}
+
+.sheet-more-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.sheet-more-toggle::before {
+  content: '+';
+  width: 18px;
+  color: var(--accent);
+}
+
+.sheet-more[open] .sheet-more-toggle::before {
+  content: '−';
+}
+
+.sheet-more-now {
+  margin-left: auto;
+  font-weight: 400;
+  color: var(--text);
+}
+
+.sheet-more-toggle:focus-visible,
+.swap-reason:focus-visible,
+.swap-kinds-toggle:focus-visible,
+.plan-option:focus-visible,
+.choose-more:focus-visible,
+.choose-restart:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── Choosing between plans ─────────────────────────────────────────────── */
+
+.choose-page {
+  min-height: 100dvh;
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: clamp(24px, 5vw, 56px) clamp(16px, 4vw, 48px)
+    calc(96px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  text-align: left;
+}
+
+.choose-title {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(28px, 5vw, 40px);
+  line-height: 1.15;
+  color: var(--text-h);
+}
+
+.choose-sub {
+  max-width: 56ch;
+  margin: 10px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.plan-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+  transition: opacity 0.2s ease;
+}
+
+.plan-options[aria-busy='true'] {
+  opacity: 0.5;
+}
+
+.plan-option-item {
+  display: flex;
+  min-width: 0;
+}
+
+.plan-option {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  font-family: var(--sans);
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+  overflow: hidden;
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.plan-option:hover {
+  border-color: var(--accent-border);
+  box-shadow: var(--shadow-hover);
+}
+
+.plan-option-photo {
+  position: relative;
+  flex: 0 0 auto;
+  width: 100%;
+  height: 120px;
+  background: var(--border);
+}
+
+.plan-option-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 16px 16px;
+}
+
+.plan-option-name {
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text-h);
+}
+
+.plan-option-line {
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.plan-option-stops {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.plan-option-stop {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.plan-option-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-option-place {
+  font-weight: 600;
+  color: var(--text-h);
+  overflow-wrap: anywhere;
+}
+
+.plan-option-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: auto;
+  padding-top: 8px;
+  font-size: 13px;
+}
+
+.plan-option-go {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.choose-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.choose-more {
+  min-height: 48px;
+  padding: 12px 24px;
+  border: 1.5px solid var(--accent);
+  border-radius: 999px;
+  background: transparent;
+  font-family: var(--sans);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.choose-more:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.choose-restart {
+  padding: 12px;
+  font-size: 14px;
+  color: var(--text);
+}
+
+@media (min-width: 820px) {
+  .plan-options {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+
+  .plan-option-photo {
+    height: 168px;
+  }
+}
+
+/* ── What was off about a stop ──────────────────────────────────────────── */
+
+.swap-reason-grid {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.swap-reason {
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-h);
+  cursor: pointer;
+}
+
+/* Three reasons: the last one takes the whole row. */
+.swap-reason:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.swap-reason--active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.swap-kinds-toggle {
+  flex: 0 0 auto;
+  align-self: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* The build-your-own page is a column: without this the link fills the row. */
+.cq-inner > .qp-back-link {
+  align-self: flex-start;
 }

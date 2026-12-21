@@ -45,6 +45,26 @@ export async function encodeQuestForUrl(quest: Quest): Promise<string> {
   return `d${bytesToBase64Url(packed)}`
 }
 
+/** Whether a quest out of a link has what the page needs to show it. A link
+ * cut short by a chat app, or made by hand, may not. */
+function isReadable(quest: Quest | null): quest is Quest {
+  return (
+    typeof quest?.id === 'string' &&
+    typeof quest.title === 'string' &&
+    Number.isFinite(quest.total_duration_minutes) &&
+    Array.isArray(quest.stops) &&
+    quest.stops.length > 0 &&
+    quest.stops.every(
+      (stop) =>
+        typeof stop?.place?.name === 'string' &&
+        Number.isFinite(stop.place.lat) &&
+        Number.isFinite(stop.place.lng) &&
+        typeof stop.time_block_start === 'string' &&
+        typeof stop.time_block_end === 'string',
+    )
+  )
+}
+
 /** Decode a fragment payload produced by encodeQuestForUrl. Null when invalid. */
 export async function decodeQuestFromUrl(payload: string): Promise<Quest | null> {
   try {
@@ -59,9 +79,8 @@ export async function decodeQuestFromUrl(payload: string): Promise<Quest | null>
     } else {
       return null
     }
-    const quest = JSON.parse(new TextDecoder().decode(json)) as Quest
-    if (typeof quest.id !== 'string' || !Array.isArray(quest.stops)) return null
-    return quest
+    const quest = JSON.parse(new TextDecoder().decode(json)) as Quest | null
+    return isReadable(quest) ? quest : null
   } catch {
     return null
   }

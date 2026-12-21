@@ -16,30 +16,58 @@ import {
 } from '../lib/catalogue'
 import { closedTodayLine, notOnLine } from '../lib/closedDays'
 import { OCCASION_LABELS, occasionPhoto } from '../lib/occasions'
+import { stopPicture } from '../lib/pictures'
 import type { Quest, Weekday } from '../types/quest'
 
-/** The quest's lead photo, or the occasion's own picture when there is none.
+/** Says that a picture is not of the place itself. */
+export function ExampleTag() {
+  return <span className="example-tag">Example photo</span>
+}
+
+/** The quest's lead photo. Without one: `picture`, else a picture of the sort
+ * of place it leads with, else the occasion's own.
  *
  * The preview and the card ask for the same address, so a quest shown in both
  * places costs one photo request. */
-function QuestPhoto({ quest, eager = false }: { quest: Quest; eager?: boolean }) {
-  const placeId = leadStop(quest)?.place.provider_id
+export function QuestPhoto({
+  quest,
+  eager = false,
+  picture = null,
+}: {
+  quest: Quest
+  eager?: boolean
+  picture?: string | null
+}) {
+  const lead = leadStop(quest)
+  const placeId = lead?.place.provider_id
   const src = placeId
     ? `${getApiBase()}/api/places/photo?place_id=${encodeURIComponent(placeId)}&max_width=800`
     : ''
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const fallback = !src || failedSrc === src
 
+  const stand =
+    picture ??
+    (lead &&
+      stopPicture({
+        category: lead.category,
+        primaryType: lead.place.primary_type,
+      })) ??
+    occasionPhoto(quest.occasion)
+
   return (
-    // Decorative: the button's label already says what the quest is.
-    <img
-      className={fallback ? 'quest-photo quest-photo--fallback' : 'quest-photo'}
-      src={fallback ? occasionPhoto(quest.occasion) : src}
-      alt=""
-      loading={eager ? 'eager' : 'lazy'}
-      decoding="async"
-      onError={() => setFailedSrc(src)}
-    />
+    <>
+      {/* Decorative: the button's label already says what the quest is. */}
+      <img
+        className="quest-photo"
+        src={fallback ? stand : src}
+        alt=""
+        loading={eager ? 'eager' : 'lazy'}
+        decoding="async"
+        onError={() => setFailedSrc(src)}
+      />
+      {fallback && <ExampleTag />}
+    </>
   )
 }
 

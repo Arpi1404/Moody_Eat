@@ -13,12 +13,14 @@ from deps import get_nearby_places_service, get_places_provider
 from models import (
     ALLOWED_NEARBY_TYPES,
     COURT_TYPES,
+    CostEstimate,
     FILM_MINUTES,
     PLACE_ID_PATTERN,
     PLAY_TYPES,
     STOP_KIND_SEARCHES,
     LocationSuggestion,
     LocationSuggestionsResponse,
+    Mood,
     NameSearchRequest,
     NearbyPlacesRequest,
     NearbyPlacesResponse,
@@ -29,6 +31,7 @@ from models import (
     Quest,
     QuestFeedback,
     QuestGenerationRequest,
+    QuestOptionsResponse,
     Stop,
     StopAlternative,
     StopCategory,
@@ -38,10 +41,12 @@ from models import (
     StoredQuestStats,
     SuggestionLocation,
     SwapEvent,
+    SwapReason,
 )
 from quest_store import fetch_quest, store_quest
 from feedback_store import save_feedback
 from swap_log import record_swap
+from swap_reasons import ReasonSearch, reason_search
 from price_inference import CostBand, estimate_cost_band
 from quest_generator import (
     _DWELL,
@@ -54,6 +59,7 @@ from quest_generator import (
     assemble_quest,
     haversine_m,
 )
+from quest_options import quest_options
 from quest_templates import (
     CAFE,
     DESSERT,
@@ -143,6 +149,53 @@ async def _search_around(
         raise _provider_http_error(exc) from exc
 
 
+# How far from the stop before it a replacement found by phrase may be: the
+# reach of the search by type.
+_PHRASE_SWAP_DISTANCE_M = 3_000.0
+
+
+async def _search_by_phrase(
+    service: NearbyPlacesService, anchor: PlaceItem, wanted: ReasonSearch
+) -> list[PlaceItem]:
+    """The one paid search behind a swap that gave a reason."""
+    try:
+        return await service.search_by_intent(
+            location=f"{anchor.lat},{anchor.lng}",
+            text=wanted.phrase or "",
+            place_type=wanted.places_type,
+            max_distance_m=_PHRASE_SWAP_DISTANCE_M,
+        )
+    except PlacesProviderError as exc:
+        raise _provider_http_error(exc) from exc
+
+
+def _for_this_company(
+    places: list[PlaceItem], category: StopCategory, occasion: Occasion
+) -> list[PlaceItem]:
+    """A soft play centre only admits adults with a child, whichever search
+    it turned up in: several are filed under bowling."""
+    if category != StopCategory.activity or occasion == Occasion.family:
+        return places
+    return [p for p in places if not for_small_children(p.name, p.types)]
+
+
+def _meeting_reason(
+    places: list[PlaceItem], wanted: ReasonSearch, original: Stop
+) -> list[PlaceItem]:
+    """Places that really are the change that was asked for."""
+    if wanted.other_types_only and original.place.primary_type:
+        places = [p for p in places if p.primary_type != original.place.primary_type]
+    if wanted.dearer_only:
+        now = _band_midpoint(estimate_cost_band(original.place))
+        if now is not None:
+            places = [
+                p
+                for p in places
+                if (price := _band_midpoint(estimate_cost_band(p))) is None or price > now
+            ]
+    return places
+
+
 def _not_in_quest(places: list[PlaceItem], quest: Quest) -> list[PlaceItem]:
     """Places the quest does not already visit, matched by id or name and address."""
     used_provider_ids = {s.place.provider_id for s in quest.stops if s.place.provider_id}
@@ -176,6 +229,7 @@ def _best_first(
     anchor: PlaceItem,
     places_type: str,
     wanted: TemplateStop | None,
+    cost: CostEstimate | None = None,
 ) -> None:
     """Sort places for one stop: the wanted kind first, then by score.
 
@@ -190,7 +244,7 @@ def _best_first(
             and not wanted.suits(place.name, place.primary_type, place.types),
             -_score(
                 place,
-                quest.total_cost_estimate,
+                cost or quest.total_cost_estimate,
                 anchor.lat,
                 anchor.lng,
                 popularity_cap=popularity_cap,
@@ -270,16 +324,34 @@ async def generate_quest(
     payload: QuestGenerationRequest,
     service: NearbyPlacesService = Depends(get_nearby_places_service),
 ) -> Quest:
+    """One quest. With a mood (or a named plan to draw again), the best plan
+    for it; without, the occasion's usual plan."""
     try:
+        if payload.mood is not None or payload.idea is not None:
+            return (await quest_options(payload, service, count=1))[0].quest
         return await assemble_quest(payload, service)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail={"message": str(exc)}) from exc
     except PlacesProviderError as exc:
-        status_code, message = map_provider_error(exc)
-        detail: dict[str, object] = {"message": message}
-        if exc.provider_status:
-            detail["provider_status"] = exc.provider_status
-        raise HTTPException(status_code=status_code, detail=detail) from exc
+        raise _provider_http_error(exc) from exc
+
+
+@router.post("/api/quest/options", response_model=QuestOptionsResponse)
+async def generate_quest_options(
+    payload: QuestGenerationRequest,
+    service: NearbyPlacesService = Depends(get_nearby_places_service),
+) -> QuestOptionsResponse:
+    """Up to three plans to choose from, each a different sort of outing."""
+    try:
+        options = await quest_options(
+            payload.model_copy(update={"mood": payload.mood or Mood.surprise, "idea": None}),
+            service,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail={"message": str(exc)}) from exc
+    except PlacesProviderError as exc:
+        raise _provider_http_error(exc) from exc
+    return QuestOptionsResponse(options=options)
 
 
 # A 4-stop quest serializes to ~6 KB; the cap only exists so the public
@@ -408,16 +480,31 @@ async def stop_alternatives(
     stop_index: int,
     payload: Quest,
     chosen_kind: StopKind | None = Query(default=None, alias="kind"),
+    reason: SwapReason | None = Query(default=None),
     service: NearbyPlacesService = Depends(get_nearby_places_service),
 ) -> list[StopAlternative]:
-    """Replacements for one stop: the same type as it is now, or `?kind=`."""
+    """Replacements for one stop: the same type as it is now, `?kind=`, or
+    what `?reason=` says was wrong with it."""
+    if chosen_kind is not None and reason is not None:
+        raise HTTPException(
+            status_code=422, detail={"message": "Give a kind or a reason, not both."}
+        )
     if payload.id != quest_id:
         raise HTTPException(status_code=422, detail={"message": "Quest id does not match request body."})
     if stop_index < 0 or stop_index >= len(payload.stops):
         raise HTTPException(status_code=404, detail={"message": "Stop index not found."})
 
     original = payload.stops[stop_index]
-    if chosen_kind is None:
+    by_reason: ReasonSearch | None = None
+    if reason is not None:
+        by_reason = reason_search(reason, original, payload.occasion)
+        if by_reason is None:
+            raise HTTPException(
+                status_code=422,
+                detail={"message": "That does not apply to this stop. Try another reason."},
+            )
+        places_type, category = by_reason.places_type, by_reason.category
+    elif chosen_kind is None:
         places_type = _stop_category_for_places(original)
         category = original.category
     else:
@@ -429,23 +516,39 @@ async def stop_alternatives(
     # first stop, anchor the search to the stop being replaced as the closest proxy.
     anchor_place = previous_stop.place if previous_stop is not None else original.place
 
-    result = await _search_around(service, anchor_place.lat, anchor_place.lng, places_type)
-    candidates = _not_in_quest(result.places, payload)
-    # A soft play centre only admits adults with a child.
-    if chosen_kind is None and places_type == "amusement_center" and payload.occasion != Occasion.family:
-        candidates = [p for p in candidates if not for_small_children(p.name, p.types)]
-    # With no kind chosen, more of what the stop already was.
-    wanted = (
-        _swap_kind(original, places_type, payload.occasion)
-        if chosen_kind is None
-        else _KIND_STOPS[chosen_kind]
+    if by_reason is not None and by_reason.phrase is not None:
+        found = await _search_by_phrase(service, anchor_place, by_reason)
+    else:
+        found = (
+            await _search_around(service, anchor_place.lat, anchor_place.lng, places_type)
+        ).places
+    candidates = _for_this_company(_not_in_quest(found, payload), category, payload.occasion)
+    if by_reason is not None:
+        candidates = _meeting_reason(candidates, by_reason, original)
+        wanted = by_reason.wanted
+    elif chosen_kind is None:
+        # With no kind chosen, more of what the stop already was.
+        wanted = _swap_kind(original, places_type, payload.occasion)
+    else:
+        wanted = _KIND_STOPS[chosen_kind]
+    _best_first(
+        candidates,
+        payload,
+        anchor_place,
+        places_type,
+        wanted,
+        # Asked for something fancier, a higher price is the point.
+        CostEstimate.splurge if reason == SwapReason.fancier else None,
     )
-    _best_first(candidates, payload, anchor_place, places_type, wanted)
 
     original_dwell = _minutes_between(original.time_block_start, original.time_block_end)
     if original_dwell <= 0:
         original_dwell = _DWELL.get(original.category, 30)
-    dwell = _swap_dwell(original, original_dwell, chosen_kind, category)
+    # A reason can lead to another sort of stop, which then takes its own time.
+    dwell_kind = chosen_kind
+    if by_reason is not None:
+        dwell_kind = StopKind.movie if places_type == "movie_theater" else StopKind.meal
+    dwell = _swap_dwell(original, original_dwell, dwell_kind, category)
 
     original_incoming_dist = (
         haversine_m(previous_stop.place.lat, previous_stop.place.lng, original.place.lat, original.place.lng)
@@ -500,6 +603,7 @@ async def stop_alternatives(
                 place=place,
                 category=category,
                 kind=chosen_kind,
+                reason=reason,
                 time_block_start=candidate_start,
                 time_block_end=candidate_end,
                 travel_to_next_minutes=outgoing_pair[0] if outgoing_pair is not None else None,
@@ -508,7 +612,7 @@ async def stop_alternatives(
                     place,
                     payload.total_cost_estimate,
                     candidate_incoming_dist if previous_stop is not None else None,
-                    _booking_note(places_type),
+                    by_reason.note if by_reason is not None else _booking_note(places_type),
                 ),
                 est_cost_per_person_min_inr=candidate_band.min_inr if candidate_band else None,
                 est_cost_per_person_max_inr=candidate_band.max_inr if candidate_band else None,
@@ -568,7 +672,9 @@ async def stop_additions(
     anchor = before.place
 
     result = await _search_around(service, anchor.lat, anchor.lng, places_type)
-    candidates = _not_in_quest(result.places, payload)
+    candidates = _for_this_company(
+        _not_in_quest(result.places, payload), category, payload.occasion
+    )
     _best_first(candidates, payload, anchor, places_type, _KIND_STOPS[chosen_kind])
 
     dwell = _kind_dwell(chosen_kind, category)
@@ -732,7 +838,9 @@ async def search_places_by_name(
 
 @router.get("/api/places/photo")
 async def place_photo(
-    place_id: str = Query(min_length=1),
+    # It ends up in an address asked of Google with our key: see
+    # _PLACE_ID_PATTERN.
+    place_id: str = Query(pattern=_PLACE_ID_PATTERN),
     max_width: int = Query(default=800, ge=100, le=1600),
 ) -> Response:
     result = await fetch_place_photo(place_id, max_width)
@@ -742,7 +850,10 @@ async def place_photo(
     return Response(
         content=data,
         media_type=content_type,
-        headers={"Cache-Control": "public, max-age=3600"},
+        headers={
+            "Cache-Control": "public, max-age=3600",
+            "X-Content-Type-Options": "nosniff",
+        },
     )
 
 

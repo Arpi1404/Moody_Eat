@@ -1,7 +1,9 @@
-// The planner's questions, one component each: occasion, when, budget and how
-// many stops. The home sheet and "Change plan" on a quest page both use them,
+// The planner's questions, one component each: occasion, mood, when, budget and
+// how many stops. The home sheet and "Change plan" on a quest page both use them,
 // so the two can never ask differently.
 
+import type { Mood } from '../types/quest'
+import { MOODS, moodLabel } from '../lib/moods'
 import { OCCASIONS, type OccasionKey } from '../lib/occasions'
 import {
   BUDGET_OPTIONS,
@@ -41,6 +43,39 @@ export function OccasionField({
             onClick={() => onChange(o.key)}
           >
             {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export function MoodField({
+  occasion,
+  value,
+  onChange,
+}: {
+  occasion: OccasionKey
+  value: Mood
+  onChange: (mood: Mood) => void
+}) {
+  return (
+    <div>
+      <span className="sheet-field-label">What are you in the mood for?</span>
+      <div
+        className="sheet-pill-row sheet-pill-row--wrap"
+        role="group"
+        aria-label="Mood"
+      >
+        {MOODS.map((mood) => (
+          <button
+            key={mood}
+            type="button"
+            className={`sheet-pill${value === mood ? ' sheet-pill--active' : ''}`}
+            aria-pressed={value === mood}
+            onClick={() => onChange(mood)}
+          >
+            {moodLabel(mood, occasion)}
           </button>
         ))}
       </div>

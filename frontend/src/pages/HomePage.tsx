@@ -1,11 +1,12 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { fetchCuratedQuests, generateQuest } from '../api'
-import type { Quest } from '../types/quest'
+import { fetchCuratedQuests, generateQuestOptions } from '../api'
+import type { Mood, Quest } from '../types/quest'
 import { HeroPlan, QuestCardButton } from '../components/CatalogueQuest'
 import { LocationInput } from '../components/LocationInput'
 import {
   BudgetField,
+  MoodField,
   OccasionField,
   StopsField,
   WhenField,
@@ -17,12 +18,13 @@ import { pickHeroQuest } from '../lib/catalogue'
 import { MAX_STOPS, type Start, maxStopsFor } from '../lib/startTime'
 import { closedTodayLast, indiaWeekday } from '../lib/closedDays'
 import { CONTACT_EMAIL, CONTACT_HANDLE, CONTACT_MAILTO, CONTACT_URL } from '../lib/contact'
+import { DEFAULT_MOOD } from '../lib/moods'
 import { OCCASIONS, type OccasionKey } from '../lib/occasions'
+import { keepPlanChoice } from '../lib/planChoice'
 import {
   type Budget,
   DEFAULT_STOPS,
   resolvePlan,
-  shortfallMessage,
   startOnShow,
 } from '../lib/planOptions'
 import {
@@ -38,7 +40,7 @@ import {
   savedCity,
 } from '../lib/cities'
 import { hasQuestHistory, markTourSeen, tourSeen } from '../lib/onboarding'
-import { getRecentPlaceIds, recordQuestPlaces } from '../lib/questHistory'
+import { getRecentPlaceIds } from '../lib/questHistory'
 import '../App.css'
 
 // ── Static data ───────────────────────────────────────────────────────────────
@@ -105,6 +107,7 @@ export function HomePage() {
   } | null>(null)
   const [geoLoading, setGeoLoading] = useState(false)
   const [geoError, setGeoError] = useState<string | null>(null)
+  const [mood, setMood] = useState<Mood>(DEFAULT_MOOD)
   const [budget, setBudget] = useState<Budget>('mid')
   const [stopCount, setStopCount] = useState(DEFAULT_STOPS)
   // null = the occasion's usual start, today (or tomorrow once it is past).
@@ -383,6 +386,7 @@ export function HomePage() {
     // was open. The server checks again at the place's own clock.
     const plan = resolvePlan(new Date(), {
       occasion: activeOccasion,
+      mood,
       budget,
       stopCount,
       start: startChoice,
@@ -407,31 +411,26 @@ export function HomePage() {
     }
 
     try {
-      const [quest] = await Promise.all([generateQuest(request), wait(200)])
+      const [options] = await Promise.all([
+        generateQuestOptions(request),
+        wait(200),
+      ])
       track('quest_generated', {
         occasion: activeOccasion,
+        mood,
         budget,
         day_part: plan.dayPart,
         // How many days ahead and the hour: never a date or anything typed.
         day_offset: plan.start.offset,
         start_hour: Number(plan.start.time.slice(0, 2)),
         stops_requested: plan.stops,
-        stop_count: quest.stops.length,
+        stop_count: options[0]?.quest.stops.length ?? 0,
+        option_count: options.length,
       })
-      // Only flag a shortfall against what the user actually asked for — a
-      // 1- or 2-stop quest is a deliberate choice now, not a failure.
-      const softMessage = shortfallMessage(
-        quest.stops.length,
-        plan.stops,
-        plan.start.time,
-      )
-      recordQuestPlaces(quest)
       // They found their way to a quest; no need to offer the tour again.
       markTourSeen()
-      localStorage.setItem(`quest_${quest.id}`, JSON.stringify(quest))
-      navigate(`/quest/${quest.id}`, {
-        state: { quest, softMessage, justCreated: true, request },
-      })
+      keepPlanChoice({ options, request })
+      navigate('/choose', { state: { options, request } })
     } catch (err) {
       setSubmitError(
         err instanceof Error ? err.message : 'Something went wrong.',
@@ -726,6 +725,12 @@ export function HomePage() {
             <form className="sheet-fields" onSubmit={handleSubmit}>
               <OccasionField value={activeOccasion} onChange={setActiveOccasion} />
 
+              <MoodField
+                occasion={activeOccasion}
+                value={mood}
+                onChange={setMood}
+              />
+
               {/* Location */}
               <div>
                 <label className="sheet-field-label" htmlFor="sheet-location">
@@ -788,11 +793,19 @@ export function HomePage() {
                 <WhenField now={now} start={start} onChange={setStartChoice} />
               )}
               <BudgetField value={budget} onChange={setBudget} />
-              <StopsField
-                shown={stopsShown}
-                max={stopsMax}
-                onChange={setStopCount}
-              />
+              <details className="sheet-more">
+                <summary className="sheet-more-toggle">
+                  More options
+                  <span className="sheet-more-now">
+                    {stopsShown} {stopsShown === 1 ? 'stop' : 'stops'}
+                  </span>
+                </summary>
+                <StopsField
+                  shown={stopsShown}
+                  max={stopsMax}
+                  onChange={setStopCount}
+                />
+              </details>
 
               {/* Submit */}
               <button
@@ -804,7 +817,7 @@ export function HomePage() {
                   'Finding spots…'
                 ) : (
                   <>
-                    Build my quest <span aria-hidden>✦</span>
+                    Show me three plans <span aria-hidden>✦</span>
                   </>
                 )}
               </button>

@@ -36,12 +36,15 @@ import { OCCASION_LABELS } from '../lib/occasions'
 import { QUEST_HINTS, QUEST_HINTS_REPLAY_ORDER } from '../lib/onboarding'
 import { type PlanChange, shortfallMessage } from '../lib/planOptions'
 import { MAX_STOPS } from '../lib/questBuild'
+import { usePageTitle } from '../hooks/usePageTitle'
 import { recordQuestPlaces } from '../lib/questHistory'
 import { makeQuestShareUrl, readQuestFromLocationHash } from '../lib/questShare'
 import {
+  keepInStorage,
   readEditedQuest,
   samePlan,
   storeEditedQuest,
+  storeQuest,
 } from '../lib/questStorage'
 import { shareCardFontEmbedCss } from '../lib/shareFonts'
 import { narrativeAfterEdit } from '../lib/narrative'
@@ -214,20 +217,45 @@ function readActiveQuest(): ActiveQuest | null {
   }
 }
 
-function writeActiveQuest(quest: Quest, completedStopIndexes: number[]) {
+const STORAGE_FULL =
+  "Your browser's storage is full. Removing a journal memory with photos makes room."
+
+/** False when the browser has no room for it. */
+function writeActiveQuest(quest: Quest, completedStopIndexes: number[]): boolean {
   const current = readActiveQuest()
   const started_at =
     current?.id === quest.id ? current.started_at : new Date().toISOString()
-  localStorage.setItem(
+  const stored = keepInStorage(
     ACTIVE_QUEST_KEY,
     JSON.stringify({ ...quest, started_at, completedStopIndexes }),
   )
   localStorage.removeItem(LEGACY_ACTIVE_QUEST_KEY)
+  return stored
 }
 
 function clearActiveQuest() {
   localStorage.removeItem(ACTIVE_QUEST_KEY)
   localStorage.removeItem(LEGACY_ACTIVE_QUEST_KEY)
+}
+
+const SHARE_ICON_PATHS = {
+  chat: 'M4 19.5 5.2 16A8 8 0 1 1 8.2 18.6L4 19.5Z',
+  image: 'M4 5h16v14H4zM4 16l4.5-4.5 4 4 2.5-2.5 5 5M15.5 9.5h.01',
+  link: 'M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1',
+} as const
+
+function ShareIcon({ kind }: { kind: keyof typeof SHARE_ICON_PATHS }) {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+      <path
+        d={SHARE_ICON_PATHS[kind]}
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
 }
 
 // ── QuestPage ─────────────────────────────────────────────────────────────────
@@ -246,6 +274,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       request?: QuestGenerationRequest
     } | null
   }
+  usePageTitle('Your quest')
   const backTo = state?.from ?? '/'
   const backLabel = state?.fromLabel ?? 'Home'
   const { saveQuest, removeQuest, isQuestSaved } = useSavedQuests()
@@ -275,6 +304,8 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
     undo?: Undo
     /** Put the keyboard on the action, for someone who got here with it. */
     focusAction?: boolean
+    /** The quest it is about: it goes when another one is on screen. */
+    aboutQuest?: string
     durationMs: number
   } | null>(null)
   const [createdBanner, setCreatedBanner] = useState(false)
@@ -341,7 +372,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
           // write it over a copy this browser has since changed: offer it.
           const mine = readEditedQuest(nextQuest.id)
           if (!mine) {
-            localStorage.setItem(`quest_${nextQuest.id}`, JSON.stringify(nextQuest))
+            storeQuest(nextQuest)
           } else if (!samePlan(mine, nextQuest)) {
             changedCopy = mine
           }
@@ -359,7 +390,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
           const sharedQuest = await readQuestFromLocationHash()
           if (sharedQuest && (!id || sharedQuest.id === id)) {
             nextQuest = sharedQuest
-            localStorage.setItem(`quest_${sharedQuest.id}`, JSON.stringify(sharedQuest))
+            storeQuest(sharedQuest)
           }
         }
 
@@ -370,7 +401,9 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
         }
 
         if (!nextQuest) {
-          throw new Error('Quest not found — it may have expired.')
+          throw new Error(
+            'The link may be cut short, or the quest was never opened on this device. Ask for the link again, or plan your own.',
+          )
         }
 
         // No derived shortfall guess here: with the stops stepper, a 1- or
@@ -440,13 +473,33 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
     )
   }, [questId, state?.justCreated])
 
+  // "Here's your new plan" must not stay up over the old one, after Back.
+  useEffect(() => {
+    setToast((current) =>
+      current?.aboutQuest && questId && current.aboutQuest !== questId
+        ? null
+        : current,
+    )
+  }, [questId])
+
   useEffect(() => {
     if (!shareMenuOpen) return
     document.body.style.overflow = 'hidden'
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || sharing) return
+      if (sharePreviewUrlRef.current) {
+        URL.revokeObjectURL(sharePreviewUrlRef.current)
+        sharePreviewUrlRef.current = null
+        setSharePreviewUrl(null)
+      }
+      setShareMenuOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
     return () => {
       document.body.style.overflow = ''
+      document.removeEventListener('keydown', onKey)
     }
-  }, [shareMenuOpen])
+  }, [shareMenuOpen, sharing])
 
   const hideToastAfter = useCallback((durationMs: number) => {
     if (toastTimer.current) window.clearTimeout(toastTimer.current)
@@ -461,6 +514,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
         onAction?: () => void
         undo?: Undo
         focusAction?: boolean
+        aboutQuest?: string
         durationMs?: number
         /** Stays until another toast replaces it: for something still
          * happening. */
@@ -520,9 +574,13 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       <main className="qp-page">
         <div className="qp-inner">
           <ErrorState
-            title="Quest unavailable"
-            description={questError ?? 'Quest not found — it may have expired.'}
-            retryLabel="Back home"
+            wholePage
+            title="We can't find this quest"
+            description={
+              questError ??
+              'The link may be cut short, or the quest was never opened on this device. Ask for the link again, or plan your own.'
+            }
+            retryLabel="Plan your own"
             onRetry={() => navigate('/')}
           />
         </div>
@@ -570,8 +628,11 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       return
     }
     const titledQuest = { ...quest, title }
-    saveQuest(titledQuest)
-    localStorage.setItem(`quest_${titledQuest.id}`, JSON.stringify(titledQuest))
+    if (!saveQuest(titledQuest)) {
+      showToast(STORAGE_FULL)
+      return
+    }
+    storeQuest(titledQuest)
     track('quest_saved', { quest_id: titledQuest.id })
     setJustSaved(true)
     setTimeout(() => setJustSaved(false), 2000)
@@ -658,7 +719,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
         budget: generationRequest.cost_estimate,
       })
       recordQuestPlaces(nextQuest)
-      localStorage.setItem(`quest_${nextQuest.id}`, JSON.stringify(nextQuest))
+      storeQuest(nextQuest)
       const handEdited = readEditedQuest(quest.id)
       navigate(`/quest/${nextQuest.id}`, {
         state: { quest: nextQuest, request: generationRequest },
@@ -732,7 +793,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
         stop_count: nextQuest.stops.length,
       })
       recordQuestPlaces(nextQuest)
-      localStorage.setItem(`quest_${nextQuest.id}`, JSON.stringify(nextQuest))
+      storeQuest(nextQuest)
       setChangePlanOpen(false)
       navigate(`/quest/${nextQuest.id}`, {
         state: {
@@ -754,6 +815,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
         {
           actionLabel: 'Back to the last one',
           onAction: () => navigate(-1),
+          aboutQuest: nextQuest.id,
           durationMs: 8000,
         },
       )
@@ -1019,8 +1081,11 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       return
     }
     const titledQuest = { ...quest, title: title.trim() || quest.title }
-    localStorage.setItem(`quest_${titledQuest.id}`, JSON.stringify(titledQuest))
-    writeActiveQuest(titledQuest, [])
+    if (!writeActiveQuest(titledQuest, [])) {
+      showToast(STORAGE_FULL)
+      return
+    }
+    storeQuest(titledQuest)
     setActiveQuestId(titledQuest.id)
     setCompletedStopIndexes([])
     track('quest_started', { quest_id: titledQuest.id })
@@ -1149,6 +1214,8 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
         </div>
 
         <header className="qp-header">
+          {/* The title on screen is a box to type in, which is no heading. */}
+          <h1 className="visually-hidden">{title || 'Your quest'}</h1>
           <input
             className="qp-title-input"
             value={title}
@@ -1177,7 +1244,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                   className="qp-chip qp-chip--shuffle"
                   onClick={openChangePlan}
                   aria-haspopup="dialog"
-                  title="Switch the occasion, time, budget or number of stops without starting over"
+                  title="Switch the occasion, mood, time, budget or number of stops without starting over"
                 >
                   ✏️ Change plan
                 </button>
@@ -1188,8 +1255,8 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                     onDismiss={() => dismissHint('changeplan')}
                     reveal={replaying}
                   >
-                    Change plan switches the occasion, time or budget. Same
-                    area, no starting over.
+                    Change plan switches the mood, time or budget. Same area,
+                    no starting over.
                   </CoachMark>
                 )}
               </span>
@@ -1451,8 +1518,8 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                   {sharePreviewUrl
                     ? 'Touch and hold the image, then choose Save to Photos.'
                     : iosDevice
-                      ? 'Save or share the story card, or copy the quest link to paste anywhere.'
-                      : 'Download the story card as a PNG, or copy the quest link to paste anywhere.'}
+                      ? 'Save or share the story card, or copy the link.'
+                      : 'Download the story card, or copy the link.'}
                 </p>
               </div>
               {sharePreviewUrl ? (
@@ -1475,7 +1542,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                       className="qp-share-option-icon qp-share-option-icon--wa"
                       aria-hidden
                     >
-                      WA
+                      <ShareIcon kind="chat" />
                     </span>
                     <span>
                       <span className="qp-share-option-title">
@@ -1493,7 +1560,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                     disabled={sharing || iosImagePreparing}
                   >
                     <span className="qp-share-option-icon" aria-hidden>
-                      PNG
+                      <ShareIcon kind="image" />
                     </span>
                     <span>
                       <span className="qp-share-option-title">
@@ -1502,8 +1569,8 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                             ? 'Preparing image...'
                             : 'Save or share image'
                           : sharing
-                            ? 'Making PNG...'
-                            : 'Download PNG'}
+                            ? 'Making the image...'
+                            : 'Download image'}
                       </span>
                       <span className="qp-share-option-subtitle">
                         {iosDevice
@@ -1522,12 +1589,12 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                     disabled={sharing}
                   >
                     <span className="qp-share-option-icon" aria-hidden>
-                      URL
+                      <ShareIcon kind="link" />
                     </span>
                     <span>
                       <span className="qp-share-option-title">Copy link</span>
                       <span className="qp-share-option-subtitle">
-                        Put the quest URL on your clipboard.
+                        Paste it anywhere.
                       </span>
                     </span>
                   </button>

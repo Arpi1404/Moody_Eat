@@ -1,3 +1,4 @@
+import { usePageTitle } from '../hooks/usePageTitle'
 import { useCallback, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -20,6 +21,7 @@ import {
 import { shortAddresses } from '../lib/placeAddress'
 import { buildCustomQuest } from '../lib/questBuild'
 import type { DayPart, Occasion } from '../types/quest'
+import { storeQuest } from '../lib/questStorage'
 import '../App.css'
 
 const MAX_STOPS = 4
@@ -51,11 +53,11 @@ function nameSearchStatusText(search: NameSearch): string {
   return `${count} ${count === 1 ? 'place' : 'places'} near ${search.area}`
 }
 
-const OCCASION_OPTIONS: { value: Occasion; label: string; emoji: string }[] = [
-  { value: 'date', label: 'Date', emoji: '🕯️' },
-  { value: 'friends', label: 'Friends', emoji: '🥂' },
-  { value: 'solo', label: 'Solo', emoji: '🍵' },
-  { value: 'family', label: 'Family', emoji: '🧆' },
+const OCCASION_OPTIONS: { value: Occasion; label: string }[] = [
+  { value: 'date', label: 'Date' },
+  { value: 'friends', label: 'Friends' },
+  { value: 'solo', label: 'Solo' },
+  { value: 'family', label: 'Family' },
 ]
 
 const DAY_PART_OPTIONS: { value: DayPart; label: string }[] = [
@@ -199,6 +201,7 @@ function CreatorTextField({
 }
 
 export function CreateQuestPage() {
+  usePageTitle('Build your own quest')
   const navigate = useNavigate()
   const [occasion, setOccasion] = useState<Occasion>('friends')
   const [dayPartChoice, setDayPartChoice] = useState<DayPart | null>(null)
@@ -405,7 +408,7 @@ export function CreateQuestPage() {
       has_intro: Boolean(quest.narrative_by_creator),
       note_count: quest.stops.filter((s) => s.note_by_creator).length,
     })
-    localStorage.setItem(`quest_${quest.id}`, JSON.stringify(quest))
+    storeQuest(quest)
     navigate(`/quest/${quest.id}`, { state: { quest, justCreated: true } })
   }
 
@@ -427,7 +430,7 @@ export function CreateQuestPage() {
         <div className="cq-controls">
           <div>
             <span className="sheet-field-label">Occasion</span>
-            <div className="sheet-pill-row" role="group" aria-label="Occasion">
+            <div className="sheet-pill-row sheet-pill-row--four" role="group" aria-label="Occasion">
               {OCCASION_OPTIONS.map((o) => (
                 <button
                   key={o.value}
@@ -436,7 +439,6 @@ export function CreateQuestPage() {
                   aria-pressed={occasion === o.value}
                   onClick={() => setOccasion(o.value)}
                 >
-                  <span aria-hidden style={{ marginRight: 6 }}>{o.emoji}</span>
                   {o.label}
                 </button>
               ))}
@@ -445,7 +447,7 @@ export function CreateQuestPage() {
 
           <div>
             <span className="sheet-field-label">When?</span>
-            <div className="sheet-pill-row" role="group" aria-label="Time of day">
+            <div className="sheet-pill-row sheet-pill-row--four" role="group" aria-label="Time of day">
               {DAY_PART_OPTIONS.map((d) => (
                 <button
                   key={d.value}

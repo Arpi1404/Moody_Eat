@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { getApiBase } from '../api'
 import { PlaceLink } from '../components/PlaceLink'
 import { formatInrEstimate } from '../lib/budget'
+import { stopPicture } from '../lib/pictures'
 import { STOP_KINDS } from '../lib/stopKinds'
-import type { StopAlternative, StopKind } from '../types/quest'
+import { swapReason, swapReasonsFor } from '../lib/swapReasons'
+import type { StopAlternative, StopCategory, StopSearch } from '../types/quest'
 
 function formatDistanceDelta(meters: number): string {
   const sign = meters > 0 ? '+' : ''
@@ -49,17 +51,27 @@ function AdditionBadges({ option }: { option: StopAlternative }) {
 function AlternativePhoto({
   placeId,
   name,
+  picture,
 }: {
   placeId: string
   name: string
+  picture: string | null
 }) {
   const [failed, setFailed] = useState(false)
   const src = `${getApiBase()}/api/places/photo?place_id=${encodeURIComponent(placeId)}&max_width=400`
 
   if (failed || !placeId) {
+    if (picture) {
+      return (
+        <span className="swap-alt-example">
+          <img className="swap-alt-photo" src={picture} alt="" />
+          <span>Example</span>
+        </span>
+      )
+    }
     return (
       <div className="swap-alt-photo swap-alt-photo--placeholder" aria-hidden>
-        <span>Place</span>
+        <span>No photo</span>
       </div>
     )
   }
@@ -79,13 +91,13 @@ export function SwapSheet({
   mode,
   stopName,
   dropsNote,
-  kind,
-  searched,
+  stopCategory,
+  wanted,
   alternatives,
   selected,
   loading,
   error,
-  onChooseKind,
+  onChoose,
   onPreview,
   onConfirm,
   onCancel,
@@ -95,23 +107,25 @@ export function SwapSheet({
   stopName: string
   /** The stop has a note someone typed, which a swap would remove. */
   dropsNote: boolean
-  /** null: the same type as the stop now (swap), or nothing chosen yet (add). */
-  kind: StopKind | null
-  /** False until a search has been asked for: adding starts with a choice. */
-  searched: boolean
+  /** What that stop is: decides which reasons make sense. */
+  stopCategory: StopCategory
+  /** What is being looked for; null until something is asked for. */
+  wanted: StopSearch | null
   alternatives: StopAlternative[]
   selected: StopAlternative | null
   loading: boolean
   error: string | null
-  /** Also how a failed search is tried again: choose the same kind. */
-  onChooseKind: (kind: StopKind | null) => void
+  /** Also how a failed search is tried again: choose the same thing. */
+  onChoose: (wanted: StopSearch) => void
   onPreview: (alternative: StopAlternative) => void
   onConfirm: () => void
   onCancel: () => void
 }) {
   const adding = mode === 'add'
-  const plural = STOP_KINDS.find((option) => option.key === kind)?.plural
-  const settled = searched && !loading && !error
+  const plural = STOP_KINDS.find((option) => option.key === wanted)?.plural
+  const reason = swapReason(wanted)
+  const settled = wanted !== null && !loading && !error
+  const [kindsOpen, setKindsOpen] = useState(adding)
   const sheetRef = useRef<HTMLElement>(null)
 
   // Take the keyboard into the sheet, and hand it back on the way out.
@@ -164,7 +178,7 @@ export function SwapSheet({
           <p>
             {adding
               ? 'Pick a kind, preview a place, then add it.'
-              : 'Preview a new stop, then confirm when the timeline feels right.'}
+              : "What was off about it? We'll look for something closer."}
           </p>
           {dropsNote && !adding && (
             <p className="swap-sheet-lost-note">
@@ -174,31 +188,63 @@ export function SwapSheet({
           )}
         </div>
 
-        <div className="swap-kind-row" role="group" aria-label="Kind of stop">
-          {!adding && (
-            <button
-              type="button"
-              className={`swap-kind-chip${kind === null ? ' swap-kind-chip--active' : ''}`}
-              aria-pressed={kind === null}
-              onClick={() => onChooseKind(null)}
-            >
-              Similar
-            </button>
-          )}
-          {STOP_KINDS.map((option) => (
-            <button
-              key={option.key}
-              type="button"
-              className={`swap-kind-chip${kind === option.key ? ' swap-kind-chip--active' : ''}`}
-              aria-pressed={kind === option.key}
-              onClick={() => onChooseKind(option.key)}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
+        {!adding && (
+          <div
+            className="swap-reason-grid"
+            role="group"
+            aria-label="What was off about it"
+          >
+            {swapReasonsFor(stopCategory).map((option) => (
+              <button
+                key={option.key}
+                type="button"
+                className={`swap-reason${wanted === option.key ? ' swap-reason--active' : ''}`}
+                aria-pressed={wanted === option.key}
+                onClick={() => onChoose(option.key)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        )}
 
-        {!searched && (
+        {!adding && !kindsOpen && (
+          <button
+            type="button"
+            className="swap-kinds-toggle"
+            onClick={() => setKindsOpen(true)}
+          >
+            Or choose a kind of place
+          </button>
+        )}
+
+        {kindsOpen && (
+          <div className="swap-kind-row" role="group" aria-label="Kind of stop">
+            {!adding && (
+              <button
+                type="button"
+                className={`swap-kind-chip${wanted === 'similar' ? ' swap-kind-chip--active' : ''}`}
+                aria-pressed={wanted === 'similar'}
+                onClick={() => onChoose('similar')}
+              >
+                Similar
+              </button>
+            )}
+            {STOP_KINDS.map((option) => (
+              <button
+                key={option.key}
+                type="button"
+                className={`swap-kind-chip${wanted === option.key ? ' swap-kind-chip--active' : ''}`}
+                aria-pressed={wanted === option.key}
+                onClick={() => onChoose(option.key)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {adding && wanted === null && (
           <p className="swap-sheet-status">
             We'll look for places near {stopName}.
           </p>
@@ -216,7 +262,7 @@ export function SwapSheet({
             <button
               type="button"
               className="swap-sheet-retry"
-              onClick={() => onChooseKind(kind)}
+              onClick={() => wanted && onChoose(wanted)}
             >
               Try again
             </button>
@@ -225,9 +271,11 @@ export function SwapSheet({
 
         {settled && alternatives.length === 0 && (
           <p className="swap-sheet-status" role="status">
-            {plural
-              ? `No well-reviewed ${plural} found near ${adding ? stopName : 'here'}. `
-              : 'No unused alternatives found for this stop. '}
+            {reason
+              ? `${reason.nothing} found near here. Try another reason. `
+              : plural
+                ? `No well-reviewed ${plural} found near ${adding ? stopName : 'here'}. `
+                : 'No unused alternatives found for this stop. '}
             {adding
               ? 'Your quest is unchanged.'
               : `${stopName} stays as it is.`}
@@ -259,6 +307,10 @@ export function SwapSheet({
                     <AlternativePhoto
                       placeId={alternative.place.provider_id}
                       name={alternative.place.name}
+                      picture={stopPicture({
+                        category: alternative.category,
+                        primaryType: alternative.place.primary_type,
+                      })}
                     />
                     <span className="swap-alt-body">
                       <span className="swap-alt-name">

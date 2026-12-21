@@ -120,6 +120,7 @@ _CREATOR_PAGE_BUCKET = "creator_page"
 _FEEDBACK_INBOX_BUCKET = "feedback_inbox"
 _LIMITED_ENDPOINTS = {
     ("POST", "/api/quest/generate"): _GENERATE_BUCKET,
+    ("POST", "/api/quest/options"): _GENERATE_BUCKET,
     ("GET", "/api/places/photo"): _PHOTO_BUCKET,
     ("POST", "/api/places/blurbs"): _BLURBS_BUCKET,
     ("POST", "/api/places/search"): _NAME_SEARCH_BUCKET,
@@ -130,6 +131,10 @@ _LIMITED_ENDPOINTS = {
     ("POST", "/api/quest/swap-log"): _SWAP_LOG_BUCKET,
     ("POST", "/api/quest/feedback"): _FEEDBACK_BUCKET,
 }
+
+# What one request uses of its allowance, when not one. Three plans share their
+# searches, so they cost about twice what one does.
+_ENDPOINT_WEIGHTS = {("POST", "/api/quest/options"): 2}
 
 # Nobody confirms more than a few swaps a minute, so the swap log gets a
 # small allowance of its own: a script posting to it cannot fill the log
@@ -315,7 +320,8 @@ class NearbyPlacesRateLimitMiddleware(BaseHTTPMiddleware):
                 ),
             )
         for limiter in limiters:
-            limiter.record(caller)
+            for _ in range(_ENDPOINT_WEIGHTS.get((request.method, request.url.path), 1)):
+                limiter.record(caller)
         response = await call_next(request)
         if bucket == _CREATOR_KEY_BUCKET and response.status_code == 401:
             return _count_bad_key(caller, response)

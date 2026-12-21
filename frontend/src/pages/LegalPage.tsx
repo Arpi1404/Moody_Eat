@@ -1,3 +1,4 @@
+import { usePageTitle } from '../hooks/usePageTitle'
 import { Link } from 'react-router-dom'
 import { CONTACT_EMAIL, CONTACT_MAILTO, CONTACT_URL } from '../lib/contact'
 import '../App.css'
@@ -26,6 +27,7 @@ function LegalShell({
 }
 
 export function PrivacyPage() {
+  usePageTitle('Privacy')
   return (
     <LegalShell title="Privacy" updated="December 2026">
       <h2>The short version</h2>
@@ -44,7 +46,8 @@ export function PrivacyPage() {
       <ul>
         <li>
           <strong>Quest requests.</strong> When you ask us for a quest, the
-          area you gave, the occasion, budget, time of day and number of stops,
+          area you gave, the occasion, mood, budget, time of day and number of
+          stops,
           and the IDs of places from your recent quests (so we can suggest
           different ones) are sent to our server, which asks Google for
           matching places. When a quest is built, the occasion, time of day,
@@ -186,6 +189,7 @@ export function PrivacyPage() {
 }
 
 export function TermsPage() {
+  usePageTitle('Terms')
   return (
     <LegalShell title="Terms" updated="December 2026">
       <h2>What MoodyEat is</h2>

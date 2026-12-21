@@ -327,6 +327,17 @@ class DayPart(str, Enum):
     night = "night"
 
 
+class Mood(str, Enum):
+    """What the outing should feel like. The words shown for each are in
+    frontend/src/lib/moods.ts."""
+
+    talk = "talk"
+    fun = "fun"
+    food = "food"
+    outside = "outside"
+    surprise = "surprise"
+
+
 class TravelMode(str, Enum):
     walking = "walking"
     cycling = "cycling"
@@ -378,6 +389,15 @@ STOP_KIND_SEARCHES: dict[StopKind, tuple[str, StopCategory]] = {
 # A film outlasts the other activities, so it has a length of its own. Mirrors
 # FILM_MINUTES in frontend/src/lib/questBuild.ts.
 FILM_MINUTES = 150
+
+
+class SwapReason(str, Enum):
+    """What was wrong with the stop being swapped, in the swapper's words."""
+
+    quieter = "quieter"
+    livelier = "livelier"
+    fancier = "fancier"
+    different = "different"
 
 
 # ── Quest models ───────────────────────────────────────────────────────────────
@@ -479,6 +499,8 @@ class StopAlternative(Stop):
     # Echoes the kind that was asked for. The quest page reads it to tell a
     # server that searched by kind from an older one that ignored the request.
     kind: Optional[StopKind] = None
+    # The same echo for a swap that gave a reason.
+    reason: Optional[SwapReason] = Field(default=None, exclude_if=_unset_marker)
 
 
 class Quest(BaseModel):
@@ -681,6 +703,11 @@ class QuestGenerationRequest(BaseModel):
     # the start time is absent.
     start_date: Optional[date] = None
     start_time: Optional[str] = Field(default=None, pattern=r"^\d{2}:\d{2}$")
+    # What the outing should feel like. None plans as before moods existed.
+    mood: Optional[Mood] = None
+    # One of the named plans in quest_ideas.py, to draw that plan again. A name
+    # this server does not know, or that does not suit the hour, is ignored.
+    idea: Optional[str] = Field(default=None, max_length=40)
 
     @field_validator("start_time")
     @classmethod
@@ -710,3 +737,20 @@ class QuestGenerationRequest(BaseModel):
         if v < today - timedelta(days=1) or v > today + timedelta(days=PLAN_AHEAD_DAYS + 1):
             raise ValueError("Pick a day within the next week.")
         return v
+
+
+class QuestOption(BaseModel):
+    """One of the plans offered to choose from."""
+
+    # None on the ordinary plan, used when no mood's plan could be made.
+    mood: Optional[Mood] = None
+    idea: Optional[str] = None
+    # "Game On": what to call the plan, without the area.
+    name: str
+    # One sentence on what sort of outing it is.
+    line: str
+    quest: Quest
+
+
+class QuestOptionsResponse(BaseModel):
+    options: list[QuestOption]

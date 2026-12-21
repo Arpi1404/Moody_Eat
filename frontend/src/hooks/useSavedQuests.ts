@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { keepInStorage } from '../lib/questStorage'
 import type { Quest } from '../types/quest'
 
 // Storage key for the quest-aware bookmarks system. Replaces the older
@@ -100,14 +101,12 @@ function readSaved(): SavedQuest[] {
   return parsed
 }
 
-function writeSaved(next: SavedQuest[]) {
+/** False, and nothing changed, when the browser has no room for it. */
+function writeSaved(next: SavedQuest[]): boolean {
+  if (!keepInStorage(STORAGE_KEY, JSON.stringify(next))) return false
   inMemoryCache = next
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-  } catch {
-    /* ignore quota */
-  }
   for (const listener of listeners) listener(next)
+  return true
 }
 
 /** Whether a quest is in the saved list right now, for code outside a render. */
@@ -126,7 +125,7 @@ export function useSavedQuests() {
     }
   }, [])
 
-  const saveQuest = useCallback((quest: Quest) => {
+  const saveQuest = useCallback((quest: Quest): boolean => {
     const current = readSaved()
     const existing = current.find((q) => q.id === quest.id)
     const saved_at = existing?.saved_at ?? new Date().toISOString()
@@ -134,7 +133,7 @@ export function useSavedQuests() {
       { ...quest, saved_at },
       ...current.filter((q) => q.id !== quest.id),
     ]
-    writeSaved(next)
+    return writeSaved(next)
   }, [])
 
   const removeQuest = useCallback((questId: string) => {

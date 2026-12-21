@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadSource } from './loadSource.mjs'
 
-const { changedFields, choiceFromRequest, resolvePlan, shortfallMessage, startOnShow } =
+const { changedFields, changedRequest, choiceFromRequest, resolvePlan, shortfallMessage, startOnShow } =
   await loadSource('lib/planOptions.ts')
 
 // Saturday 12 December 2026, 3:10 pm on the device.
@@ -26,12 +26,14 @@ const dateNight = {
 test('a choice becomes the fields the server is sent', () => {
   const plan = resolvePlan(now, {
     occasion: 'friends',
+    mood: 'fun',
     budget: 'mid',
     stopCount: 4,
     start: { offset: 1, time: '20:30' },
   })
   assert.deepEqual(plan.fields, {
     occasion: 'friends',
+    mood: 'fun',
     cost_estimate: 'mid',
     people: 4,
     stop_count: 4,
@@ -66,6 +68,7 @@ test('a request reads back as the choices it was made from', () => {
   const choice = choiceFromRequest(now, dateNight)
   assert.deepEqual(choice, {
     occasion: 'date',
+    mood: 'surprise',
     budget: 'splurge',
     stopCount: 3,
     start: { offset: 0, time: '19:00' },
@@ -125,6 +128,7 @@ test('a request from before days and times existed still opens', () => {
   const old = { location: 'Indiranagar', occasion: 'friends', cost_estimate: 'mid', people: 4 }
   assert.deepEqual(choiceFromRequest(now, old), {
     occasion: 'friends',
+    mood: 'surprise',
     budget: 'mid',
     stopCount: 2,
     start: { offset: 0, time: '20:00' },
@@ -132,6 +136,7 @@ test('a request from before days and times existed still opens', () => {
   const odd = { ...old, start_time: '7pm', start_date: 'soon', stop_count: 9, day_part: 'evening' }
   assert.deepEqual(choiceFromRequest(now, odd), {
     occasion: 'friends',
+    mood: 'surprise',
     budget: 'mid',
     stopCount: 4,
     start: { offset: 0, time: '17:30' },
@@ -150,4 +155,23 @@ test('a short plan gets a note; a full or empty one does not', () => {
     shortfallMessage(1, 3, '21:30'),
     "It's late, so fewer places are open: found 1 stop.",
   )
+})
+
+test('another mood is a change, and no mood counts as a surprise', () => {
+  const base = choiceFromRequest(now, dateNight)
+  const fields = (over) => resolvePlan(now, { ...base, ...over }).fields
+  assert.deepEqual(changedFields(dateNight, fields({ mood: 'talk' })), ['mood'])
+  assert.deepEqual(changedFields({ ...dateNight, mood: 'surprise' }, fields({})), [])
+})
+
+test('a named plan survives another budget, not another mood or time', () => {
+  const picked = { ...dateNight, mood: 'fun', idea: 'games' }
+  const base = choiceFromRequest(now, picked)
+  const change = (over) =>
+    changedRequest(picked, resolvePlan(now, { ...base, ...over }).fields).idea
+  assert.equal(change({ budget: 'cheap' }), 'games')
+  assert.equal(change({ stopCount: 2 }), 'games')
+  assert.equal(change({ mood: 'talk' }), undefined)
+  assert.equal(change({ occasion: 'friends' }), undefined)
+  assert.equal(change({ start: { offset: 1, time: '10:00' } }), undefined)
 })

@@ -66,6 +66,7 @@ export function CreatorPage() {
                     ? state.message
                     : "Creator pages aren't available right now. Try again later."
               }
+              wholePage
               retryLabel="Back home"
               onRetry={() => navigate('/')}
             />

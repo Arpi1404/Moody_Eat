@@ -792,11 +792,67 @@ verified in a real browser before push.
     - Cost: these stops used to fail before any Google call. Swap there now
       costs what it does everywhere: two calls, and two for each photo.
 
+27. **A mood, three plans to pick from, and Swap asks why (Dec 2026).** An
+    owner's own Madhapur quest did not click: one plan, and Swap offered six
+    more of the same. NOT DEPLOYED when this was written.
+    - **The sheet** asks for a mood (`lib/moods.ts`: talk, fun, food, outside,
+      surprise). Stops moved under "More options". Moods are `Mood` in
+      `models.py`; a backend test compares the two, and the Swap reasons.
+    - **`POST /api/quest/options`** (`quest_options.py`) answers with up to
+      three finished quests, each from a named plan in `quest_ideas.py` ("Game
+      On", "A Long Lunch"). A named plan is dropped, not faked, when its lead
+      stop cannot be found (`must_suit`). With none left it is the ordinary
+      plan. No place is in two of the three.
+    - **`/choose`** shows them. They are kept in `sessionStorage` for a reload
+      or the Back button. The picked quest remembers its `idea`, so a new
+      budget or stop count keeps it; a new mood, occasion or time does not.
+    - **Swap** asks first (`?reason=` on `/alternatives`, `swap_reasons.py`):
+      quieter, livelier, fancier, different. No two reasons run the same
+      search for a stop (tested). The kinds are still there, one tap away.
+      Opening Swap no longer searches by itself.
+    - Children's play centres are kept out of every non-family plan and swap.
+    - **Cost.** Three plans are about two quests of Google searches, counted
+      as 2 in the rate limit, plus up to three photos on `/choose`. They use
+      one to three text searches: mind the cap of 1,000 a day.
+    - **Deploy the backend first.** With an older server the site shows one
+      plan and the old kinds of search. An older site works with this server.
+    - Checked with pretend places in a browser at 320, 375 and 1280 px. Not
+      checked: real Google answers to the new phrases, a physical phone.
+28. **QA pass: pictures, broken pages, protection (Dec 2026).**
+    - *Pictures.* `lib/pictures.ts` gives each named plan its own picture and
+      each kind of stop one, from `public/plans/` (Unsplash, credits in its
+      `CREDITS.md`). A real Google photo always comes first; a stand-in is
+      tagged "Example photo". An activity whose kind is unknown gets none,
+      rather than a wrong one. A backend test fails if a plan is added
+      without a picture.
+    - *Photo endpoint.* `place_id` must look like one (it goes into an
+      address asked of Google with our key), widths snap to 400/800/1600 (each
+      size is billed), the cache is capped at 48 MB, and "no photo" is
+      remembered for an hour.
+    - *Headers.* `vercel.json` sets them for every page; the `/inbox`
+      `no-referrer` comes after the general one and must win. Check on the
+      live site after publishing: `curl -sI https://www.moodyeat.in/inbox`.
+    - *Broken pages.* `ErrorBoundary` replaces the empty screen, and a shared
+      link whose quest is damaged is "We can't find this quest".
+    - *Full browser storage* (journal photos) no longer stops a page.
+      `keepInStorage` in `lib/questStorage.ts` drops copies of quests only
+      looked at; Save and Start say so when there is still no room. Use it,
+      not `localStorage.setItem`, for anything sizeable.
+    - *Old pages.* `/landing`, `/plan`, `/results`, `/login` and `/explore`
+      go to the home page. `Landing.tsx`, `PlanPage.tsx`, `ResultsPage.tsx`,
+      `ExplorePage.tsx` and what only they use are no longer reachable and
+      can be deleted.
+    - Tab titles are fixed words per page (`usePageTitle`): Umami records
+      them, so never put a quest's own title there.
+
 Also merged during this period (by the owner, not this engagement):
 **`51645a2`** — dark editorial share-card redesign PR + `/api/quest-og`
 crawler preview function.
 
 ### Analytics events added
+`plan_picked` (occasion, mood, idea, position, option_count), `plans_redrawn`
+(occasion, mood, option_count); `stop_swapped`'s `kind` can now be a reason,
+`quest_generated` also has mood and option_count (item 27),
 `quest_generated` (occasion, budget, day_part, stops_requested, stop_count),
 `quest_reshuffled`, `quest_feedback` (quest_id, rating, occasion, budget;
 the first time a rating is confirmed for a quest, replacing the old 👍/👎 `vote`),

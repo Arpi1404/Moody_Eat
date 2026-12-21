@@ -53,10 +53,22 @@ export type StopKind =
   | 'bowling'
   | 'sport'
 
+/** What the outing should feel like. */
+export type Mood = 'talk' | 'fun' | 'food' | 'outside' | 'surprise'
+
+/** What was wrong with a stop being swapped. */
+export type SwapReason = 'quieter' | 'livelier' | 'fancier' | 'different'
+
+/** What to look for in place of a stop: more of the same, what a reason calls
+ * for, or a kind of place. */
+export type StopSearch = 'similar' | SwapReason | StopKind
+
 export interface StopAlternative extends Stop {
   delta: StopSwapDelta
   /** The kind asked for, echoed back. Absent from servers that predate it. */
   kind?: StopKind | null
+  /** The reason given, echoed the same way. */
+  reason?: SwapReason | null
 }
 
 /** Who chose a quest's stops: the engine, an editor, or the person. */
@@ -119,6 +131,18 @@ export interface Quest {
   created_at: string
 }
 
+/** One of the plans offered to choose from. */
+export interface QuestOption {
+  /** null on the ordinary plan, offered when no mood's plan could be made. */
+  mood: Mood | null
+  /** Which named plan it is; sent back to draw that plan again. */
+  idea: string | null
+  /** "Game On" */
+  name: string
+  line: string
+  quest: Quest
+}
+
 export interface QuestGenerationRequest {
   /** Typed area, or "lat,lng" when the device's position is used. */
   location: string
@@ -142,6 +166,10 @@ export interface QuestGenerationRequest {
   start_date?: string
   /** "HH:MM", 07:00–22:00, local to the place. Wins over day_part. */
   start_time?: string
+  /** What it should feel like; omit for the occasion's usual plan. */
+  mood?: Mood
+  /** A named plan to draw again (QuestOption.idea). */
+  idea?: string
 }
 
 export type DayPart = 'morning' | 'afternoon' | 'evening' | 'night'

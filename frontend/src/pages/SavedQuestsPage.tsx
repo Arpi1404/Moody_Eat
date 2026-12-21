@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { getApiBase } from '../api'
 import { useSavedQuests, type SavedQuest } from '../hooks/useSavedQuests'
+import { QuestPhoto } from '../components/CatalogueQuest'
 import { EmptyState, LoadingState } from '../components/states'
 import { track } from '../lib/analytics'
 import { budgetLabel } from '../lib/budget'
 import { OCCASION_LABELS as SHARED_OCCASION_LABELS } from '../lib/occasions'
+import { usePageTitle } from '../hooks/usePageTitle'
+import { storeQuest } from '../lib/questStorage'
 import '../App.css'
 
 const OCCASION_ICONS: Record<string, string> = {
@@ -34,29 +36,9 @@ function costLabel(cost: SavedQuest['total_cost_estimate']): string | null {
 }
 
 function SavedCardImage({ quest }: { quest: SavedQuest }) {
-  const [failed, setFailed] = useState(false)
-  const firstStop = quest.stops[0]
-  const placeId = firstStop?.place.provider_id
-  const src = placeId
-    ? `${getApiBase()}/api/places/photo?place_id=${encodeURIComponent(placeId)}&max_width=600`
-    : ''
-  const occIcon = OCCASION_ICONS[quest.occasion] ?? '✦'
-
-  if (!src || failed) {
-    return (
-      <div className="saved-card-image saved-card-image--fallback" aria-hidden>
-        <span>{occIcon}</span>
-      </div>
-    )
-  }
-
   return (
     <div className="saved-card-image">
-      <img
-        src={src}
-        alt={firstStop?.place.name ?? quest.title}
-        onError={() => setFailed(true)}
-      />
+      <QuestPhoto quest={quest} />
     </div>
   )
 }
@@ -76,6 +58,7 @@ function formatSavedDate(iso: string): string {
 }
 
 export function SavedQuestsPage() {
+  usePageTitle('Saved quests')
   const navigate = useNavigate()
   const { savedQuests, removeQuest } = useSavedQuests()
   const [loading, setLoading] = useState(true)
@@ -99,7 +82,7 @@ export function SavedQuestsPage() {
 
   const openQuest = useCallback(
     (quest: SavedQuest) => {
-      localStorage.setItem(`quest_${quest.id}`, JSON.stringify(quest))
+      storeQuest(quest)
       navigate(`/quest/${quest.id}`, {
         state: { quest, from: '/saved', fromLabel: 'Saved' },
       })

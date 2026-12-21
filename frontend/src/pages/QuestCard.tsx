@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MapContainer, Marker, Polyline, TileLayer, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import { fetchStopAdditions, fetchStopAlternatives, getApiBase } from '../api'
-import type { Quest, Stop, StopAlternative, StopKind } from '../types/quest'
+import type { Quest, Stop, StopAlternative, StopKind, StopSearch } from '../types/quest'
 import { CoachMark } from '../components/CoachMark'
+import { ExampleTag } from '../components/CatalogueQuest'
+import { stopPicture } from '../lib/pictures'
 import { PlaceLink } from '../components/PlaceLink'
 import { bookingLinks } from '../lib/bookingLinks'
 import { phoneLink, websiteLink } from '../lib/placeContact'
@@ -79,9 +81,6 @@ type OptionSearch =
   | { status: 'done'; options: StopAlternative[] }
   | { status: 'error'; message: string }
 
-/** What a search is remembered under: a kind, or the stop's type as it is. */
-const searchKey = (kind: StopKind | null): string => kind ?? 'similar'
-
 const NO_ALTERNATIVES: StopAlternative[] = []
 
 function makeMarker(n: number): L.DivIcon {
@@ -106,7 +105,8 @@ function FitBounds({ positions }: { positions: [number, number][] }) {
   return null
 }
 
-function StopPhoto({ place }: { place: Stop['place'] }) {
+function StopPhoto({ stop }: { stop: Stop }) {
+  const { place } = stop
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>(
     'loading',
   )
@@ -114,11 +114,22 @@ function StopPhoto({ place }: { place: Stop['place'] }) {
   const src = `${getApiBase()}/api/places/photo?place_id=${encodeURIComponent(placeId)}&max_width=600`
 
   if (status === 'error' || !placeId) {
+    const picture = stopPicture({
+      category: stop.category,
+      primaryType: place.primary_type,
+    })
     return (
       <div className="qp-stop-hero">
-        <div className="qp-stop-photo-placeholder" aria-hidden>
-          Place
-        </div>
+        {picture ? (
+          <>
+            <img className="qp-stop-photo" src={picture} alt="" />
+            <ExampleTag />
+          </>
+        ) : (
+          <div className="qp-stop-photo-placeholder" aria-hidden>
+            No photo yet
+          </div>
+        )}
       </div>
     )
   }
@@ -214,7 +225,7 @@ function StopCard({
     <li
       className={`qp-stop-card${previewing ? ' qp-stop-card--preview' : ''}`}
     >
-      <StopPhoto place={stop.place} />
+      <StopPhoto stop={stop} />
       {active && (
         <label className="qp-stop-check">
           <input
@@ -246,7 +257,7 @@ function StopCard({
             onDismiss={() => onHintDismiss?.('swap')}
             reveal={revealHint}
           >
-            Swap it for a different spot.
+            Say what's off and we'll find something closer.
           </CoachMark>
         )}
         <button
@@ -488,15 +499,15 @@ export function QuestCard({
   // the one the new stop will follow.
   const [activeStopIndex, setActiveStopIndex] = useState<number | null>(null)
   const [adding, setAdding] = useState(false)
-  const [kind, setKind] = useState<StopKind | null>(null)
+  // What the sheet is looking for. null until something is asked for.
+  const [wanted, setWanted] = useState<StopSearch | null>(null)
   // Every search made since the sheet opened. Each one is a paid places
-  // search, so going back to a kind shows what it found before.
+  // search, so going back to a choice shows what it found before.
   const [searches, setSearches] = useState<Record<string, OptionSearch>>({})
   const [selectedAlternative, setSelectedAlternative] =
     useState<StopAlternative | null>(null)
 
-  const searched = !adding || kind != null
-  const search = searched ? searches[searchKey(kind)] : undefined
+  const search = wanted ? searches[wanted] : undefined
   const alternatives =
     search?.status === 'done' ? search.options : NO_ALTERNATIVES
   const loadingAlternatives = search?.status === 'loading'
@@ -538,24 +549,24 @@ export function QuestCard({
     sheetSession.current++
     setActiveStopIndex(null)
     setAdding(false)
-    setKind(null)
+    setWanted(null)
     setSearches({})
     setSelectedAlternative(null)
   }, [])
 
   const runSearch = useCallback(
-    (index: number, isAdding: boolean, wanted: StopKind | null) => {
-      if (isAdding && wanted == null) return
+    (index: number, isAdding: boolean, wanted: StopSearch) => {
       const session = sheetSession.current
       const remember = (result: OptionSearch) => {
         if (sheetSession.current !== session) return
-        setSearches((current) => ({ ...current, [searchKey(wanted)]: result }))
+        setSearches((current) => ({ ...current, [wanted]: result }))
       }
 
       remember({ status: 'loading' })
       const request =
-        isAdding && wanted
-          ? fetchStopAdditions(quest, index, wanted)
+        isAdding
+          ? // Adding only ever offers kinds.
+            fetchStopAdditions(quest, index, wanted as StopKind)
           : fetchStopAlternatives(quest, index, wanted)
       request
         .then((options) => remember({ status: 'done', options }))
@@ -575,24 +586,22 @@ export function QuestCard({
       sheetSession.current++
       setActiveStopIndex(index)
       setAdding(isAdding)
-      setKind(null)
+      setWanted(null)
       setSearches({})
       setSelectedAlternative(null)
     },
     [],
   )
 
+  // Both wait to hear what is wanted before they search for anything.
   const openSwapSheet = useCallback(
     (index: number) => {
       onHintUsed?.('swap')
       openSheet(index, false)
-      // Swapping starts with more of the same, as it always has.
-      runSearch(index, false, null)
     },
-    [onHintUsed, openSheet, runSearch],
+    [onHintUsed, openSheet],
   )
 
-  // Adding waits for a kind to be chosen before it searches for anything.
   const openAddSheet = useCallback(
     (index: number) => {
       onHintUsed?.('addremove')
@@ -602,17 +611,17 @@ export function QuestCard({
   )
 
   // The only places a search starts are taps: nothing refetches on its own.
-  const chooseKind = useCallback(
-    (wanted: StopKind | null) => {
+  const chooseSearch = useCallback(
+    (next: StopSearch) => {
       if (activeStopIndex == null) return
-      if (wanted !== kind) setSelectedAlternative(null)
-      setKind(wanted)
-      const known = searches[searchKey(wanted)]
+      if (next !== wanted) setSelectedAlternative(null)
+      setWanted(next)
+      const known = searches[next]
       if (!known || known.status === 'error') {
-        runSearch(activeStopIndex, adding, wanted)
+        runSearch(activeStopIndex, adding, next)
       }
     },
-    [activeStopIndex, adding, kind, runSearch, searches],
+    [activeStopIndex, adding, runSearch, searches, wanted],
   )
 
   const handleRemove = useCallback(
@@ -630,7 +639,7 @@ export function QuestCard({
     if (!previewQuest || activeStopIndex == null || !selectedAlternative) return
     track('stop_swapped', {
       stop_index: activeStopIndex,
-      kind: searchKey(kind),
+      kind: wanted ?? 'none',
     })
     onQuestChange(previewQuest)
     // After the swap is applied: logging never holds it up.
@@ -645,23 +654,23 @@ export function QuestCard({
     activeStopIndex,
     alternatives,
     closeSheet,
-    kind,
     onQuestChange,
     previewQuest,
     quest,
     selectedAlternative,
+    wanted,
   ])
 
   const confirmAdd = useCallback(() => {
-    if (!previewQuest || activeStopIndex == null || kind == null) return
+    if (!previewQuest || activeStopIndex == null || wanted == null) return
     track('stop_added', {
-      kind,
+      kind: wanted,
       stop_index: activeStopIndex + 1,
       stop_count: previewQuest.stops.length,
     })
     onQuestChange(previewQuest)
     closeSheet()
-  }, [activeStopIndex, closeSheet, kind, onQuestChange, previewQuest])
+  }, [activeStopIndex, closeSheet, onQuestChange, previewQuest, wanted])
 
   const moveStop = useCallback(
     (from: number, to: number) => {
@@ -817,13 +826,13 @@ export function QuestCard({
           mode={adding ? 'add' : 'swap'}
           stopName={quest.stops[activeStopIndex].place.name}
           dropsNote={Boolean(quest.stops[activeStopIndex].note_by_creator)}
-          kind={kind}
-          searched={searched}
+          stopCategory={quest.stops[activeStopIndex].category}
+          wanted={wanted}
           alternatives={alternatives}
           selected={selectedAlternative}
           loading={loadingAlternatives}
           error={swapError}
-          onChooseKind={chooseKind}
+          onChoose={chooseSearch}
           onPreview={setSelectedAlternative}
           onConfirm={adding ? confirmAdd : confirmSwap}
           onCancel={closeSheet}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections import OrderedDict
 
 import httpx
 
@@ -11,13 +12,40 @@ from config import get_settings
 
 logger = logging.getLogger(__name__)
 
-_CACHE: dict[str, tuple[bytes, str, float]] = {}
+# Photos already fetched, oldest first, up to a total size: without one, asking
+# for enough different places would fill the server's memory. An entry without
+# bytes is a place that has no photo, so that it is not looked up (and billed)
+# again on every visit.
+_CACHE: OrderedDict[str, tuple[bytes | None, str, float]] = OrderedDict()
 _CACHE_TTL = 3600
+_CACHE_MAX_BYTES = 48 * 1024 * 1024
+_CACHE_MAX_ENTRIES = 2000
+
+# The only sizes asked of Google. Each one is billed, so "799 px" must not be a
+# different photo from "800 px".
+_WIDTHS = (400, 800, 1600)
+
+
+def snap_width(max_width: int) -> int:
+    return next((w for w in _WIDTHS if max_width <= w), _WIDTHS[-1])
+
+
+def _remember(key: str, data: bytes | None, content_type: str, now: float) -> None:
+    _CACHE.pop(key, None)
+    _CACHE[key] = (data, content_type, now + _CACHE_TTL)
+    size = sum(len(entry[0] or b"") for entry in _CACHE.values())
+    while _CACHE and (size > _CACHE_MAX_BYTES or len(_CACHE) > _CACHE_MAX_ENTRIES):
+        _, (dropped, _, _) = _CACHE.popitem(last=False)
+        size -= len(dropped or b"")
 
 _DETAILS_URL_NEW = "https://places.googleapis.com/v1/places/{place_id}"
 _MEDIA_URL_NEW = "https://places.googleapis.com/v1/{photo_name}/media"
 _DETAILS_URL_LEGACY = "https://maps.googleapis.com/maps/api/place/details/json"
 _PHOTO_URL_LEGACY = "https://maps.googleapis.com/maps/api/place/photo"
+
+
+class NoPhoto(Exception):
+    """Google answered, and the place has no photo."""
 
 
 async def _fetch_new(client: httpx.AsyncClient, api_key: str, place_id: str, max_width: int) -> httpx.Response | None:
@@ -37,7 +65,7 @@ async def _fetch_new(client: httpx.AsyncClient, api_key: str, place_id: str, max
     photos = details_res.json().get("photos") or []
     photo_name = photos[0].get("name") if photos else None
     if not photo_name:
-        return None
+        raise NoPhoto
     return await client.get(
         _MEDIA_URL_NEW.format(photo_name=photo_name),
         params={"maxWidthPx": str(max(1, min(4800, max_width)))},
@@ -59,7 +87,7 @@ async def _fetch_legacy(client: httpx.AsyncClient, api_key: str, place_id: str, 
     photos = (payload.get("result") or {}).get("photos")
     photo_ref = photos[0].get("photo_reference") if photos else None
     if not photo_ref:
-        return None
+        raise NoPhoto
     return await client.get(
         _PHOTO_URL_LEGACY,
         params={"photoreference": photo_ref, "maxwidth": str(max_width), "key": api_key},
@@ -72,12 +100,13 @@ async def fetch_place_photo(
     max_width: int = 800,
 ) -> tuple[bytes, str] | None:
     """Return (image_bytes, content_type) for the first photo of a Google Place, or None."""
+    max_width = snap_width(max_width)
     cache_key = f"{place_id}:{max_width}"
     now = time.monotonic()
     if cache_key in _CACHE:
         data, ct, exp = _CACHE[cache_key]
         if now < exp:
-            return data, ct
+            return (data, ct) if data is not None else None
 
     settings = get_settings()
     api_key = (settings.google_places_api_key or "").strip()
@@ -98,9 +127,12 @@ async def fetch_place_photo(
                 logger.warning("place_photo_not_image content_type=%s place_id=%s", content_type, place_id)
                 return None
             data = photo_res.content
-            _CACHE[cache_key] = (data, content_type, now + _CACHE_TTL)
+            _remember(cache_key, data, content_type, now)
             return data, content_type
 
+    except NoPhoto:
+        _remember(cache_key, None, "", now)
+        return None
     except httpx.HTTPError as exc:
         logger.warning("place_photo_failed place_id=%s err=%s", place_id, type(exc).__name__)
         return None
