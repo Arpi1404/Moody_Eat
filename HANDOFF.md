@@ -1039,6 +1039,29 @@ crawler preview function.
     park search. After the next deploy, build Juhu, Besant Nagar and Marine
     Drive again and check the walk.
 
+35. **A Christmas look (Dec 2026).** The first screen of the home page turns
+    gingerbread brown: snow, a moon, a forest, a reindeer behind the plan
+    card, a tree on a wide screen. The logo and the phone's ✦ button wear a
+    cap on every page. Layout, words and buttons are as before.
+    - **The switch is `SEASON` in `frontend/src/lib/season.ts`.** It has a
+      first and a last day (1 Dec 2026 to 1 Jan 2027, by the visitor's own
+      clock), so it ends by itself. `null` turns it off. For one build, set
+      `VITE_SEASON=off` or `christmas`; in one tab, open
+      `/?season=off`, `christmas` or `default`.
+    - `tone` picks the colours. `cocoa` is the owner's choice; `pine` and
+      `berry` also work, and `/?tone=pine` shows one in a tab.
+    - Everything it draws is in `season.css`, `components/SeasonDecor.tsx`
+      and `assets/season/`. Off, the page has no trace of it and none of the
+      pictures are downloaded. On, they add about 4 kB.
+    - The hero's text is light only while `data-season-scene="on"` is on
+      `<html>`, which `SeasonDecor` sets once the backdrop is there. Keep the
+      two together, or the text is white on cream.
+    - Decorations are `::before` and `::after` of what was already there and
+      never take a tap. **If you add a pseudo-element to the plan card, the
+      main button, an occasion card, the logo or ✦, look in `season.css`.**
+    - Nothing moves for visitors who ask for less motion, and nothing moves
+      while the page is scrolled past the hero or a panel is open.
+
 ### Analytics events added
 `quest_generated` (occasion, budget, day_part, stops_requested, stop_count),
 `quest_reshuffled`, `quest_feedback` (quest_id, rating, occasion, budget;
