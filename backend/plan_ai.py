@@ -152,6 +152,8 @@ class PlanStop:
     metres: int | None
     # Google's price level, 0 (free) to 4 (very expensive), when it gives one.
     price_level: int | None = None
+    # What people come to the area for: the review is told to leave it be.
+    known_for: bool = False
     alternatives: Sequence["PlanStop"] = ()
     ref: str = ""
 
@@ -179,7 +181,8 @@ def _stop_line(stop: PlanStop) -> str:
     where = f", {stop.metres} m away" if stop.metres is not None else ""
     when = f", {stop.start}-{stop.end}" if stop.start else ""
     price = f", price {stop.price_level} of 4" if stop.price_level else ""
-    return f"{stop.name} | {stop.kind} | {rated}{price}{when}{where}"
+    known = " | known for" if stop.known_for else ""
+    return f"{stop.name} | {stop.kind} | {rated}{price}{when}{where}{known}"
 
 
 def _review_prompt(
@@ -193,19 +196,28 @@ def _review_prompt(
     plan = "\n".join(lines)
     return (
         f"You know {area} well. Below is a plan for {outing} there on a {day}, starting "
-        f"{hour}, on a {budget} budget. Under each stop are other places it could be.\n"
-        "Read it as a friend who lives there would, and say what you would change.\n"
+        f"{hour}, on a {budget} budget. Under each stop are other places it could be "
+        "instead, all about as near. Each distance is from the stop before it (for the "
+        "first stop, from the middle of the area).\n"
+        "Read it as a friend who lives there would. Most plans need little or no "
+        "change: when in doubt, keep.\n"
         "For each stop choose one:\n"
         '- "keep": it is fine.\n'
-        '- "swap": the stop is right but the place is wrong. Give the number of the '
-        'alternative to use in "with" (for example "2b"), or null if none of them is '
-        "better.\n"
-        '- "drop": this kind of stop does not belong in this plan here.\n'
-        "Change a stop only for a reason a local would give at once: it is a chain or a "
-        "counter where a proper place is wanted; it is not what its label says (a shop, "
-        "a hall, a private garden); it is a long ride away when the area itself has "
-        "plenty; it ends far too late for what follows; or an alternative is the place "
-        "this area is known for. When in doubt, keep. Never drop the meal.\n"
+        '- "swap": the stop is right but this place is wrong for it. Put the number of '
+        'the alternative to use in "with" (for example "2b"), or null if none of them '
+        "is better.\n"
+        '- "drop": only for a film that would end after 23:00, or a stop that is more '
+        "than 2 km from the one before it. Never the meal, and never a stop that comes "
+        "before the meal. Anything else that is wrong is a swap.\n"
+        "Swap a stop only for a reason a local would give at once:\n"
+        "- it is a chain or a counter where a proper place is wanted;\n"
+        "- it is not what its label says (a shop, a hall, a private garden);\n"
+        "- it is inside or part of the stop before it, so it is the same place twice;\n"
+        "- an alternative is the place this area is known for.\n"
+        "Do not swap a place only because another is more famous, and never for one "
+        'that is further away. Never swap or drop a stop marked "known for": a beach, '
+        "a lake, a promenade or a landmark is what people come for.\n"
+        'Give the reason in a few words in "reason".\n'
         'For a stop you keep, "why" is one short plain line on why this place fits, '
         "saying only what you are sure is true of it, with no commas and no praise "
         'words; leave it "" if you know nothing particular about the place.\n\n'

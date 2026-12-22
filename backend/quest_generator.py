@@ -1358,6 +1358,14 @@ async def _pick_viable_candidate(
         )
         if others_wanted > 0:
             others: list[PlaceItem] = []
+            # About as near as the pick, and about as well rated: the review
+            # chooses among these by what it knows of them, and a better-known
+            # place a ride away is not a better stop.
+            picked_m = candidate.dist_from_prev_m
+            if picked_m is None:
+                picked_m = place.distance_meters
+            reach_m = max(picked_m + _SWAP_EXTRA_M, _WALK_THRESHOLD_M)
+            rating_floor = round((place.rating or 0.0) - _SWAP_MAX_RATING_DROP, 2)
             for other in ranked[:check_limit]:
                 if len(others) >= others_wanted:
                     break
@@ -1369,6 +1377,10 @@ async def _pick_viable_candidate(
                     if prev_lat is not None and prev_lng is not None
                     else None
                 )
+                if (o_dist if o_dist is not None else other.distance_meters) > reach_m:
+                    continue
+                if (other.rating or 0.0) < rating_floor:
+                    continue
                 o_start = _add_min(cursor, _travel_time(o_dist)[0] if o_dist is not None else 0)
                 o_start = _add_min(o_start, _wait_for_meal_hour(o_start, not_before, max_wait_min))
                 o_end = _add_min(o_start, _dwell_for(tmpl, other))
@@ -1445,11 +1457,39 @@ def _intent_query(tmpl: TemplateStop, req: QuestGenerationRequest) -> str | None
     return queries.get(req.cost_estimate) if queries else None
 
 
+# A search by intent, by what it asked for: remembered while one plan is made.
+_IntentMemo = dict[tuple[str, str, str, float], list[PlaceItem]]
+
+
+async def _by_intent(
+    service: NearbyPlacesService,
+    memo: _IntentMemo | None,
+    *,
+    location: str,
+    text: str,
+    place_type: str,
+    max_distance_m: float,
+) -> list[PlaceItem]:
+    """One paid Text Search, or its answer from earlier in this plan. A plan
+    is put together more than once when a text model has a say in it (see
+    plan_ai.py), and the service does not remember these searches itself."""
+    key = (location, text, place_type, max_distance_m)
+    if memo is not None and key in memo:
+        return memo[key]
+    found = await service.search_by_intent(
+        location=location, text=text, place_type=place_type, max_distance_m=max_distance_m
+    )
+    if memo is not None:
+        memo[key] = found
+    return found
+
+
 async def _intent_candidates(
     service: NearbyPlacesService,
     tmpl: TemplateStop,
     req: QuestGenerationRequest,
     place_type: str,
+    memo: _IntentMemo | None = None,
 ) -> list[PlaceItem] | None:
     """Strong places for a meal from a search by intent, or None when the
     stop should search by type as before (no phrase for it, a failed search,
@@ -1458,7 +1498,9 @@ async def _intent_candidates(
     if query is None:
         return None
     try:
-        found = await service.search_by_intent(
+        found = await _by_intent(
+            service,
+            memo,
             location=req.location,
             text=query,
             place_type=place_type,
@@ -1492,6 +1534,7 @@ async def _search_on_foot(
     lng: float,
     *,
     by_intent: bool,
+    memo: _IntentMemo | None = None,
 ) -> list[PlaceItem]:
     """Strong places within walking distance of the previous stop, found the
     way the stop's first search found its own. Empty when the search fails:
@@ -1499,7 +1542,9 @@ async def _search_on_foot(
     here = f"{lat},{lng}"
     if by_intent and (query := _intent_query(tmpl, req)) is not None:
         try:
-            found = await service.search_by_intent(
+            found = await _by_intent(
+                service,
+                memo,
                 location=here,
                 text=query,
                 place_type=place_type,
@@ -1535,6 +1580,7 @@ async def _fill_stop(
     pinned: Sequence[PlaceItem] = (),
     known: Sequence[PlaceItem] = (),
     others_wanted: int = 0,
+    intent_memo: _IntentMemo | None = None,
 ) -> _CandidatePick | None:
     """Pick a place for one stop of the plan, or None when nothing can be found.
 
@@ -1632,8 +1678,13 @@ async def _fill_stop(
         # of all, not for the game of bowling that would settle for one: that
         # stop is stretched to reach dinner, and two hours at a monument is
         # not a plan.
-        if searched_under(place.primary_type) is not None and (
-            not place_types or place_types[0] not in OPEN_AIR_TYPES | SIGHT_SEARCHES
+        if searched_under(place.primary_type) is not None:
+            if not place_types or place_types[0] not in OPEN_AIR_TYPES | SIGHT_SEARCHES:
+                return False
+        elif (
+            prev_lat is not None
+            and prev_lng is not None
+            and haversine_m(prev_lat, prev_lng, place.lat, place.lng) > _KNOWN_MAX_HOP_M
         ):
             return False
         return _fits_budget_outright(place, req.cost_estimate)
@@ -1652,7 +1703,7 @@ async def _fill_stop(
 
     intent_pool: list[PlaceItem] | None = None
     if place_types:
-        intent_pool = await _intent_candidates(service, tmpl, req, place_types[0])
+        intent_pool = await _intent_candidates(service, tmpl, req, place_types[0], intent_memo)
 
     async def _sweep(in_area: bool) -> _CandidatePick | None:
         nonlocal searched_on_foot
@@ -1696,6 +1747,7 @@ async def _fill_stop(
                         prev_lat,
                         prev_lng,
                         by_intent=index == 0 and intent_pool is not None,
+                        memo=intent_memo,
                     )
                 )
             if on_foot.get(place_type):
@@ -1993,6 +2045,77 @@ def _meal_can_start(tmpl: TemplateStop, start_min: int, max_wait_min: int) -> bo
 
 # ── What a text model adds (a trial, off unless set; see plan_ai.py) ─────────
 
+# What a review of a plan may change. The first trial (22 Dec 2026, 30 plans
+# built twice) fixed six plans and broke six: the review swapped stops for
+# better-known places a ride away, took a beach out of a sunset, and left out
+# stops that should have stayed. So it is held to this:
+# A place is offered to it as an alternative only when it is about as near as
+# the place picked (at most this much further, or anywhere within a walk)...
+_SWAP_EXTRA_M: float = 300.0
+# ...and rated at most this much lower.
+_SWAP_MAX_RATING_DROP: float = 0.5
+# Once its advice is applied, a stop it swapped may add at most this much to
+# the walks and rides either side of it, and may not turn a walk into a ride,
+# or the swap is undone and the place the rules chose goes back...
+_SWAP_MAX_ADDED_M: float = 400.0
+# ...and the plan as a whole at most this, or the first plan is kept.
+_REVIEW_MAX_ADDED_M: float = 600.0
+# A restaurant, cafe or bar the area is known for is a stop only when it is
+# this near the stop before it: a name is not worth a ride back across town
+# (Peter Cat, 2.9 km back from the bowling). A lake or a promenade may be a
+# ride away, as it always could.
+_KNOWN_MAX_HOP_M: float = 1_500.0
+# A stop is left out only when it is a film that would end after this, or
+# more than this from the stop before it, and never the meal or a stop the
+# meal comes after (dinner would move to the plan's start, before its hour).
+# Anything else it would leave out is given another place, or kept.
+_DROP_FILM_ENDS_AFTER_MIN: int = 23 * 60
+_DROP_RIDE_M: float = 2_000.0
+
+
+def _between_m(a: _Slot, b: _Slot) -> float:
+    return haversine_m(a.place.lat, a.place.lng, b.place.lat, b.place.lng)
+
+
+def _hops_m(plan: Sequence[_Slot]) -> float:
+    """The walks and rides between a plan's stops, added up."""
+    return sum(_between_m(a, b) for a, b in zip(plan, plan[1:]))
+
+
+def _hops_beside(plan: Sequence[_Slot], index: int) -> tuple[float | None, float | None]:
+    """The walk or ride to a stop, and the one on from it."""
+    return (
+        _between_m(plan[index - 1], plan[index]) if index > 0 else None,
+        _between_m(plan[index], plan[index + 1]) if index + 1 < len(plan) else None,
+    )
+
+
+def _spreads_out(
+    before: tuple[float | None, float | None], after: tuple[float | None, float | None]
+) -> bool:
+    """Whether a stop's new place is further from the stops around it than a
+    swap may make it."""
+    added = sum(hop or 0.0 for hop in after) - sum(hop or 0.0 for hop in before)
+    if added > _SWAP_MAX_ADDED_M:
+        return True
+    return any(
+        was is not None and now is not None and was <= _WALK_THRESHOLD_M < now
+        for was, now in zip(before, after)
+    )
+
+
+def _may_be_left_out(plan: Sequence[_Slot], index: int) -> bool:
+    """Whether a review may leave this stop out of the plan altogether."""
+    slot = plan[index]
+    if slot.tmpl.role == "meal" or any(s.tmpl.role == "meal" for s in plan[index + 1 :]):
+        return False
+    if _dwell_for(slot.tmpl, slot.place) == FILM_MINUTES:
+        ends, starts = _minutes(slot.end), _minutes(slot.start)
+        # An end before the start is an end after midnight.
+        if ends < starts or ends > _DROP_FILM_ENDS_AFTER_MIN:
+            return True
+    return slot.dist_from_prev_m is not None and slot.dist_from_prev_m > _DROP_RIDE_M
+
 # Types that say where something is, not that it is a business: a spot named
 # by the model and found by Google with only these is a place to walk or look.
 _PLAIN_SPOT_TYPES = frozenset({
@@ -2095,8 +2218,11 @@ def _kind_of(place: PlaceItem) -> str:
     return kind.replace("_", " ")
 
 
-def _for_review(slots: Sequence[_Slot]) -> list[plan_ai.PlanStop]:
-    """The plan as the review reads it: each stop, and what else it could be."""
+def _for_review(
+    slots: Sequence[_Slot], known_for: frozenset[str] = frozenset()
+) -> list[plan_ai.PlanStop]:
+    """The plan as the review reads it: each stop, and what else it could be.
+    `known_for`: the places it is told not to change."""
     stops: list[plan_ai.PlanStop] = []
     for index, slot in enumerate(slots):
         before = slots[index - 1].place if index else None
@@ -2116,6 +2242,7 @@ def _for_review(slots: Sequence[_Slot]) -> list[plan_ai.PlanStop]:
             end=f"{slot.end:%H:%M}",
             metres=_metres(slot.place),
             price_level=price_signal(slot.place).level,
+            known_for=slot.place.provider_id in known_for,
             alternatives=tuple(
                 plan_ai.PlanStop(
                     role=slot.tmpl.role, name=other.name, kind=_kind_of(other),
@@ -2213,6 +2340,7 @@ async def assemble_quest(
     seen_ids = frozenset(req.exclude_place_ids)
     slots: list[_Slot] = []
     hours_memo: dict[str, PlaceHours] = {}
+    intent_memo: _IntentMemo = {}
     prev_lat: float | None = None
     prev_lng: float | None = None
     sh, sm = start_hm
@@ -2331,6 +2459,7 @@ async def assemble_quest(
                 pinned=[place for pinned_to, place in pinned if pinned_to is tmpl],
                 known=known_spots,
                 others_wanted=others_wanted,
+                intent_memo=intent_memo,
             )
 
         start_min = _minutes(cursor)
@@ -2419,83 +2548,207 @@ async def assemble_quest(
 
     async def _apply_review(first_plan: list[_Slot]) -> None:
         """Ask what a local would change, then build the plan again by the
-        rules with that advice. The first plan stays when the advice does not
-        leave a whole plan."""
+        rules with that advice. What it may change is limited (see
+        _SWAP_EXTRA_M and the lines after it), and the first plan stays when
+        the advice does not leave a whole plan or spreads it out."""
         nonlocal outdoor_skipped
         first_rain = outdoor_skipped
+        # What people come to the area for is not the review's to change: a
+        # beach, or a lake, promenade or landmark that was named for the area.
+        known_for = frozenset(
+            slot.place.provider_id
+            for slot in first_plan
+            if (slot.place.primary_type or "").casefold() == "beach"
+            or (
+                searched_under(slot.place.primary_type) is not None
+                and any(slot.place.provider_id == spot.provider_id for spot in known_spots)
+            )
+        )
         verdicts = await plan_ai.review(
             area=where,
             occasion=req.occasion.value,
             day=f"{plan_day:%A}" if plan_day is not None else "day",
             hour=f"{first_plan[0].start:%H:%M}",
             budget=req.cost_estimate.value,
-            stops=_for_review(first_plan),
+            stops=_for_review(first_plan, known_for),
         )
         judged = {v.index: v for v in verdicts}
-        changed = False
+        swapped: list[int] = []
         for index, slot in enumerate(first_plan):
             verdict = judged.get(index)
-            # Nothing said about a stop, and a meal it would drop: kept.
-            if (
-                verdict is None
-                or verdict.action == "keep"
-                or (verdict.action == "drop" and slot.tmpl.role == "meal")
-            ):
+            action = verdict.action if verdict is not None else "keep"
+            name = slot.place.name
+            reason = f" ({verdict.reason})" if verdict is not None and verdict.reason else ""
+            other = (
+                slot.others[verdict.alternative]
+                if action == "swap" and verdict.alternative is not None
+                else None
+            )
+            if action != "keep" and slot.place.provider_id in known_for:
+                ai_notes.append(
+                    f"Review: would {action} {name}{reason}. Kept: it is what the area is known for."
+                )
+                action = "keep"
+            elif action == "drop" and not _may_be_left_out(first_plan, index):
+                if slot.tmpl.role != "meal" and reason:
+                    ai_notes.append(
+                        f"Review: would leave out {name}{reason}. This stop may not be "
+                        "left out so it gets the next best place instead."
+                    )
+                    action = "swap"
+                else:
+                    ai_notes.append(f"Review: would leave out {name}{reason}. Kept.")
+                    action = "keep"
+            elif action == "drop":
+                ai_notes.append(f"Review: left out {name}{reason}.")
+            elif action == "swap":
+                ai_notes.append(
+                    f"Review: swapped {name} for {other.name if other else 'the next best'}{reason}."
+                )
+            elif verdict is not None and verdict.why:
+                # Its own words about the place, which nothing here can
+                # check: for whoever judges the trial, not for visitors.
+                ai_notes.append(f"Review: kept {name}. Its line: {verdict.why}.")
+
+            if action == "keep":
                 pinned.append((slot.tmpl, slot.place))
-                if verdict is not None and verdict.action == "keep" and verdict.why:
-                    # Its own words about the place, which nothing here can
-                    # check: for whoever judges the trial, not for visitors.
-                    ai_notes.append(f"Review: kept {slot.place.name}. Its line: {verdict.why}.")
                 continue
-            changed = True
             ruled_out.add(slot.place.provider_id)
-            reason = f" ({verdict.reason})" if verdict.reason else ""
-            if verdict.action == "drop":
+            if action == "drop":
                 left_out.append(slot.tmpl)
-                ai_notes.append(f"Review: left out {slot.place.name}{reason}.")
-            elif verdict.alternative is not None:
-                other = slot.others[verdict.alternative]
+                continue
+            swapped.append(index)
+            if other is not None:
                 pinned.append((slot.tmpl, other))
-                ai_notes.append(f"Review: swapped {slot.place.name} for {other.name}{reason}.")
-            else:
-                ai_notes.append(f"Review: swapped {slot.place.name} for the next best{reason}.")
-        if not changed:
+        if not ruled_out:
             return
         await _build()
+
+        # A swap is undone, once, and the place the rules chose goes back,
+        # when the stop came out further from the stops around it, rated well
+        # below what it replaced, or not filled at all.
+        basis = [slot for slot in first_plan if not any(slot.tmpl is t for t in left_out)]
+        undone = False
+        for old in (first_plan[index] for index in swapped):
+            was = next(i for i, slot in enumerate(basis) if slot.tmpl is old.tmpl)
+            now = next((i for i, slot in enumerate(slots) if slot.tmpl is old.tmpl), None)
+            if now is None:
+                fault = "left the stop with no place"
+            elif _spreads_out(_hops_beside(basis, was), _hops_beside(slots, now)):
+                fault = f"put {slots[now].place.name} further from the rest"
+            elif (slots[now].place.rating or 0.0) < round(
+                (old.place.rating or 0.0) - _SWAP_MAX_RATING_DROP, 2
+            ):
+                fault = f"put the lower rated {slots[now].place.name} there"
+            else:
+                continue
+            ai_notes.append(
+                f"Review: its change to {old.place.name} {fault} so {old.place.name} was kept."
+            )
+            ruled_out.discard(old.place.provider_id)
+            pinned[:] = [(tmpl, place) for tmpl, place in pinned if tmpl is not old.tmpl]
+            pinned.append((old.tmpl, old.place))
+            undone = True
+        if undone:
+            await _build()
+
         had_meal = any(slot.tmpl.role == "meal" for slot in first_plan)
-        if (
-            len(slots) < min(2, len(first_plan))
-            or len(slots) < len(first_plan) - len(left_out)
-            or (had_meal and not any(slot.tmpl.role == "meal" for slot in slots))
-        ):
-            # The rules could not make a whole plan of the advice.
-            logger.info("quest_review_not_applied stops=%d", len(slots))
-            slots[:] = first_plan
-            outdoor_skipped = first_rain
-            ai_notes.append("Review: its changes did not make a full plan so the first plan was kept.")
-        else:
+        whole = (
+            len(slots) >= min(2, len(first_plan))
+            and len(slots) >= len(basis)
+            and (not had_meal or any(slot.tmpl.role == "meal" for slot in slots))
+        )
+        compact = _hops_m(slots) <= _hops_m(basis) + _REVIEW_MAX_ADDED_M
+        if whole and compact:
             logger.info(
                 "quest_review_applied swapped_or_dropped=%d stops=%d",
                 len(ruled_out), len(slots),
             )
+            return
+        logger.info("quest_review_not_applied stops=%d whole=%s", len(slots), whole)
+        slots[:] = first_plan
+        outdoor_skipped = first_rain
+        ai_notes.append(
+            "Review: its changes did not make a full plan so the first plan was kept."
+            if not whole
+            else "Review: its changes spread the plan out so the first plan was kept."
+        )
 
+    day_part = _spoken_day_part(req, start_hm)
+
+    def _scheduled() -> list[Stop]:
+        return _schedule(
+            slots,
+            req.cost_estimate,
+            (slots[0].start.hour, slots[0].start.minute),
+            req.duration_hours,
+        )
+
+    async def _intro(stops: list[Stop]) -> str:
+        # The facts the intro is written from. The model is told to use no others.
+        stop_summaries = [
+            {
+                "name": s.place.name,
+                "role": slot.tmpl.role,
+                "primary_type": s.place.primary_type,
+                "start": s.time_block_start,
+                "end": s.time_block_end,
+                "travel_to_next_minutes": s.travel_to_next_minutes,
+                "travel_mode": s.travel_mode.value if s.travel_mode else None,
+            }
+            for slot, s in zip(slots, stops)
+        ]
+        return await generate_quest_narrative(
+            location=where,
+            occasion=req.occasion.value,
+            cost_estimate=req.cost_estimate.value,
+            people=req.people,
+            stop_summaries=stop_summaries,
+            day_part=day_part.value,
+        )
+
+    # What the area is known for is asked while the plan is first put together
+    # by the rules, not before: the answer took 0.5 to 10 seconds in the first
+    # trial, and the searches it waits beside are remembered, so putting the
+    # plan together again with the answer costs no search.
+    asking: asyncio.Future[list[PlaceItem]] | None = None
     if settings.plan_ai_known_for:
-        try:
-            known_spots.extend(await _known_for_spots(
-                service, req, where, anchor, f"{sh:02d}:{sm:02d}", plan_part.value, ai_notes,
-            ))
-        except Exception as exc:  # noqa: BLE001 - a plan must not fail over the trial
-            logger.warning("quest_known_for_failed err_type=%s", exc.__class__.__name__)
-    await _build()
+        asking = asyncio.ensure_future(_known_for_spots(
+            service, req, where, anchor, f"{sh:02d}:{sm:02d}", plan_part.value, ai_notes,
+        ))
+    try:
+        await _build()
+        if asking is not None:
+            try:
+                known_spots.extend(await asking)
+            except Exception as exc:  # noqa: BLE001 - a plan must not fail over the trial
+                logger.warning("quest_known_for_failed err_type=%s", exc.__class__.__name__)
+            if known_spots:
+                await _build()
+    finally:
+        if asking is not None and not asking.done():
+            asking.cancel()
 
+    # The intro for the plan as it stands is written while the plan is being
+    # reviewed, and used when the review changes nothing.
+    early_intro: asyncio.Future[str] | None = None
     if settings.plan_ai_review and len(slots) >= 2:
         first_plan, first_rain = list(slots), outdoor_skipped
+        early_intro = asyncio.ensure_future(_intro(_scheduled()))
         try:
             await _apply_review(first_plan)
         except Exception as exc:  # noqa: BLE001 - a plan must not fail over the trial
             logger.warning("quest_review_failed err_type=%s", exc.__class__.__name__)
             slots[:] = first_plan
             outdoor_skipped = first_rain
+        except BaseException:
+            early_intro.cancel()
+            raise
+        if [slot.place.provider_id for slot in slots] != [
+            slot.place.provider_id for slot in first_plan
+        ]:
+            early_intro.cancel()
+            early_intro = None
 
     if not slots:
         raise ValueError(
@@ -2503,12 +2756,7 @@ async def assemble_quest(
             "Check that the location is recognisable and the Places API key is valid."
         )
 
-    stops = _schedule(
-        slots,
-        req.cost_estimate,
-        (slots[0].start.hour, slots[0].start.minute),
-        req.duration_hours,
-    )
+    stops = _scheduled()
 
     # No rupee total for an outing that is not paid for in rupees.
     in_rupees = all(charges_in_rupees(s.place) for s in stops)
@@ -2548,28 +2796,14 @@ async def assemble_quest(
         req.variety_seed,
     )
 
-    # The facts the intro is written from. The model is told to use no others.
-    stop_summaries = [
-        {
-            "name": s.place.name,
-            "role": slot.tmpl.role,
-            "primary_type": s.place.primary_type,
-            "start": s.time_block_start,
-            "end": s.time_block_end,
-            "travel_to_next_minutes": s.travel_to_next_minutes,
-            "travel_mode": s.travel_mode.value if s.travel_mode else None,
-        }
-        for slot, s in zip(slots, stops)
-    ]
-    day_part = _spoken_day_part(req, start_hm)
-    narrative = await generate_quest_narrative(
-        location=where,
-        occasion=req.occasion.value,
-        cost_estimate=req.cost_estimate.value,
-        people=req.people,
-        stop_summaries=stop_summaries,
-        day_part=day_part.value,
-    )
+    narrative: str | None = None
+    if early_intro is not None:
+        try:
+            narrative = await early_intro
+        except Exception as exc:  # noqa: BLE001 - written again below
+            logger.warning("quest_early_intro_failed err_type=%s", exc.__class__.__name__)
+    if narrative is None:
+        narrative = await _intro(stops)
 
     # Total quest duration: first stop start → last stop end (crossing midnight handled)
     first_min = stops[0].time_block_start.hour * 60 + stops[0].time_block_start.minute

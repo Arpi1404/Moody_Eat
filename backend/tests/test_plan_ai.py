@@ -82,7 +82,9 @@ class Model:
     `swap`, `drop` and `why` are what its review says, by place name."""
 
     def __init__(self, known=None, *, swap=None, drop=(), why=None, raw=None, problem=None):
-        self.known, self.swap, self.drop = known, swap or {}, set(drop)
+        # `drop`: names, or a name and the reason it gives for each.
+        self.drop = dict(drop) if isinstance(drop, dict) else dict.fromkeys(drop, "not for here")
+        self.known, self.swap = known, swap or {}
         self.why, self.raw, self.problem = why or {}, raw, problem
         self.prompts: list[str] = []
 
@@ -98,21 +100,26 @@ class Model:
             return ModelReply(text=self.raw)
         if '"stops"' not in prompt:
             return ModelReply(text=json.dumps({"places": self.known or []}))
-        numbered: dict[str, str] = {}
+        # Each stop by its name, and under each stop its alternatives by name.
+        stops: dict[str, str] = {}
+        listed: dict[tuple[str, str], str] = {}
         for line in prompt.splitlines():
-            found = re.match(r"\s*(\d+[a-h]?)\. (?:\[\w+\] )?(.+?) \|", line)
-            if found:
-                numbered.setdefault(found.group(2), found.group(1))
-        verdicts = []
-        for name, number in numbered.items():
-            if not number.isdigit():
+            found = re.match(r"\s*(\d+)([a-h]?)\. (?:\[\w+\] )?(.+?) \|", line)
+            if not found:
                 continue
+            stop, letter, name = found.groups()
+            if letter:
+                listed[(stop, name)] = stop + letter
+            else:
+                stops.setdefault(name, stop)
+        verdicts = []
+        for name, number in stops.items():
             if name in self.drop:
-                verdicts.append({"stop": int(number), "action": "drop", "reason": "not for here"})
+                verdicts.append({"stop": int(number), "action": "drop", "reason": self.drop[name]})
             elif name in self.swap:
                 verdicts.append({
                     "stop": int(number), "action": "swap", "reason": "a better one is listed",
-                    "with": numbered.get(self.swap[name], self.swap[name]),
+                    "with": listed.get((number, self.swap[name]), self.swap[name]),
                 })
             else:
                 verdicts.append({
@@ -333,8 +340,9 @@ def test_with_no_model_configured_nothing_is_asked(monkeypatch) -> None:
 # ── The review ────────────────────────────────────────────────────────────────
 
 FIRST_CAFE = _raw("cafe-1", "Counter Coffee", "cafe", rating=4.6, reviews=5_000)
-OTHER_CAFE = _raw("cafe-2", "Corner Roasters", "cafe", rating=4.4, reviews=600, lat=WALK * 2)
-THIRD_CAFE = _raw("cafe-3", "Third Cup", "cafe", rating=4.2, reviews=300, lat=WALK * 3)
+# Each a few doors further up the same road: 55 m and 110 m on.
+OTHER_CAFE = _raw("cafe-2", "Corner Roasters", "cafe", rating=4.4, reviews=600, lat=WALK * 1.25)
+THIRD_CAFE = _raw("cafe-3", "Third Cup", "cafe", rating=4.2, reviews=300, lat=WALK * 1.5)
 
 
 def _evening() -> City:
@@ -402,15 +410,6 @@ def test_a_swap_for_a_place_that_was_not_listed_takes_the_next_best(monkeypatch,
     assert "Blue Tokai Madhapur" not in " ".join(quest.ai_notes)
 
 
-def test_a_stop_the_review_drops_is_left_out(monkeypatch, review_only) -> None:
-    _use(monkeypatch, Model(drop={"Counter Coffee"}))
-
-    quest = _run(_evening(), stops=3)
-
-    assert _names(quest) == ["Pocket Garden", "Sea Kitchen"]
-    assert quest.ai_notes == ["Review: left out Counter Coffee (not for here)."]
-
-
 def test_the_meal_is_never_dropped(monkeypatch, review_only) -> None:
     _use(monkeypatch, Model(drop={"Sea Kitchen"}))
 
@@ -419,14 +418,267 @@ def test_the_meal_is_never_dropped(monkeypatch, review_only) -> None:
     assert _names(quest) == ["Pocket Garden", "Counter Coffee", "Sea Kitchen"]
 
 
-def test_changes_that_do_not_leave_a_plan_are_not_made(monkeypatch, review_only) -> None:
-    """Two stops, and the review drops the walk: dinner alone is not a plan."""
-    _use(monkeypatch, Model(drop={"Pocket Garden"}))
+# ── What the review may change (after the first trial: it fixed six plans of
+#    thirty and broke six, by spreading plans out and leaving stops out) ───────
 
-    quest = _run(_madhapur())
+A_RIDE = 0.016   # 1.8 km from the searched spot, 1.55 km from the stops at WALK
 
-    assert _names(quest) == ["Pocket Garden", "Sea Kitchen"]
-    assert quest.ai_notes[-1].startswith("Review: its changes did not make a full plan")
+
+def test_only_places_as_near_and_as_well_rated_are_offered(monkeypatch, review_only) -> None:
+    """It picks among the alternatives by what it knows of them, and the
+    better-known cafe a ride away is not a better stop."""
+    model = _use(monkeypatch, Model())
+    city = _evening()
+    city.pools["cafe"] += [
+        _raw("cafe-far", "Famous Beans", "cafe", rating=4.7, reviews=9_000, lat=A_RIDE),
+        _raw("cafe-poor", "Lukewarm", "cafe", rating=4.0, reviews=2_000, lat=WALK * 1.1),
+    ]
+
+    _run(city, stops=3)
+
+    prompt = model.prompts[0]
+    assert "Corner Roasters" in prompt and "Third Cup" in prompt
+    assert "Famous Beans" not in prompt and "Lukewarm" not in prompt
+
+
+def test_a_swap_that_turns_a_walk_into_a_ride_is_undone(monkeypatch, review_only) -> None:
+    """It asks for another cafe and names none that was listed. The next one
+    by the rules is a ride away, so the cafe by the garden stays."""
+    _use(monkeypatch, Model(swap={"Counter Coffee": "somewhere better"}))
+    city = _evening()
+    city.pools["cafe"] = [FIRST_CAFE, _raw("cafe-far", "Famous Beans", "cafe", rating=4.7, reviews=9_000, lat=A_RIDE)]
+
+    quest = _run(city, stops=3)
+
+    assert _names(quest) == ["Pocket Garden", "Counter Coffee", "Sea Kitchen"]
+    assert quest.ai_notes[-1] == (
+        "Review: its change to Counter Coffee put Famous Beans further from the rest "
+        "so Counter Coffee was kept."
+    )
+
+
+def test_a_swap_that_ends_at_a_much_lower_rated_place_is_undone(monkeypatch, review_only) -> None:
+    _use(monkeypatch, Model(swap={"Counter Coffee": "somewhere better"}))
+    city = _evening()
+    city.pools["cafe"] = [FIRST_CAFE, _raw("cafe-poor", "Lukewarm", "cafe", rating=4.0, reviews=2_000, lat=WALK * 1.1)]
+
+    quest = _run(city, stops=3)
+
+    assert _names(quest) == ["Pocket Garden", "Counter Coffee", "Sea Kitchen"]
+    assert "the lower rated Lukewarm" in quest.ai_notes[-1]
+
+
+def test_a_swap_with_nothing_to_swap_to_is_undone(monkeypatch, review_only) -> None:
+    """One park in the area. Another is asked for: the park stays, and so
+    does the rest of what the review changed."""
+    _use(monkeypatch, Model(swap={"Pocket Garden": "a nicer park", "Counter Coffee": "Third Cup"}))
+
+    quest = _run(_evening(), stops=3)
+
+    assert _names(quest) == ["Pocket Garden", "Third Cup", "Sea Kitchen"]
+    assert quest.ai_notes[-1] == (
+        "Review: its change to Pocket Garden left the stop with no place so Pocket Garden was kept."
+    )
+
+
+def test_changes_that_spread_the_whole_plan_out_are_not_made(monkeypatch, review_only) -> None:
+    """Two swaps, each a short walk further and allowed by itself. Together
+    they add 700 m to an evening that was all in one street."""
+    lower = _raw("park-2", "Lower Green", "park", rating=4.0, reviews=150, lat=WALK - 0.00315)
+    upper = _raw("cafe-up", "Upper Scoop", "cafe", rating=4.4, reviews=650, lat=WALK + 0.00315)
+    city = City({
+        "park": [GARDEN, lower],
+        "cafe": [FIRST_CAFE, OTHER_CAFE, upper],
+        "restaurant": [DINNER_PLACE],
+    })
+    _use(monkeypatch, Model(swap={"Pocket Garden": "Lower Green", "Corner Roasters": "Upper Scoop"}))
+
+    quest = _run(city, stops=4)
+
+    assert _names(quest) == ["Pocket Garden", "Counter Coffee", "Sea Kitchen", "Corner Roasters"]
+    assert quest.ai_notes[-1] == "Review: its changes spread the plan out so the first plan was kept."
+
+    # Either swap alone is made.
+    _use(monkeypatch, Model(swap={"Corner Roasters": "Upper Scoop"}))
+    assert _names(_run(city, stops=4))[-1] == "Upper Scoop"
+
+
+def test_a_stop_it_would_leave_out_for_a_reason_gets_another_place(monkeypatch, review_only) -> None:
+    """A coffee before dinner is not left out: dinner would move up to take
+    its place, before its hour. The stop is right and the place is wrong."""
+    _use(monkeypatch, Model(drop={"Counter Coffee": "a chain"}))
+
+    quest = _run(_evening(), stops=3)
+
+    assert _names(quest) == ["Pocket Garden", "Corner Roasters", "Sea Kitchen"]
+    assert quest.ai_notes == [
+        "Review: would leave out Counter Coffee (a chain). This stop may not be left out "
+        "so it gets the next best place instead.",
+    ]
+    assert quest.stops[2].time_block_start.hour == 19
+
+
+def test_a_stop_it_would_leave_out_without_saying_why_stays(monkeypatch, review_only) -> None:
+    _use(monkeypatch, Model(drop={"Counter Coffee": ""}))
+
+    quest = _run(_evening(), stops=3)
+
+    assert _names(quest) == ["Pocket Garden", "Counter Coffee", "Sea Kitchen"]
+    assert quest.ai_notes == ["Review: would leave out Counter Coffee. Kept."]
+
+
+CINEMA = _raw("cinema", "Regal Screens", "movie_theater", reviews=4_000)
+BAR = _raw("bar", "Low Light", "bar", reviews=2_000)
+
+
+def _night_out(*, far_bowling: bool = False) -> City:
+    """Friends: dinner, then a film or a game, then a drink."""
+    bowling = _raw("bowl", "Pin Lane", "bowling_alley", reviews=1_500, lat=0.025)
+    return City({
+        "restaurant": [DINNER_PLACE],
+        "movie_theater": [] if far_bowling else [CINEMA],
+        "bowling_alley": [bowling] if far_bowling else [],
+        "bar": [BAR],
+    })
+
+
+def test_a_film_that_ends_after_eleven_may_be_left_out(monkeypatch, review_only) -> None:
+    _use(monkeypatch, Model(drop={"Regal Screens": "ends after midnight"}))
+
+    quest = _run(_night_out(), stops=3, start="20:30", occasion=Occasion.friends)
+
+    assert _names(quest) == ["Sea Kitchen", "Low Light"]
+    assert quest.ai_notes == ["Review: left out Regal Screens (ends after midnight)."]
+
+
+def test_an_afternoon_film_is_not_left_out(monkeypatch, review_only) -> None:
+    _use(monkeypatch, Model(drop={"Regal Screens": ""}))
+
+    quest = _run(_night_out(), stops=3, start="13:00", occasion=Occasion.friends)
+
+    assert _names(quest) == ["Sea Kitchen", "Regal Screens", "Low Light"]
+
+
+def test_a_stop_a_long_ride_away_may_be_left_out(monkeypatch, review_only) -> None:
+    _use(monkeypatch, Model(drop={"Pin Lane": "a long ride for a game"}))
+
+    quest = _run(_night_out(far_bowling=True), stops=3, start="19:00", occasion=Occasion.friends)
+
+    assert _names(quest) == ["Sea Kitchen", "Low Light"]
+
+
+def test_the_review_is_told_what_it_may_do(monkeypatch, review_only) -> None:
+    model = _use(monkeypatch, Model())
+
+    _run(_evening(), stops=3)
+
+    prompt = model.prompts[0]
+    assert "only for a film that would end after 23:00" in prompt
+    assert "never for one that is further away" in prompt
+    assert "the same place twice" in prompt
+    assert "Each distance is from the stop before it" in prompt
+
+
+def test_the_lake_the_area_is_known_for_is_not_the_reviews_to_change(monkeypatch) -> None:
+    """In the first trial it took Miramar Beach out of a Panjim sunset."""
+    model = _use(monkeypatch, Model(["Durgam Cheruvu Lake"], drop={"Durgam Cheruvu": "a long ride"}))
+    city = _evening()
+    city.by_name = {"Durgam Cheruvu Lake": [LAKE]}
+
+    quest = _run(city, stops=3)
+
+    assert _names(quest)[0] == "Durgam Cheruvu"
+    assert "1. [walk] Durgam Cheruvu | lake | 4.5 stars (4893 reviews), 17:30-" in model.prompts[1]
+    assert model.prompts[1].split("1. [walk] Durgam Cheruvu")[1].splitlines()[0].endswith("| known for")
+    assert quest.ai_notes[-1] == (
+        "Review: would drop Durgam Cheruvu (a long ride). Kept: it is what the area is known for."
+    )
+
+
+def test_a_beach_is_not_the_reviews_to_change(monkeypatch, review_only) -> None:
+    beach = _raw("beach", "Long Sands", "beach", hours=[], reviews=9_000, types=("beach", "natural_feature"))
+    city = _evening()
+    city.pools["park"] = [beach, GARDEN]
+    _use(monkeypatch, Model(swap={"Long Sands": "Pocket Garden"}))
+
+    quest = _run(city, stops=3)
+
+    assert _names(quest)[0] == "Long Sands"
+    assert "Kept: it is what the area is known for." in quest.ai_notes[-1]
+
+
+def test_a_famous_restaurant_a_ride_back_from_the_stop_before_is_not_the_dinner(monkeypatch) -> None:
+    """Peter Cat, 2.9 km back from the bowling. A famous lake may be a ride
+    away; a famous dinner is not worth one when dinner is next door."""
+    famous = _raw("famous", "Old Favourite", "indian_restaurant", lat=A_RIDE, reviews=20_000, tags=("restaurant",))
+    _use(monkeypatch, Model(["Old Favourite"]))
+    city = _evening()
+    city.by_name = {"Old Favourite": [famous]}
+
+    assert _names(_run(city, stops=3)) == ["Pocket Garden", "Counter Coffee", "Sea Kitchen"]
+
+    # As the first stop of the evening it is the dinner: nothing comes before it.
+    plan_ai._known_for_cache.clear()
+    assert _names(_run(city, stops=1, start="19:00")) == ["Old Favourite"]
+
+
+def test_putting_the_plan_together_again_costs_no_search(monkeypatch) -> None:
+    """The plan is made by the rules while the model is asked what the area
+    is known for, made again with its answer, and again after the review.
+    Google is asked once for each thing: one lookup of the name is all the
+    trial adds."""
+    searches: list[str] = []
+
+    class Counted(City):
+        async def nearby_by_type(self, **asked):
+            searches.append(asked["place_type"])
+            return await super().nearby_by_type(**asked)
+
+        async def search_by_text(self, **asked):
+            searches.append(asked["text"])
+            return await super().search_by_text(**asked)
+
+    def _city() -> City:
+        return Counted(_evening().pools, {"Durgam Cheruvu Lake": [LAKE]})
+
+    monkeypatch.setattr(get_settings(), "plan_ai_known_for", False)
+    monkeypatch.setattr(get_settings(), "plan_ai_review", False)
+    plain = _names(_run(_city(), stops=3))
+    by_the_rules = sorted(searches)
+
+    searches.clear()
+    monkeypatch.setattr(get_settings(), "plan_ai_known_for", True)
+    monkeypatch.setattr(get_settings(), "plan_ai_review", True)
+    _use(monkeypatch, Model(["Durgam Cheruvu Lake"], swap={"Counter Coffee": "somewhere better"}))
+    quest = _run(_city(), stops=3)
+
+    assert plain == ["Pocket Garden", "Counter Coffee", "Sea Kitchen"]
+    assert _names(quest) == ["Durgam Cheruvu", "Corner Roasters", "Sea Kitchen"]
+    assert sorted(searches) == sorted([*by_the_rules, "Durgam Cheruvu Lake"])
+
+
+def test_the_intro_is_written_for_the_plan_as_it_ends_up(monkeypatch, review_only) -> None:
+    """It is written while the plan is read, to save the wait, and written
+    again when the review changed the plan."""
+    written: list[list[str]] = []
+
+    async def _narrative(**kwargs) -> str:
+        await asyncio.sleep(0)
+        written.append([stop["name"] for stop in kwargs["stop_summaries"]])
+        return " then ".join(written[-1])
+
+    monkeypatch.setattr("quest_generator.generate_quest_narrative", _narrative)
+
+    _use(monkeypatch, Model())
+    quest = _run(_evening(), stops=3)
+    assert written == [["Pocket Garden", "Counter Coffee", "Sea Kitchen"]]
+    assert quest.narrative == "Pocket Garden then Counter Coffee then Sea Kitchen"
+
+    written.clear()
+    _use(monkeypatch, Model(swap={"Counter Coffee": "Third Cup"}))
+    quest = _run(_evening(), stops=3)
+    assert written[-1] == ["Pocket Garden", "Third Cup", "Sea Kitchen"]
+    assert quest.narrative == "Pocket Garden then Third Cup then Sea Kitchen"
 
 
 @pytest.mark.parametrize(
