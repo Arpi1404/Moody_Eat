@@ -21,6 +21,7 @@ from price_inference import (
     price_signal,
 )
 from models import (
+    FILM_MINUTES,
     LATEST_START_MIN,
     CostEstimate,
     DayPart,
@@ -50,6 +51,8 @@ from quest_templates import (
     SWEET_PRIMARY_TYPES,
     TREAT,
     TemplateStop,
+    is_big_chain,
+    is_place_of_worship,
 )
 from services.nearby_places_service import NearbyPlacesService
 from services.place_blurbs_service import generate_quest_narrative
@@ -101,6 +104,23 @@ _DWELL: dict[StopCategory, int] = {
     StopCategory.attraction: 30,
     StopCategory.other:      30,
 }
+
+
+
+def _is_film(place: PlaceItem) -> bool:
+    """A cinema, where the stop is a film."""
+    if place.primary_type:
+        return place.primary_type == "movie_theater"
+    return "movie_theater" in (place.types or [])
+
+
+def _dwell_for(tmpl: TemplateStop, place: PlaceItem) -> int:
+    """How long a stop at this place takes. A film is a film's length, not
+    the hour a game of bowling takes."""
+    if tmpl.category == StopCategory.activity and _is_film(place):
+        return FILM_MINUTES
+    return _DWELL.get(tmpl.category, 30)
+
 
 # Longest a stop may be stretched (as a multiple of its default dwell) when the
 # user asks for a longer outing than the stops naturally fill.
@@ -457,16 +477,11 @@ _INTENT_VARIETY_SCORE_EPSILON: float = 0.09
 
 # ── Mood-specific hard rejects ────────────────────────────────────────────────
 
-_SOCIAL_EVENING_CUTOFF_MIN: int = 17 * 60
-_PLACE_OF_WORSHIP_TYPES = frozenset(
-    {
-        "place_of_worship",
-        "hindu_temple",
-        "mosque",
-        "church",
-        "synagogue",
-    }
-)
+# How much less a national coffee, fast-food or dessert chain scores than an
+# independent place (see quest_templates.is_big_chain). About what 700 m more
+# of travel costs a place, or the gap between 40 and 2,000 reviews: the
+# independent place a little farther on wins, a chain still beats a thin one.
+_CHAIN_PENALTY: float = 0.06
 _DATE_NAME_DENYLIST_RE = re.compile(
     r"\b(?:escape\s+rooms?|mystery\s+escape|lock\s+n\s+escape|rage\s+rooms?)\b",
     re.IGNORECASE,
@@ -678,6 +693,8 @@ def _score_breakdown(
         + weights["route_fit"] * route_fit
         + weights["confidence"] * confidence
     )
+    if is_big_chain(place.name):
+        total -= _CHAIN_PENALTY
     if place.intent_rank is not None:
         total += _INTENT_RANK_WEIGHT * max(
             0.0, 1.0 - place.intent_rank / _INTENT_RANK_SPAN
@@ -915,12 +932,8 @@ def _mood_reject_rule(
     occasion: Occasion,
     start: time,
 ) -> str | None:
-    place_types = {t.casefold() for t in (place.types or [])}
-    is_social_evening = (
-        occasion in (Occasion.date, Occasion.friends)
-        and _minutes(start) >= _SOCIAL_EVENING_CUTOFF_MIN
-    )
-    if is_social_evening and place_types & _PLACE_OF_WORSHIP_TYPES:
+    # Never a temple, mosque, church or the like, for any outing at any hour.
+    if is_place_of_worship(place.name, place.primary_type, place.types):
         return "mood_type"
     if occasion == Occasion.date and _DATE_NAME_DENYLIST_RE.search(place.name):
         return "mood_name"
@@ -1172,7 +1185,7 @@ async def _pick_viable_candidate(
         arrive = _add_min(cursor, travel_minutes)
         wait_min = _wait_for_meal_hour(arrive, not_before, max_wait_min)
         start = _add_min(arrive, wait_min)
-        end = _add_min(start, _DWELL.get(tmpl.category, 30))
+        end = _add_min(start, _dwell_for(tmpl, place))
 
         mood_rule = _mood_reject_rule(place, occasion, start)
         if mood_rule is not None:
@@ -1499,6 +1512,10 @@ async def _fill_stop(
     return None
 
 
+# On a film stop: we know the cinema, not what is showing.
+_FILM_NOTE = "check showtimes and book seats before you go"
+
+
 def _schedule(
     slots: list[_Slot],
     cost: CostEstimate,
@@ -1522,6 +1539,8 @@ def _schedule(
 
     dwell = [s.dwell_min for s in slots]
     travel_mins = [tp[0] if tp else 0 for tp in travel_pairs]
+    # A film runs as long as it runs: only the other stops are scaled below.
+    films = [_dwell_for(s.tmpl, s.place) == FILM_MINUTES for s in slots]
 
     # Legacy path: when an explicit duration was requested, scale dwell times
     # proportionally toward it (stretching capped at 2x so a stop stays
@@ -1529,16 +1548,18 @@ def _schedule(
     # duration is an output of the plan, not a promise.
     if duration_hours is not None:
         budget_min = int(duration_hours * 60)
+        fixed = sum(d for d, film in zip(dwell, films) if film)
+        flexible = sum(d for d, film in zip(dwell, films) if not film)
         total = sum(dwell) + sum(travel_mins)
-        if total > budget_min:
-            available = max(budget_min - sum(travel_mins), len(dwell) * 10)
-            factor = available / max(sum(dwell), 1)
-            dwell = [max(10, round(d * factor)) for d in dwell]
-        elif total < budget_min:
-            available = budget_min - sum(travel_mins)
-            factor = min(available / max(sum(dwell), 1), _DWELL_STRETCH_CAP)
+        if total > budget_min and flexible:
+            available = max(budget_min - sum(travel_mins) - fixed, (len(dwell) - sum(films)) * 10)
+            factor = available / flexible
+            dwell = [d if film else max(10, round(d * factor)) for d, film in zip(dwell, films)]
+        elif total < budget_min and flexible:
+            available = budget_min - sum(travel_mins) - fixed
+            factor = min(available / flexible, _DWELL_STRETCH_CAP)
             if factor > 1.0:
-                dwell = [round(d * factor) for d in dwell]
+                dwell = [d if film else round(d * factor) for d, film in zip(dwell, films)]
 
     stops: list[Stop] = []
     for i, slot in enumerate(slots):
@@ -1555,7 +1576,12 @@ def _schedule(
             time_block_end=t_end,
             travel_to_next_minutes=tp[0] if tp else None,
             travel_mode=tp[1] if tp else None,
-            why_this_place=_why(slot.place, cost, slot.dist_from_prev_m),
+            why_this_place=_why(
+                slot.place,
+                cost,
+                slot.dist_from_prev_m,
+                _FILM_NOTE if films[i] else None,
+            ),
             est_cost_per_person_min_inr=band.min_inr if band else None,
             est_cost_per_person_max_inr=band.max_inr if band else None,
             price_source=band.source if band else None,
@@ -1776,11 +1802,22 @@ async def assemble_quest(
     chosen_start = start_hm
     short = True
     template = plan.stops(wanted)
+    # A start time someone chose is kept where it can be: a plan built around
+    # its meal opens instead with one stop from the long plan (an evening date
+    # chosen for 17:30 is a walk, then dinner at 19:00), rather than leaving
+    # them an hour and a half to fill. Tried first; when it cannot be filled
+    # the plan starts at the meal hour as before, and says so.
+    lead: TemplateStop | None = None
     if meal_hour is not None and template and template[0].role == "meal":
         shift = (meal_hour[0] * 60 + meal_hour[1]) - (start_hm[0] * 60 + start_hm[1])
         if req.start_time is not None and shift > _MEAL_LED_MAX_SHIFT_MIN:
             short = False
             template = plan.stops(wanted, short=False)
+        elif req.start_time is not None and shift > 0 and len(template) > 1:
+            lead = next(
+                (s for s in plan.sequence if s.role != "meal" and s not in template),
+                None,
+            )
         if template and template[0].role == "meal":
             start_hm = max(start_hm, meal_hour)
 
@@ -1911,7 +1948,7 @@ async def assemble_quest(
             tmpl=tmpl,
             place=place,
             dist_from_prev_m=picked.dist_from_prev_m,
-            dwell_min=_DWELL.get(tmpl.category, 30),
+            dwell_min=_dwell_for(tmpl, place),
             start=picked.start,
             end=picked.end,
         ))
@@ -1920,7 +1957,15 @@ async def assemble_quest(
         cursor = picked.end
         return True
 
-    for tmpl in template:
+    if lead is not None:
+        cursor = time(hour=chosen_start[0], minute=chosen_start[1])
+        if await _place_stop(lead):
+            logger.info("quest_lead_stop role=%s", lead.role)
+            template = (lead, *template[:-1])
+        else:
+            cursor = time(hour=sh, minute=sm)
+            lead = None
+    for tmpl in template[1:] if lead is not None else template:
         await _place_stop(tmpl)
 
     # A stop that could not be filled is made up from the plan's spares (what
@@ -1955,6 +2000,27 @@ async def assemble_quest(
 
     # No rupee total for an outing that is not paid for in rupees.
     in_rupees = all(charges_in_rupees(s.place) for s in stops)
+    # A start that moved from the one chosen says why, so nobody plans their
+    # evening around a time the plan does not keep.
+    if req.start_time is not None and start_note is None:
+        asked = chosen_start[0] * 60 + chosen_start[1]
+        begins = _minutes(stops[0].time_block_start)
+        late = (begins - asked) % (24 * 60)
+        if 10 <= late <= 6 * 60:
+            first = slots[0].tmpl
+            if first.role == "meal":
+                meal = "Dinner" if first.family is DINNER_FAMILY else "Lunch"
+                start_note = (
+                    f"{meal} places get going around {_clock_label(begins)}, so this "
+                    f"plan starts then, not at {_clock_label(asked)}."
+                )
+            else:
+                start_note = (
+                    f"Nothing that suits this plan is open before {_clock_label(begins)}, "
+                    f"so it starts then, not at {_clock_label(asked)}."
+                )
+            logger.info("quest_start_moved_to_open minutes=%d", late)
+
     priced = [s for s in stops if in_rupees and s.est_cost_per_person_min_inr is not None]
     est_total_min = sum(s.est_cost_per_person_min_inr or 0 for s in priced) if priced else None
     est_total_max = sum(s.est_cost_per_person_max_inr or 0 for s in priced) if priced else None

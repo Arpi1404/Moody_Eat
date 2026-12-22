@@ -14,6 +14,7 @@ All values in places_types must be in ALLOWED_NEARBY_TYPES (models.py).
 """
 
 import re
+import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
@@ -194,6 +195,57 @@ _FOR_CHILDREN_RE = re.compile(
     r"\bchildren'?s?\b|\bkids?\b|\bplay\s?(?:ground|area|zone|park)\b",
     re.IGNORECASE,
 )
+
+
+# ── Places a plan never suggests ──────────────────────────────────────────────
+# Temples, mosques, churches, gurdwaras and dargahs are not stops we pick for
+# anyone: religion is personal, and an outing planned by a machine is the wrong
+# place to bring it in. A person can still add one by name on the create page.
+_WORSHIP_TAGS = _WORSHIP | frozenset({"place_of_worship"})
+_WORSHIP_NAME_RE = re.compile(
+    r"\b(?:temple|mandir|masjid|mosque|church|cathedral|basilica|chapel|gurudwara|"
+    r"gurdwara|sahib|dargah|synagogue|monastery|iskcon|akshardham|devasthanam)\b",
+    re.IGNORECASE,
+)
+# A restaurant may carry such a word in its name ("Temple Street Cafe"), and is
+# not a place of worship for it.
+_FOOD_TAGS = frozenset({
+    "restaurant", "cafe", "bar", "bakery", "food", "meal_takeaway", "meal_delivery",
+    "coffee_shop", "pub", "night_club",
+})
+
+
+def is_place_of_worship(name: str, primary_type: str | None, types: Iterable[str] | None) -> bool:
+    """A temple, mosque, church or the like, by Google's tags or its name."""
+    tags = {t.casefold() for t in types or []} | {(primary_type or "").casefold()}
+    if tags & _WORSHIP_TAGS:
+        return True
+    return not tags & _FOOD_TAGS and bool(_WORSHIP_NAME_RE.search(name or ""))
+
+
+# National and international coffee, fast-food and dessert chains. They are
+# ranked a little lower than an independent place of the same standing, not
+# left out: in a thin area the chain is still the plan. One outlet of a chain looks like any
+# other, and a plan that reads like a list of them looks like a filter.
+_CHAIN_RE = re.compile(
+    r"^(?:the\s+)?(?:starbucks|cafe coffee day|ccd|costa coffee|tim hortons|barista|"
+    r"chaayos|chai point|dunkin|mccafe|mcdonalds|kfc|burger king|dominos|pizza hut|"
+    r"subway|taco bell|wendys|popeyes|wow momo|burger singh|la pinoz|wat a burger|"
+    r"faasos|behrouz|biryani by kilo|nandos|wingstop|sagar ratna|haldirams|"
+    r"bikanervala|baskin robbins|keventers|naturals? ice cream|theobroma|"
+    r"mad over donuts|krispy kreme|belgian waffle|frozen bottle|giani|haagen dazs|"
+    r"cold stone)\b",
+)
+
+
+def is_big_chain(name: str) -> bool:
+    """Whether a name is one outlet of a national or international chain:
+    "Tim Hortons - Hauz Khas", "Café Coffee Day", "McDonald's"."""
+    plain = unicodedata.normalize("NFKD", (name or "").casefold())
+    plain = "".join(c for c in plain if not unicodedata.combining(c))
+    plain = re.sub(r"['’.!]", "", plain)
+    plain = re.sub(r"[^\w\s]", " ", plain)
+    return bool(_CHAIN_RE.match(" ".join(plain.split())))
 
 
 def for_small_children(name: str, types: list[str] | None) -> bool:
@@ -500,10 +552,12 @@ PLANS: dict[Occasion, dict[DayPart, DayPlan]] = {
             STROLL, QUIET, CAFE, DINNER,
             keep=(CAFE, STROLL, QUIET, DINNER),
         ),
-        # A late café or dessert place, dinner, a film, a bar: what is open.
-        # (It was a coffee, then a park, gallery or library at 20:40.)
+        # Dinner, something sweet, then the late show: what is open. The
+        # film comes after dessert because it runs two and a half hours, and
+        # few dessert places are still open when it ends. (It was a coffee,
+        # then a park, gallery or library at 20:40.)
         DayPart.night: _plan(
-            DINNER, LATE_SHOW, DESSERT, NIGHTCAP,
+            DINNER, DESSERT, LATE_SHOW, NIGHTCAP,
             keep=(DESSERT, DINNER, LATE_SHOW, NIGHTCAP),
         ),
     },

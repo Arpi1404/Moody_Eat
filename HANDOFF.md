@@ -952,6 +952,46 @@ verified in a real browser before push.
     - Checked against made-up places in New York, London and Hyderabad, not
       against live Google. Deploy the backend first; the site works with the
       old one, but shows "$$" and never "$20–30".
+33. **Reddit feedback: plans that hold up (Dec 2026).** From a Delhi user's
+    review of a Hauz Khas plan.
+    - *Films.* A cinema stop lasts `FILM_MINUTES` (150) in the generator too,
+      not the hour an activity gets, so the opening-hours check now sees when
+      the film really ends and drops a bar that would be shut by then. The why
+      line says to check showtimes; swaps and added cinemas say the same. A
+      solo night is now dinner, dessert, then the late show, since few dessert
+      places are open when a film ends. (`_dwell_for`, `_FILM_NOTE`.)
+    - *Chosen start time.* A short plan built around a meal moved a 17:30
+      start to the 19:00 dinner hour without a word. Now, when the person
+      chose the time, one non-meal stop from the long plan goes first (a walk,
+      then dinner at 19:00). If none can be found, or the plan is one stop, it
+      still starts at the meal hour but `start_note` says why ("Dinner places
+      get going around 7 pm, so this plan starts then, not at 5:30 pm."). Any
+      other chosen start that moves 10+ minutes also gets a note.
+    - *Places of worship.* `is_place_of_worship` (Google's tags, or a name like
+      temple, mandir, masjid, church, gurudwara, dargah) keeps them out of
+      every generated plan, for every occasion and hour, and out of swap and
+      add suggestions. It used to apply only to date and friends plans after
+      17:00. People can still add one by name. Birla Mandir and the Bull
+      Temple were taken out of their hand-made quests; the Bangalore one is
+      now "Basavanagudi: Bugle Rock to Butter Dosa", and its old guide address
+      redirects.
+    - *Chains.* `is_big_chain` (coffee, fast-food and dessert chains: Tim
+      Hortons, CCD, Starbucks, McDonald's...) takes 0.06 off the score, about
+      what 700 m more travel costs: an independent place a little farther on
+      wins, but a chain still beats one with few reviews. Sit-down chains and
+      Social are not on the list.
+    - *Saved.* Shuffle and Change plan make a new quest id, so the saved copy
+      used to stay the old plan. Now the new plan takes the saved one's place
+      (same position and saved date, `lib/savedList.ts`), the toast says
+      "Saved has this one now", and Undo / "Back to the last one" puts the
+      old one back. Links already shared still show the plan as it was when
+      shared: they are fixed by design. Event: `saved_quest_redrawn` (source).
+    - *First city.* A visitor more than 40 km from every city now opens on
+      the closest one within 1,500 km (Jaipur sees Gurgaon, Chennai
+      Bangalore), else Hyderabad. Delhi was already counted as Gurgaon. There
+      is still no Delhi set: it needs real places checked with
+      `verify_curated`, which needs the Places key.
+    - Server changes, so deploy the backend; the old site works with it.
 
 Also merged during this period (by the owner, not this engagement):
 **`51645a2`** — dark editorial share-card redesign PR + `/api/quest-og`

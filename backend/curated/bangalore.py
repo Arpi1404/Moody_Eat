@@ -484,43 +484,23 @@ QUESTS: list[Quest] = [
     # ── FAMILY ──
     Quest(
         id=uuid.UUID("30000000-0000-4000-8000-000000000006"),
-        title="Basavanagudi: Bull Temple to Butter Dosa",
+        title="Basavanagudi: Bugle Rock to Butter Dosa",
         audience_line="For families up early who'd rather walk than drive.",
         occasion=Occasion.family,
-        total_duration_minutes=165,
+        total_duration_minutes=120,
         total_cost_estimate=CostEstimate.cheap,
         narrative=(
             "Old Bangalore in one easy morning, and nobody has to get in a car between stops. "
-            "Start at the Bull Temple, where the Nandi is carved from a single enormous boulder "
-            "and the kids will want to walk all the way around it. Bugle Rock is next door — "
-            "ancient rock, big trees, room to run — and it shuts at ten, so go before breakfast, "
-            "not after. Then walk down to Gandhi Bazaar for the reason half the city crosses "
-            "town: Vidyarthi Bhavan's thick, crisp masala dosa, delivered by waiters carrying a "
-            "stack of plates up one arm."
+            "Start at Bugle Rock: ancient rock, big trees, an old watchtower and room to run. Its "
+            "morning hours end at ten, so go before breakfast, not after. Then walk down to "
+            "Gandhi Bazaar for the reason half the city crosses town: Vidyarthi Bhavan's thick, "
+            "crisp masala dosa, delivered by waiters carrying a stack of plates up one arm."
         ),
         closed_days=[
-            ClosedDay(day="friday", stop_index=2),
+            ClosedDay(day="friday", stop_index=1),
         ],
         created_at=CREATED_AT,
         stops=[
-            stop(
-                place(
-                    "ChIJX9XqWswVrjsRRH3ymQ8yCDQ",
-                    "Bull Temple (Dodda Basavana Gudi)",
-                    "Bull Temple Road, Basavanagudi, Bengaluru 560004",
-                    12.9420,
-                    77.5681,
-                    4.7,
-                    ["hindu_temple", "place_of_worship", "tourist_attraction"],
-                    user_ratings_total=4668,
-                ),
-                StopCategory.attraction,
-                time(7, 45),
-                time(8, 25),
-                "One of the largest Nandi statues anywhere, in a temple small enough that children don't get restless. The Dodda Ganapathi shrine is right beside it — do both in one visit.",
-                travel_to_next_minutes=3,
-                travel_mode=TravelMode.walking,
-            ),
             stop(
                 place(
                     "ChIJmwJpvowVrjsR0JVGQxxLHms",
@@ -533,7 +513,7 @@ QUESTS: list[Quest] = [
                     user_ratings_total=25967,
                 ),
                 StopCategory.attraction,
-                time(8, 28),
+                time(8, 30),
                 time(9, 15),
                 "A park built around a massive rock outcrop — shaded paths, an old watchtower on top, and space for kids to burn energy before sitting still at breakfast. Morning hours end at 10am.",
                 travel_to_next_minutes=6,

@@ -281,11 +281,43 @@ def test_a_date_at_three_is_not_dinner_at_seven() -> None:
     """A two-stop evening date is built around dinner at 19:00; chosen for
     15:00 it is the long evening plan cut to two stops instead."""
     afternoon = _run(Pools(_open_city()), _req(Occasion.date, stops=2, start_time="15:00"))
-    evening = _run(Pools(_open_city()), _req(Occasion.date, stops=2, start_time="17:30"))
     assert afternoon.stops[0].time_block_start == time(15, 0)
     assert all(s.category.value != "restaurant" for s in afternoon.stops)
-    assert evening.stops[0].time_block_start == time(19, 0)
-    assert evening.stops[0].category.value == "restaurant"
+
+
+def test_a_date_chosen_for_half_past_five_starts_at_half_past_five() -> None:
+    """Not dinner at 19:00 and an hour and a half to fill: a walk at the time
+    chosen, then dinner at 19:00."""
+    quest = _run(Pools(_open_city()), _req(Occasion.date, stops=2, start_time="17:30"))
+    walk, dinner = quest.stops
+    assert walk.time_block_start == time(17, 30)
+    assert walk.category.value == "attraction"
+    assert dinner.category.value == "restaurant"
+    assert dinner.time_block_start == time(19, 0)
+    assert walk.time_block_end <= dinner.time_block_start
+    assert quest.start_note is None
+
+
+def test_a_start_that_still_moves_says_why() -> None:
+    # Nothing to walk to: dinner at 19:00 as before, but no longer silently.
+    pools = {k: v for k, v in _open_city().items() if k not in {"park", "tourist_attraction",
+                                                                "art_gallery", "museum"}}
+    quest = _run(Pools(pools), _req(Occasion.date, stops=2, start_time="17:30"))
+    assert quest.stops[0].category.value == "restaurant"
+    assert quest.stops[0].time_block_start == time(19, 0)
+    assert quest.start_note == (
+        "Dinner places get going around 7 pm, so this plan starts then, not at 5:30 pm."
+    )
+    # And a one-stop date is dinner, whatever is near.
+    one = _run(Pools(_open_city()), _req(Occasion.date, stops=1, start_time="17:30"))
+    assert one.stops[0].time_block_start == time(19, 0)
+    assert one.start_note is not None and "5:30 pm" in one.start_note
+
+
+def test_a_start_kept_as_chosen_has_no_note() -> None:
+    quest = _run(Pools(_open_city()), _req(Occasion.date, stops=2, start_time="19:00"))
+    assert quest.stops[0].time_block_start == time(19, 0)
+    assert quest.start_note is None
 
 
 def test_the_start_time_wins_over_the_day_part() -> None:

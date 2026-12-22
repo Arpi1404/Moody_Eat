@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { replaceInList } from '../lib/savedList'
 import type { Quest } from '../types/quest'
 
 // Storage key for the quest-aware bookmarks system. Replaces the older
@@ -143,10 +144,22 @@ export function useSavedQuests() {
     writeSaved(next)
   }, [])
 
+  /** Save `quest` in place of the quest saved as `oldId`. Gives back the entry
+   * it replaced, to put back on Undo, or null when `oldId` is not saved. */
+  const replaceSavedQuest = useCallback(
+    (oldId: string, quest: Quest): SavedQuest | null => {
+      const swapped = replaceInList<SavedQuest>(readSaved(), oldId, quest)
+      if (!swapped) return null
+      writeSaved(swapped.next)
+      return swapped.previous
+    },
+    [],
+  )
+
   const isQuestSaved = useCallback(
     (questId: string) => savedQuests.some((q) => q.id === questId),
     [savedQuests],
   )
 
-  return { savedQuests, saveQuest, removeQuest, isQuestSaved }
+  return { savedQuests, saveQuest, removeQuest, replaceSavedQuest, isQuestSaved }
 }

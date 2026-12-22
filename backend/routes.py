@@ -45,6 +45,7 @@ from swap_log import record_swap
 from price_inference import CostBand, estimate_cost_band
 from quest_generator import (
     _DWELL,
+    _FILM_NOTE,
     _add_min,
     _popularity_cap,
     _score,
@@ -66,6 +67,7 @@ from quest_templates import (
     STROLL,
     TemplateStop,
     for_small_children,
+    is_place_of_worship,
 )
 from services.google_places import GooglePlacesProvider
 from services.nearby_places_service import NearbyPlacesService, map_provider_error
@@ -121,6 +123,8 @@ _BOOK_A_COURT = "call ahead to book a court"
 
 
 def _booking_note(places_type: str) -> str | None:
+    if places_type == "movie_theater":
+        return _FILM_NOTE
     return _BOOK_A_COURT if places_type == "sports_complex" else None
 
 
@@ -145,7 +149,9 @@ async def _search_around(
 
 
 def _not_in_quest(places: list[PlaceItem], quest: Quest) -> list[PlaceItem]:
-    """Places the quest does not already visit, matched by id or name and address."""
+    """Places the quest does not already visit, matched by id or name and
+    address. Never a place of worship, as in a generated plan: someone who
+    wants one adds it by name."""
     used_provider_ids = {s.place.provider_id for s in quest.stops if s.place.provider_id}
     used_place_keys = {(s.place.name.strip().casefold(), s.place.address.strip().casefold()) for s in quest.stops}
     return [
@@ -153,6 +159,7 @@ def _not_in_quest(places: list[PlaceItem], quest: Quest) -> list[PlaceItem]:
         for place in places
         if place.provider_id not in used_provider_ids
         and (place.name.strip().casefold(), place.address.strip().casefold()) not in used_place_keys
+        and not is_place_of_worship(place.name, place.primary_type, place.types)
     ]
 
 

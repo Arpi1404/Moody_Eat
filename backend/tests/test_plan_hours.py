@@ -133,7 +133,8 @@ def test_solo_night_is_dinner_a_film_and_somewhere_open_late() -> None:
     plan = PLANS[Occasion.solo][DayPart.night]
     assert [t.role for t in plan.stops(1)] == ["dessert"]
     assert [t.role for t in plan.stops(2)] == ["meal", "dessert"]
-    assert [t.places_types[0] for t in plan.stops(3)] == ["restaurant", "movie_theater", "bakery"]
+    # The film last: it runs two and a half hours, past most dessert places.
+    assert [t.places_types[0] for t in plan.stops(3)] == ["restaurant", "bakery", "movie_theater"]
 
 
 def test_only_a_family_night_is_shorter() -> None:

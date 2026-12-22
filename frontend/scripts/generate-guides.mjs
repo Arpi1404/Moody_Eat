@@ -89,6 +89,7 @@ const LEGACY_REDIRECTS = {
   'gurgaon/brunch-then-vintage-wheels': 'gurgaon',
   'gurgaon/cyberhub-in-the-right-order': 'gurgaon',
   'gurgaon/sohna-road-jump-bowl-pizza': 'gurgaon/sohna-road-jump-then-pizza',
+  'bangalore/basavanagudi-bull-temple-to-butter-dosa': 'bangalore/basavanagudi-bugle-rock-to-butter-dosa',
 }
 
 const snapshot = JSON.parse(

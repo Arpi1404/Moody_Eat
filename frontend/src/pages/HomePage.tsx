@@ -45,6 +45,7 @@ import {
   DEFAULT_CITY,
   type CityKey,
   cityName,
+  cityToShowFirst,
   nearestCity,
   parseCityKey,
   rememberPosition,
@@ -240,8 +241,12 @@ export function HomePage() {
       const near = pos ? nearestCity(pos) : null
       setAwayFromCities(pos !== null && near === null)
       if (preset) return
-      const city = near ?? DEFAULT_CITY
-      track('curated_city_shown', { city, source: near ? pos!.source : 'default' })
+      const closest = pos ? cityToShowFirst(pos) : null
+      const city = closest ?? DEFAULT_CITY
+      track('curated_city_shown', {
+        city,
+        source: near ? pos!.source : closest ? 'region' : 'default',
+      })
       void showCity(city)
     })
     return () => {
