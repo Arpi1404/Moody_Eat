@@ -742,6 +742,28 @@ def test_a_famous_restaurant_a_ride_back_from_the_stop_before_is_not_the_dinner(
     assert _names(_run(city, stops=1, start="19:00")) == ["Old Favourite"]
 
 
+def test_a_famous_restaurant_that_spreads_the_plan_out_is_left_to_the_rules(monkeypatch) -> None:
+    """Jubilee Hills, third run: dinner and a bakery next door became a famous
+    bistro and a ride of 1.5 km to the same bakery. Nothing comes before a
+    first stop to hold it near, so the whole plan is measured against the one
+    the rules made."""
+    sweets = _raw("sweets", "Sugar Lane", "bakery", reviews=2_000)
+    famous = _raw("famous", "Old Favourite", "indian_restaurant", lat=0.012, reviews=20_000,
+                  tags=("restaurant",))
+    _use(monkeypatch, Model(["Old Favourite"]))
+    city = City({"restaurant": [DINNER_PLACE], "bakery": [sweets]}, {"Old Favourite": [famous]})
+
+    quest = _run(city, start="19:00")
+
+    assert _names(quest) == ["Sea Kitchen", "Sugar Lane"]
+    assert "Known for: Old Favourite would spread the plan out so it is not used." in quest.ai_notes
+
+    # Round the corner from the bakery it is the dinner: the plan is as near.
+    plan_ai._known_for_cache.clear()
+    city.by_name = {"Old Favourite": [replace(famous, lat=WALK * 3)]}
+    assert _names(_run(city, start="19:00")) == ["Old Favourite", "Sugar Lane"]
+
+
 def test_putting_the_plan_together_again_costs_no_search(monkeypatch) -> None:
     """The plan is made by the rules while the model is asked what the area
     is known for, made again with its answer, and again after the review.

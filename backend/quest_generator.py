@@ -1565,10 +1565,12 @@ async def _search_on_foot(
     *,
     by_intent: bool,
     memo: _IntentMemo | None = None,
+    reach_m: float = _WALK_THRESHOLD_M,
 ) -> list[PlaceItem]:
-    """Strong places within walking distance of the previous stop, found the
-    way the stop's first search found its own. Empty when the search fails:
-    the farther places are still there to choose from."""
+    """Strong places within walking distance of the previous stop (or within
+    `reach_m` of it), found the way the stop's first search found its own.
+    Empty when the search fails: the farther places are still there to choose
+    from."""
     here = f"{lat},{lng}"
     if by_intent and (query := _intent_query(tmpl, req)) is not None:
         try:
@@ -1578,13 +1580,13 @@ async def _search_on_foot(
                 location=here,
                 text=query,
                 place_type=place_type,
-                max_distance_m=_WALK_THRESHOLD_M,
+                max_distance_m=reach_m,
             )
         except PlacesProviderError as exc:
             logger.warning("walkable_search_failed err_type=%s", exc.__class__.__name__)
             return []
     else:
-        found = await _search_tier(service, here, place_type, int(_WALK_THRESHOLD_M)) or []
+        found = await _search_tier(service, here, place_type, int(reach_m)) or []
     strong = [p for p in found if _is_strong(p)]
     logger.info("walkable_search role=%s strong=%d", tmpl.role, len(strong))
     return strong
@@ -1738,6 +1740,34 @@ async def _fill_stop(
     intent_pool: list[PlaceItem] | None = None
     if place_types:
         intent_pool = await _intent_candidates(service, tmpl, req, place_types[0], intent_memo)
+    if (
+        intent_pool is not None
+        and max_hop_m is not None
+        and prev_lat is not None
+        and prev_lng is not None
+        and not any(
+            haversine_m(prev_lat, prev_lng, p.lat, p.lng) <= max_hop_m
+            for p in _fitting(_usable(intent_pool))
+        )
+    ):
+        # Held near the stop before it, every place the search by intent found
+        # is a ride away (Marine Drive: a coffee, then 3.4 km to the dinner it
+        # found). The same search is made around the stop before it, so a
+        # date's dinner is still a place for a date (third run: the nearest
+        # restaurant of any sort took its place). With too few from that, the
+        # stop searches by type, as it does when a search by intent finds too
+        # few.
+        nearby = _usable(
+            await _search_on_foot(
+                service, tmpl, req, place_types[0], prev_lat, prev_lng,
+                by_intent=True, memo=intent_memo, reach_m=max_hop_m,
+            )
+        )
+        fits = [p for p in _fitting(nearby) if p.provider_id not in req.exclude_place_ids]
+        logger.info(
+            "intent_search_all_a_ride_away role=%s near=%d", tmpl.role, len(fits)
+        )
+        intent_pool = nearby if len(fits) >= _INTENT_MIN_USABLE else None
 
     async def _sweep(in_area: bool) -> _CandidatePick | None:
         nonlocal searched_on_foot
@@ -1808,11 +1838,10 @@ async def _fill_stop(
             return picked
 
     if intent_pool is not None and max_hop_m is not None:
-        # Held near the stop before it, every place the search by intent found
-        # may be a ride away (Marine Drive: a coffee, then 3.4 km to the
-        # dinner it found). The stop then searches by type, as it would with
+        # Held near the stop before it, no place the search by intent found
+        # was one this stop could take. It searches by type, as it would with
         # no search by intent, before the meal is allowed its ride.
-        logger.info("intent_search_all_a_ride_away role=%s", tmpl.role)
+        logger.info("intent_search_none_near_enough role=%s", tmpl.role)
         intent_pool = None
         for in_area in (True, False):
             picked = await _sweep(in_area)
@@ -2902,6 +2931,7 @@ async def assemble_quest(
         ))
     try:
         await _build_near()
+        rules_plan = list(slots)
         if asking is not None:
             try:
                 known_spots.extend(await asking)
@@ -2927,6 +2957,23 @@ async def assemble_quest(
                     ai_notes.append(f"Known for: {spot.name} is not the walk. The beach is.")
             if known_spots:
                 await _build_near()
+                # A place to eat, drink, shop or play that was named is not
+                # worth a plan more spread out than the rules' own (third run:
+                # a famous dinner 1.4 km from the rest of an evening that had
+                # been all on foot). Those stops are left to the rules. A lake
+                # or a promenade that was named stays: that may be the ride.
+                named_here = [
+                    spot for spot in known_spots
+                    if searched_under(spot.primary_type) is None
+                    and any(slot.place.provider_id == spot.provider_id for slot in slots)
+                ]
+                if named_here and _hops_m(slots) > _hops_m(rules_plan) + _REVIEW_MAX_ADDED_M:
+                    for spot in named_here:
+                        known_spots.remove(spot)
+                        ai_notes.append(
+                            f"Known for: {spot.name} would spread the plan out so it is not used."
+                        )
+                    await _build_near()
     finally:
         if asking is not None and not asking.done():
             asking.cancel()

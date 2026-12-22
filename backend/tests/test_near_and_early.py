@@ -201,6 +201,50 @@ def test_a_dinner_near_the_stop_before_it_beats_one_a_ride_away(as_before, monke
     assert _names(_run(city)) == ["South Park", "Park Gate Kitchen"]
 
 
+class DateDinnersByPlace(DateDinners):
+    """...and another answer when the same search is made around the park."""
+
+    def __init__(self, pools, romantic, by_the_park) -> None:
+        super().__init__(pools, romantic)
+        self.by_the_park = by_the_park
+
+    async def search_by_text(self, *, text, lat, lng, included_type=None, bias_radius_m=None):
+        if included_type == "restaurant" and lat < 0:
+            return list(self.by_the_park)
+        return await super().search_by_text(
+            text=text, lat=lat, lng=lng, included_type=included_type, bias_radius_m=bias_radius_m
+        )
+
+
+def test_a_date_dinner_near_the_stop_before_is_still_a_dinner_for_a_date() -> None:
+    """Marine Drive, third run: the dinner for a date was 3.4 km off, and what
+    took its place was the nearest restaurant of any sort. The search for a
+    date's dinner is made again around the stop before it."""
+    park = -A_LONG_RIDE / 2
+    walk = _raw("walk", "South Park", "park", reviews=3_000, lat=park)
+    far = [
+        _raw(f"far-{n}", name, "indian_restaurant", tags=("restaurant",),
+             lat=A_LONG_RIDE - 0.001 * n, rating=4.8 - 0.1 * n, reviews=9_000)
+        for n, name in enumerate(("Hill Kitchen", "Hill Terrace", "Hill Garden", "Hill Room"))
+    ]
+    next_door = _raw("near-dinner", "Park Gate Kitchen", "indian_restaurant",
+                     tags=("restaurant",), lat=park + 0.002, rating=4.5, reviews=900)
+    # A kilometre beyond the park: not a walk, and not the ride the Hill is.
+    for_a_date = [
+        _raw(f"date-{n}", name, "indian_restaurant", tags=("restaurant",),
+             lat=park - 0.009 - 0.0005 * n, rating=4.6 - 0.1 * n, reviews=2_000)
+        for n, name in enumerate(("Lake Table", "Lake Terrace", "Lake Room"))
+    ]
+    pools = {"park": [walk], "restaurant": [*far, next_door, *for_a_date]}
+
+    assert _names(_run(DateDinnersByPlace(pools, far, for_a_date))) == ["South Park", "Lake Table"]
+
+    # Two places are too few to go on, as they are for the first search: the
+    # stop searches by type, and the restaurant next door is the dinner.
+    few = DateDinnersByPlace(pools, far, for_a_date[:2])
+    assert _names(_run(few)) == ["South Park", "Park Gate Kitchen"]
+
+
 def test_a_plan_of_two_is_not_cut_to_one() -> None:
     """Dinner and a drink, and the only bar is a ride away: it is still the
     drink. One stop is not a plan."""
