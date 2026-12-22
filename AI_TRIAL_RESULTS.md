@@ -1,11 +1,222 @@
-# AI trial: 30 plans, side by side (22 Dec 2026)
+# AI trial: 30 plans, side by side
 
-Each request was built twice on real Google data, on two private copies of the
+Each request was built on real Google data on two private copies of the
 server running the same code (branch `feature/ai-local-knowledge`): one with
 the AI off, one with it on. Visitors saw neither. Distances in brackets are to
 the next stop. "My read" is Claude's; please overrule it for areas you know.
 
-## The short version
+There were two rounds. Round one (22 Dec 2026) is at the bottom: the AI fixed
+6 plans and broke 6. Its plan check was then tightened and the same 30 were
+built again. That is round two, below.
+
+## Round two (23 Dec 2026): the short version
+
+| | AI off | AI on |
+|---|---|---|
+| Plans with a clear fault | 10 of 30 | 5 of 30 |
+| Hops of more than 2 km | 5 | 1 |
+| Distance across all 30 plans | 45.7 km | 38.0 km |
+| Seconds to build a plan (middle value) | 7.1 | 8.0 |
+| Slowest plan | 12 s | 15 s |
+
+- The AI **fixed 5** faulty plans and **broke none**. 5 stayed faulty.
+- My read of the 30: **10 better, 0 worse, 6 mixed, 14 the same.**
+  Round one was 7 better, 6 worse, 7 mixed, 10 the same.
+- **Famous spots** (the AI names, Google confirms): 90 names, 53 confirmed.
+  This half did most of the good: Deer Park, Lodhi Garden and Bahrisons,
+  Marine Drive, Carter Road, Mocambo and Peter Cat, Toit, Olive.
+- **Plan check** (keep, swap, leave out): it asked for 16 changes. The rules
+  undid 5 of them as further away or lower rated. Its real wins were two
+  films ending after 23:00 and two stops more than 2 km away, and **those
+  two tests need no AI**: a plain rule could make them every time.
+- **Still wrong with the AI on:**
+  - 3 plans came back a stop short (Hauz Khas night out, Colaba, Dubai).
+  - A famous dinner or bakery sometimes adds a ride to an evening that was
+    all on foot (Bandra, Jubilee Hills, Koregaon Park).
+  - The check still says things that are not true (a 1.6 km hop is "more
+    than 2 km", a bar is "a chain"). The rules catch most of it; 2 needless
+    changes got through (T. Nagar's park, Connaught Place's coffee).
+  - It does not fix a 2.5 hour film before dinner (Noida) or 2 hours at a
+    roundabout (Jaipur).
+- **Speed:** each AI question took 0.5 to 7 s (middle value 1.5 s) and all
+  60 were answered inside the 8 s limit. **Part of this is luck:** the text
+  model was quicker on 23 Dec than on 22 Dec, when 1 question in 6 got no
+  answer in 10 s. The rest is the code: the famous-spots question is now
+  asked while the first plan is being built, and the intro is written while
+  the plan is being checked.
+- **Cost per plan, AI on:** 2 more calls to the text model and up to 3 more
+  Google lookups by name.
+- **How far to trust this:** one build of each request per side. The rules'
+  own plans change from hour to hour with Google's answers (round one said
+  a rebuild comes out identical; that was the server remembering Google's
+  answers for 10 minutes). So a small difference in one plan can be chance.
+  The totals are the safer thing to read.
+
+### What changed in the code between the rounds
+
+- A swap is only offered places about as near as the one picked and rated no
+  more than 0.5 lower, and it is undone if the plan ends up more spread out.
+- A stop may only be left out for two reasons: a film that would end after
+  23:00, or a stop more than 2 km from the one before it. Never the meal, and
+  never a stop before the meal (that moved dinner to 18:00 in round one).
+- A far stop gets a nearer place when there is one. When there is none, the
+  plan's spare stop makes up the number, and the stops after it are chosen
+  again from where the plan now is.
+- A beach and a confirmed famous sight cannot be swapped out. Where the
+  rules find a beach and the AI names none, the beach stays the walk.
+- A famous restaurant, café or bar is used only within 1.5 km of the stop
+  before it. A sight inside the famous garden before it is not the next stop.
+- The AI is told what suits each kind of outing (a date is not a canteen, a
+  tiffin room or a mall; a family outing is not a bar).
+
+### The 30 plans, round two
+
+#### 1. Hauz Khas Village, Delhi · friends · 21:00 · 4 stops — better, one stop short
+- **Off:** Lha Kitchen (2.9 km) → Level Up Bowling (1.5 km) → Honey & Dough, Malviya Nagar (1.2 km) → Fort City Brewing
+- **On:** Lha Kitchen (280 m) → ate (575 m) → Hauz Khas SOCIAL
+- The far bowling was left out, nothing nearer was found, and dessert and the bar were chosen again close by. Three rides became none. 3 stops, not 4.
+
+#### 2. Hauz Khas Village, Delhi · date · Sat 13:00 · 3 stops — better (small)
+- **Off:** Lakeview bistro 4.8★ (630 m) → ate (650 m) → Hauz Khas District Park
+- **On:** Lakeview bistro 4.8★ (630 m) → ate (240 m) → Deer Park
+- Deer Park is the park people go to, and it is closer. Lunch and dessert untouched (round one lost both).
+
+#### 3. Connaught Place, Delhi · date · 18:00 · 3 stops — same
+- **Off:** Central Park (200 m) → Third Wave Coffee 4.5★ (130 m) → The Imperial Spice
+- **On:** Central Park (330 m) → Blue Tokai 4.2★ (240 m) → The Imperial Spice
+- One coffee chain for another, a little lower rated. A needless change. Dinner stays (round one put a canteen-style chain there).
+
+#### 4. Connaught Place, Delhi · family · 10:00 · 3 stops · cheap — same
+- **Both:** Central Park (1.4 km) → Sita Ram Diwan Chand (420 m) → The Santosh Patisserie
+- The check wanted Saravana Bhavan; it is further away, so the change was undone.
+
+#### 5. Khan Market, Delhi · solo · 14:00 · 3 stops — better
+- **Off:** Third Wave Coffee (1.3 km) → National Gallery of Modern Art (310 m) → National War Memorial
+- **On:** Blue Tokai (100 m) → Bahrisons Booksellers (1.1 km) → Lodhi Garden
+- Khan Market as a local would do it. No tomb inside the garden as a stop of its own.
+
+#### 6. Bandra West, Mumbai · date · 18:30 · 3 stops · splurge — mixed
+- **Off:** Sorena 4.7★ (340 m) → Earth Cafe (260 m) → The Little Easy
+- **On:** Olive Bar and Kitchen 4.6★ (1.7 km) → Earth Cafe (260 m) → The Little Easy
+- Olive is the famous dinner, but it adds a 1.7 km ride to an evening that was all on foot.
+
+#### 7. Colaba, Mumbai · friends · 20:30 · 3 stops — mixed
+- **Off:** Samrat (1.1 km) → Sterling Cineplex, film till after midnight (500 m) → Sher E Punjab Bar
+- **On:** Olympia Coffee House (1.7 km) → KMC Bar & Bistro, Fort
+- The film that ended after midnight is gone, and Olympia is a Colaba name. But it is 2 stops, not 3, with a ride between them, and the bar was swapped for a wrong reason (the check called it a chain).
+
+#### 8. Lower Parel, Mumbai · family · 13:00 · 3 stops — mixed
+- **Off:** antiSOCIAL (1.6 km) → Yaya Playzone (250 m) → Bread's Villa
+- **On:** antiSOCIAL (770 m) → Phoenix Palladium (70 m) → Mad Over Donuts
+- Closer together, and the mall is what the area is known for. But a play zone became a mall. (antiSOCIAL for a family lunch is in both.)
+
+#### 9. Indiranagar, Bengaluru · friends · 18:00 · 4 stops — better
+- **Off:** Gopalan Signature Mall (175 m) → Mani's Dum Biryani, KR Puram (3.6 km) → Magnolia Bakery (140 m) → PlanB
+- **On:** Go Bowl, Signature Mall (125 m) → Mani's Dum Biryani, KR Puram (3.8 km) → Conçu (1.1 km) → Toit
+- Bowling in place of "a mall", and Toit. Dinner at 19:00 (round one put it at 18:00). The long ride from KR Puram is in both: the search starts in the wrong part of town, which is the rules' fault.
+
+#### 10. Koramangala, Bengaluru · date · 20:30 · 3 stops — better (small)
+- **Off:** Nagarjuna (1.3 km) → Big Bean Cafe (60 m) → Chin Lung Resto-Bar
+- **On:** Nagarjuna (30 m) → Blue Tokai 4.7★ (85 m) → The Reservoire
+- Everything a minute's walk apart. An Andhra meals place for a date dinner is in both.
+
+#### 11. Besant Nagar, Chennai · date · 17:30 · 3 stops — same
+- **Off:** Besant Nagar Beach (610 m) → Brews & Beyond (150 m) → Murugan Idli Shop
+- **On:** Edward Elliot's Beach (500 m) → Brews & Beyond (150 m) → Murugan Idli Shop
+- The same beach under its proper name. (Round one turned this into two rides.)
+
+#### 12. T. Nagar, Chennai · family · 10:00 · 3 stops — same
+- **Off:** Dr. Natesan Park 4.4★ (465 m) → Wheat Bakes (200 m) → Dr. M.G.R Memorial House
+- **On:** Panagal Park 4.1★ (430 m) → Geetham Veg Restaurant (580 m) → Wheat Bakes
+- The check wrongly called the first park a long ride. It may not be left out, so it got the next best. A needless change, though the plan is about as good: Panagal Park is the middle of T. Nagar and the plan gained a lunch.
+
+#### 13. Jubilee Hills, Hyderabad · date · 19:00 · 2 stops — mixed
+- **Off:** The BougainVillea 4.4★ (115 m) → Sobremesa by ROAST
+- **On:** Olive Bistro & Bar 4.3★ (1.5 km) → Sobremesa by ROAST
+- Olive Bistro is the lakeside date place, but dessert is now a ride away, not next door. (Before the AI was told what suits a date, it put a tiffin room here.)
+
+#### 14. Madhapur, Hyderabad · solo · 09:00 · 3 stops · cheap — mixed
+- **Off:** Swamy Vivekananda Park (460 m) → Coffee Kahani Cafe 4.4★ (300 m) → Tanjore paintings art gallery
+- **On:** Durgam Cheruvu Lake (650 m) → Hyderabadi Chai Adda 4.1★ (1.1 km) → Balaji Tanjore Art Gallery
+- The lake is the right morning walk. The rest is no better: a lower rated tea stall and another painting shop, further apart.
+
+#### 15. Park Street, Kolkata · friends · 18:30 · 3 stops — better
+- **Off:** Vojon Rosik Bangali (3.2 km) → Timezone Quest Mall (40 m) → The Irish House
+- **On:** Mocambo (100 m) → Peter Cat (200 m) → Cafe Florista
+- Park Street itself, all on foot. The far arcade was left out and the spare stop made up the number. Two famous restaurants in a row is odd: Peter Cat is filling the drinks stop.
+
+#### 16. Koregaon Park, Pune · date · Sat 13:00 · 3 stops — mixed, leaning worse
+- **Off:** Arthur's Theme (150 m) → Emmer bakery 4.7★ (2.1 km) → National War Memorial Southern Command
+- **On:** Arthur's Theme (1.2 km) → German Bakery 4.2★ (1.9 km) → National War Memorial Southern Command
+- German Bakery is the area's name, but it is lower rated and adds a ride. The ride to the war memorial stays. The slowest plan: 15 s.
+
+#### 17. C-Scheme, Jaipur · family · 17:00 · 3 stops — same
+- **Both:** Statue Circle for 2 hours (380 m) → Thali And More (510 m) → Nothing Before Coffee
+- Two hours at a roundabout is in both.
+
+#### 18. Vijay Nagar, Indore · friends · 19:00 · 3 stops · cheap — same
+- **Both:** The Groundbaking Co. (1.5 km) → Funplex Game Zone (60 m) → 10 Downing Street
+
+#### 19. Panjim, Goa · date · 17:30 · 3 stops — same
+- **Both:** Miramar Beach (590 m) → Nanbai (70 m) → Miri
+- The beach stays. (Round one removed it.)
+
+#### 20. Varanasi · date · 17:00 · 3 stops — same
+- **Both:** Shaheed Udyan (660 m) → K A F U S A (670 m) → Taamra
+- The AI named three ghats; they stay out under the no-places-of-worship rule. Its change to the park was undone as further away.
+
+#### 21. Sector 62, Noida · friends · 18:00 · 3 stops — same
+- **Both:** PVR INOX, a 2.5 hour film before dinner (60 m) → Haldiram's, Shipra Mall (630 m) → Imperfecto
+- The check tried to move the film; the place offered was further off, so it was undone. A counter for dinner is in both.
+
+#### 22. Juhu, Mumbai · family · 16:30 · 3 stops — same
+- **Both:** Juhu Beach (220 m) → Shiv Sagar (650 m) → Cafe 49
+- The AI named a park and a theatre; the beach stays the walk.
+
+#### 23. Williamsburg, Brooklyn · date · 18:00 · 3 stops — same
+- **Both:** Domino Park (990 m) → Qahwah House (235 m) → Sweetwater
+- (Round one made this two long rides.)
+
+#### 24. Dubai Marina · friends · 20:00 · 3 stops · splurge — better, one stop short
+- **Off:** Bla Bla (610 m) → Roxy Cinemas, film till after midnight (320 m) → Smoky Beach
+- **On:** Bla Bla (320 m) → Smoky Beach
+- The film that ended after 23:00 is left out. 2 stops, not 3.
+
+#### 25. Madhapur, Hyderabad · date · 17:30 · 3 stops — same
+- **Off:** Durgam Cheruvu Lake Front Park (350 m) → Lush Cafe (760 m) → Olive Bistro
+- **On:** Durgam Cheruvu Lake (360 m) → LastHouse: By The Lake (600 m) → Olive Bistro
+- Both good.
+
+#### 26. Bandra West, Mumbai · date · 17:00 · 3 stops — better (small)
+- **Off:** Jogger's Park (600 m) → Candies (740 m) → Veranda
+- **On:** Carter Promenade (280 m) → The Good Stuff 4.9★ (550 m) → Veranda
+- The sea-facing promenade and shorter walks. Candies is a Bandra name too, so this one is a matter of taste.
+
+#### 27. Marine Drive, Mumbai · date · 17:30 · 3 stops — better
+- **Off:** Girgaon Chowpatty (490 m) → Third Wave Coffee 4.6★ (3.4 km) → The Clearing House
+- **On:** Marine Drive (520 m) → Beat House Cafe 4.1★ (1.4 km) → The Clearing House
+- The promenade itself, and the ride to dinner falls from 3.4 km to 1.4 km. The café is weaker.
+
+#### 28. Juhu, Mumbai · date · 17:00 · 2 stops — same
+- **Both:** Juhu Beach (605 m) → Razzberry Rhinoceros
+
+#### 29. Hauz Khas Village, Delhi · date · 16:30 · 3 stops — better
+- **Off:** Hauz Khas District Park (640 m) → Got Tea 4.5★ (655 m) → MIABELLA 4.0★
+- **On:** Deer Park (520 m) → Seven Seeds Coffee 4.1★ (840 m) → Lakeview bistro 4.8★
+- A much better dinner by the lake, and the right park. The coffee stop is weaker.
+
+#### 30. Sector 29, Gurgaon · friends · 19:00 · 3 stops — same
+- **Both:** Naivedyam (1.6 km) → Timezone, MGF Metropolitan Mall (130 m) → The Mozo Night Club
+- The check called the arcade a long ride (it is 1.6 km). The place offered instead was lower rated, so the change was undone.
+
+---
+
+## Round one (22 Dec 2026)
+
+The first try, kept for the record. Same 30 requests, the AI's plan check
+as first written, 10 s limit per question.
+
+### The short version
 
 | | AI off | AI on |
 |---|---|---|
@@ -15,8 +226,10 @@ the next stop. "My read" is Claude's; please overrule it for areas you know.
 
 - The AI **fixed 6** faulty plans, **broke 6** good ones, and 4 stayed faulty.
 - My read of the 30: **7 better, 6 worse, 7 mixed, 10 the same.**
-- Rebuilding 8 plans with the AI off gave the identical plan each time, so the
-  differences are the AI's doing.
+- Rebuilding 8 plans with the AI off gave the identical plan each time.
+  **Corrected on 23 Dec:** that was the server remembering Google's answers
+  for 10 minutes. Built a day later, the rules' own plans differ in places
+  (Bandra, Koramangala), so not every difference below was the AI's doing.
 - **Famous spots** (the AI names, Google confirms): 72 names, 44 confirmed.
   This half mostly helped: Durgam Cheruvu, Deer Park, Lodhi Garden, Marine
   Drive, Toit, Mocambo, Peter Cat, German Bakery.
@@ -30,148 +243,148 @@ the next stop. "My read" is Claude's; please overrule it for areas you know.
   5 coastal requests. McDonald's is gone from the Noida dinner, though
   Haldiram's took its place.
 
-## The 30 plans
+### The 30 plans
 
-### 1. Hauz Khas Village, Delhi · friends · 21:00 · 4 stops — better
+#### 1. Hauz Khas Village, Delhi · friends · 21:00 · 4 stops — better
 - **Off:** Lha Kitchen (2.9 km) → Level Up Bowling (1.5 km) → Honey & Dough, Malviya Nagar (1.2 km) → Fort City Brewing
 - **On:** Rajinder Da Dhaba (770 m) → ate (575 m) → Hauz Khas SOCIAL
 - AI swapped the dinner and the bar, dropped the far bowling. Three rides became none. 5 s → 24 s.
 
-### 2. Hauz Khas Village, Delhi · date · Sat 13:00 · 3 stops — worse
+#### 2. Hauz Khas Village, Delhi · date · Sat 13:00 · 3 stops — worse
 - **Off:** Lakeview bistro 4.8★ (630 m) → ate (650 m) → Hauz Khas District Park
 - **On:** MIABELLA 4.0★ (450 m) → Deer Park
 - AI swapped a 4.8★ lunch for a 4.0★ one for a muddled reason and dropped dessert with no reason. Deer Park is a good call.
 
-### 3. Connaught Place, Delhi · date · 18:00 · 3 stops — mixed
+#### 3. Connaught Place, Delhi · date · 18:00 · 3 stops — mixed
 - **Off:** Central Park (200 m) → Third Wave Coffee (130 m) → The Imperial Spice
 - **On:** Central Park (150 m) → The Big Chill (350 m) → Hotel Saravana Bhavan
 - Coffee is better (a chain became The Big Chill). Dinner is worse for a date (a canteen-style chain the AI named itself).
 
-### 4. Connaught Place, Delhi · family · 10:00 · 3 stops · cheap — same
+#### 4. Connaught Place, Delhi · family · 10:00 · 3 stops · cheap — same
 - **Both:** Central Park (1.4 km) → Sita Ram Diwan Chand (420 m) → The Santosh Patisserie
 - AI gave no usable answer. 3 s → 13 s for nothing.
 
-### 5. Khan Market, Delhi · solo · 14:00 · 3 stops — mixed
+#### 5. Khan Market, Delhi · solo · 14:00 · 3 stops — mixed
 - **Off:** Third Wave Coffee (1.3 km) → National Gallery of Modern Art (310 m) → National War Memorial
 - **On:** Blue Tokai (970 m) → Lodhi Garden (74 m) → Bara Gumbad
 - Lodhi Garden is the right walk. But Bara Gumbad is inside Lodhi Garden, so it is the same place twice.
 
-### 6. Bandra West, Mumbai · date · 18:30 · 3 stops · splurge — mixed
+#### 6. Bandra West, Mumbai · date · 18:30 · 3 stops · splurge — mixed
 - **Off:** Olive Bar and Kitchen (1.4 km) → Aromas Café (330 m) → The Little Easy
 - **On:** Olive Bar and Kitchen (2.1 km) → Mary Lodge by Subko (1.4 km) → GIGI Bombay
 - Better-known places, longer rides.
 
-### 7. Colaba, Mumbai · friends · 20:30 · 3 stops — better
+#### 7. Colaba, Mumbai · friends · 20:30 · 3 stops — better
 - **Off:** Samrat (1.1 km) → Sterling Cineplex, film till 00:03 (500 m) → Sher E Punjab Bar at 00:09
 - **On:** Bagdadi (140 m) → Colaba SOCIAL
 - No film ending past midnight. Two places Colaba is known for. One stop fewer.
 
-### 8. Lower Parel, Mumbai · family · 13:00 · 3 stops — worse
+#### 8. Lower Parel, Mumbai · family · 13:00 · 3 stops — worse
 - **Off:** antiSOCIAL (1.6 km) → Yaya Playzone (250 m) → Bread's Villa
 - **On:** Persian Darbar, Byculla (3.2 km) → City Bakery
 - AI dropped the children's activity and moved lunch to Byculla. (Off is faulty too: antiSOCIAL for a family lunch.)
 
-### 9. Indiranagar, Bengaluru · friends · 18:00 · 4 stops — mixed
+#### 9. Indiranagar, Bengaluru · friends · 18:00 · 4 stops — mixed
 - **Off:** Gopalan Signature Mall (175 m) → Mani's Dum Biryani, KR Puram (3.6 km) → Magnolia Bakery (140 m) → PlanB
 - **On:** Glen's Bakehouse at 18:00 (1 km) → Magnolia Bakery (1 km) → Toit
 - Toit is the right bar. But dinner is at a bakehouse at 18:00, followed by another bakery. Dropping the first stop moved dinner before its hour: a bug in my code.
 
-### 10. Koramangala, Bengaluru · date · 20:30 · 3 stops — same (AI silent)
+#### 10. Koramangala, Bengaluru · date · 20:30 · 3 stops — same (AI silent)
 - **Off:** The Rooftop (730 m) → Tim Hortons (720 m) → The Bier Library
 - **On:** Nagarjuna (1.3 km) → Big Bean Cafe (60 m) → Chin Lung Resto-Bar
-- Both AI questions timed out, yet the plan differs. I could not explain this one. 12 s → 25 s.
+- Both AI questions timed out, yet the plan differs. 12 s → 25 s. **Explained on 23 Dec:** the rules' own plan for this request changes with Google's answers; the AI-off side gave this same "On" plan a day later.
 
-### 11. Besant Nagar, Chennai · date · 17:30 · 3 stops — worse
+#### 11. Besant Nagar, Chennai · date · 17:30 · 3 stops — worse
 - **Off:** Besant Nagar Beach (610 m) → Brews & Beyond (150 m) → Murugan Idli Shop
 - **On:** Edward Elliot's Beach (2.7 km) → Writer's Café (2.4 km) → Murugan Idli Shop
 - A walkable evening became two rides for a better-known café.
 
-### 12. T. Nagar, Chennai · family · 10:00 · 3 stops — same
+#### 12. T. Nagar, Chennai · family · 10:00 · 3 stops — same
 - **Both:** Dr. Natesan Park (465 m) → Wheat Bakes (200 m) → Dr. M.G.R Memorial House
 
-### 13. Jubilee Hills, Hyderabad · date · 19:00 · 2 stops — same
+#### 13. Jubilee Hills, Hyderabad · date · 19:00 · 2 stops — same
 - **Both:** Mairu Bistro (340 m) → Sobremesa by ROAST
 - 4 s → 23 s for no change.
 
-### 14. Madhapur, Hyderabad · solo · 09:00 · 3 stops · cheap — mixed
+#### 14. Madhapur, Hyderabad · solo · 09:00 · 3 stops · cheap — mixed
 - **Off:** Swamy Vivekananda Park (460 m) → Coffee Kahani Cafe (300 m) → Tanjore paintings art gallery
 - **On:** Durgam Cheruvu Lake (650 m) → Hyderabadi Chai Adda
 - The lake is the right walk, and the "gallery" is a shop, rightly removed. But it was dropped, not replaced.
 
-### 15. Park Street, Kolkata · friends · 18:30 · 3 stops — mixed
+#### 15. Park Street, Kolkata · friends · 18:30 · 3 stops — mixed
 - **Off:** Vojon Rosik Bangali (3.2 km) → Timezone Quest Mall (40 m) → The Irish House
 - **On:** Mocambo (2.9 km) → Bowler's Deck (2.9 km) → Peter Cat
 - Mocambo and Peter Cat are Park Street itself. The bowling is still a long ride, now there and back.
 
-### 16. Koregaon Park, Pune · date · Sat 13:00 · 3 stops — better
+#### 16. Koregaon Park, Pune · date · Sat 13:00 · 3 stops — better
 - **Off:** Arthur's Theme (150 m) → Emmer bakery (2.1 km) → National War Memorial Southern Command
 - **On:** Malaka Spice (1.1 km) → German Bakery
 - Two places the area is known for; the war memorial ride is gone. One stop fewer.
 
-### 17. C-Scheme, Jaipur · family · 17:00 · 3 stops — mixed
+#### 17. C-Scheme, Jaipur · family · 17:00 · 3 stops — mixed
 - **Off:** Statue Circle for 2 hours (380 m) → Thali And More (510 m) → Nothing Before Coffee
 - **On:** Statue Circle for 2 hours (1.1 km) → Handi (1 km) → Krishna Bakery
 - Local names replace a chain, with longer hops. Two hours at a roundabout stays in both.
 
-### 18. Vijay Nagar, Indore · friends · 19:00 · 3 stops · cheap — same
+#### 18. Vijay Nagar, Indore · friends · 19:00 · 3 stops · cheap — same
 - **Off:** The Groundbaking Co. (1.5 km) → Funplex Game Zone (60 m) → 10 Downing Street
 - **On:** Vrindavan Restaurant (2.1 km) → Funplex Game Zone (60 m) → 10 Downing Street
 - One swap, no real gain. The AI named nothing for Indore.
 
-### 19. Panjim, Goa · date · 17:30 · 3 stops — worse
+#### 19. Panjim, Goa · date · 17:30 · 3 stops — worse
 - **Off:** Miramar Beach (590 m) → Nanbai (70 m) → Miri
 - **On:** Azad Maidan (2.3 km) → Nanbai (70 m) → Miri
 - AI removed the beach at sunset, calling it a long ride. 8 s → 25 s.
 
-### 20. Varanasi · date · 17:00 · 3 stops — worse
+#### 20. Varanasi · date · 17:00 · 3 stops — worse
 - **Off:** Shaheed Udyan (660 m) → K A F U S A (670 m) → Taamra
 - **On:** Nehru Park, lower rated (2.2 km) → K A F U S A (670 m) → Taamra
 - AI named the ghats; they stay out under the no-places-of-worship rule.
 
-### 21. Sector 62, Noida · friends · 18:00 · 3 stops — better
+#### 21. Sector 62, Noida · friends · 18:00 · 3 stops — better
 - **Off:** PVR INOX (60 m) → Haldiram's, Shipra Mall (630 m) → Imperfecto
 - **On:** PVR INOX (640 m) → Urban Punjab (370 m) → Imperfecto
 - A counter became a sit-down dinner.
 
-### 22. Juhu, Mumbai · family · 16:30 · 3 stops — same
+#### 22. Juhu, Mumbai · family · 16:30 · 3 stops — same
 - **Both:** Juhu Beach (220 m) → Shiv Sagar (650 m) → Cafe 49
 - 8 s → 23 s for no change.
 
-### 23. Williamsburg, Brooklyn · date · 18:00 · 3 stops — worse
+#### 23. Williamsburg, Brooklyn · date · 18:00 · 3 stops — worse
 - **Off:** Domino Park (990 m) → Qahwah House (235 m) → Sweetwater
 - **On:** Domino Park (3.8 km) → Nook (2.7 km) → Lilia
 - Lilia is famous, but the evening became two long rides.
 
-### 24. Dubai Marina · friends · 20:00 · 3 stops · splurge — better
+#### 24. Dubai Marina · friends · 20:00 · 3 stops · splurge — better
 - **Off:** Bla Bla (610 m) → Roxy Cinemas, film till 00:08 (320 m) → Smoky Beach at 00:12
 - **On:** Bar Du Port (2.6 km) → Smoky Beach
 - No film past midnight, and a dinner that fits a splurge. One longer ride.
 
-### 25. Madhapur, Hyderabad · date · 17:30 · 3 stops — same
+#### 25. Madhapur, Hyderabad · date · 17:30 · 3 stops — same
 - **Off:** Durgam Cheruvu Lake Front Park (350 m) → Lush Cafe (760 m) → Olive Bistro
 - **On:** Durgam Cheruvu Lake (360 m) → LastHouse: By The Lake (600 m) → Olive Bistro
 - Both good. The lake was already there with the AI off.
 
-### 26. Bandra West, Mumbai · date · 17:00 · 3 stops — same
+#### 26. Bandra West, Mumbai · date · 17:00 · 3 stops — same
 - **Both:** Jogger's Park (600 m) → Candies (740 m) → Veranda
 - Both AI questions timed out. 10 s → 30 s for nothing.
 
-### 27. Marine Drive, Mumbai · date · 17:30 · 3 stops — better
+#### 27. Marine Drive, Mumbai · date · 17:30 · 3 stops — better
 - **Off:** Girgaon Chowpatty (490 m) → Third Wave Coffee (3.4 km) → The Clearing House
 - **On:** Marine Drive (2 km) → The Nutcracker (900 m) → The Clearing House
 - The promenade itself, no chain coffee, shorter ride to dinner.
 
-### 28. Juhu, Mumbai · date · 17:00 · 2 stops — same
+#### 28. Juhu, Mumbai · date · 17:00 · 2 stops — same
 - **Off:** Juhu Beach (240 m) → Sea Side Patio
 - **On:** Juhu Beach (1.5 km) → Fable
 - One swap; further away, arguably nicer.
 
-### 29. Hauz Khas Village, Delhi · date · 16:30 · 3 stops — same
+#### 29. Hauz Khas Village, Delhi · date · 16:30 · 3 stops — same
 - **Off:** Hauz Khas District Park (640 m) → Got Tea (655 m) → MIABELLA
 - **On:** Deer Park (210 m) → Got Tea (655 m) → MIABELLA
 - Deer Park in place of the District Park. 10 s → 25 s.
 
-### 30. Sector 29, Gurgaon · friends · 19:00 · 3 stops — better
+#### 30. Sector 29, Gurgaon · friends · 19:00 · 3 stops — better
 - **Off:** Naivedyam (1.6 km) → Timezone, MGF Metropolitan Mall (130 m) → The Mozo Night Club
 - **On:** Carnatic Cafe (1.4 km) → Downtown Diner & Fresh Beer Cafe
 - A brewery in Sector 29 is what the area is for. One stop fewer.

@@ -1071,9 +1071,11 @@ crawler preview function.
 35. **A trial: a text model in the plan builder (22 Dec 2026).** On branch
     `feature/ai-local-knowledge` (pushed), with the second beach fix of item
     34. **Not on `main`, and no visitor sees it:** it runs on two private
-    copies of the server (below). **Result: not ready. It fixed 6 faulty
-    plans of 30 and broke 6 good ones, and a plan takes 16 s, not 6.** The
-    30 plans are in `AI_TRIAL_RESULTS.md`. The owner's question was how far
+    copies of the server (below). **Two rounds. Round one (22 Dec): it
+    fixed 6 faulty plans of 30 and broke 6 good ones, and a plan took 16 s,
+    not 6. Round two (23 Dec), after the review was tightened: fixed 5,
+    broke none, 8 s against 7.** Both rounds, plan by plan, are in
+    `AI_TRIAL_RESULTS.md`. The owner's question was how far
     hand-written rules can go; the answer tried here is to let a model make
     the two judgement calls the rules cannot, and to let nothing it says
     reach a plan unchecked. It does not learn from visitors: at 21 plans a
@@ -1103,7 +1105,23 @@ crawler preview function.
       the rules** (`_build` in `assemble_quest`) with the rejected places
       ruled out, so hours, distances and meal hours are still checked. The
       meal is never dropped, a swap never costs a stop, and if the advice
-      does not leave a whole plan the first plan is kept.
+      does not leave a whole plan the first plan is kept. **Limits added
+      for round two** (constants above `assemble_quest`): an alternative is
+      offered only within `max(hop + 300, 800)` m of where the pick was and
+      rated no more than 0.5 lower; a swap is undone if it adds over 400 m
+      or turns a walk into a ride (`_spreads_out`), and the whole review if
+      it adds over 600 m; a stop may be left out only for a film ending
+      after 23:00 or a hop over 2 km (`_may_be_left_out`), never the meal
+      or a stop before it; a far stop gets a nearer place, or, with none,
+      the spare stop makes up the number (`no_nearer`) and later stops are
+      chosen again; any other "drop" becomes "next best"; a beach and a
+      confirmed sight are never swapped out; a known-for restaurant, cafe or
+      bar is used only within 1.5 km of the stop before it; an outdoor
+      sight within 150 m of a known-for garden is not the next stop; where
+      the rules found a beach and the model named none, its sights are not
+      used for the walk; the known-for prompt says what suits each outing
+      (`_SUITS`). The known-for question now runs alongside the first build
+      and the intro is written while the plan is reviewed.
     - **Fails open.** No model, a slow answer, an answer that is not JSON,
       or any error in this code: the plan is the one the rules made.
     - **What is sent to the model:** the area's name, the kind of outing,
@@ -1120,12 +1138,12 @@ crawler preview function.
       part of day; the lookups are not kept. Logs carry the time taken:
       `plan_ai_known_for ms=`, `plan_ai_review ms=`, `quest_known_for`,
       `quest_review_applied`, `quest_review_not_applied`.
-    - **Checked:** `tests/test_plan_ai.py` (47, with a pretend model and a
+    - **Checked:** `tests/test_plan_ai.py` (67, with a pretend model and a
       pretend Google); the whole backend suite (only the 103 `[firestore]`
       failures); 8 plans through the real app on the demo API, trial off and
-      on. **Not checked: what the real model says.** The model is not
-      configured on this Mac, so whether its names and its reviews are any
-      good is unknown until it runs on the server.
+      on. Each rule's test was seen to fail with the rule switched off.
+      The model is not configured on this Mac, so what the real model says
+      can only be seen on the server (the two rounds below).
     - **How to judge it.** A fixed list of about 30 requests (the 24 of item
       34, plus Madhapur, Bandra, Juhu, Besant Nagar, Marine Drive). Build
       each twice on real Google data, trial off and on, and count faults
@@ -1133,11 +1151,11 @@ crawler preview function.
       added, how often the model's answer was unusable, how many names
       Google confirmed, and how many review changes made the plan worse.
       Then the owners read the two plans side by side for areas they know.
-    - **What ran on the server (22 Dec 2026).** Two private copies of the
-      branch, neither with any visitor traffic: `trial`
-      (`moodyeat-api-00038-som`, both questions on, timeout 10 s) at
+    - **What runs on the server (as of 23 Dec 2026, commit `f93b3da`).**
+      Two private copies of the branch, neither with any visitor traffic:
+      `trial` (`moodyeat-api-00042-wex`, both questions on, timeout 8 s) at
       `https://trial---moodyeat-api-tm4cqfantq-el.a.run.app`, and `base`
-      (`moodyeat-api-00039-fib`, both off) at
+      (`moodyeat-api-00043-wej`, both off) at
       `https://base---moodyeat-api-tm4cqfantq-el.a.run.app`. A page at
       moodyeat.in may call either. Made with
       `gcloud run deploy moodyeat-api --source backend --region asia-south1
@@ -1148,11 +1166,12 @@ crawler preview function.
       `gcloud run services update-traffic moodyeat-api --region asia-south1
       --to-latest`. And the service's settings now carry
       `PLAN_AI_KNOWN_FOR=false`, `PLAN_AI_REVIEW=false`,
-      `PLAN_AI_TIMEOUT_SECONDS=10`; the next deploy inherits them, which is
+      `PLAN_AI_TIMEOUT_SECONDS=8`; the next deploy inherits them, which is
       the safe way round (off).
-    - **The result, on 30 requests built twice** (same code, AI off and on;
-      8 rebuilt with the AI off came out identical, so the differences are
-      the model's):
+    - **Round one (22 Dec), on 30 requests built twice** (same code, AI off
+      and on; 8 rebuilt with the AI off came out identical, but that was
+      the 10-minute search cache: a day later the rules' own plans differed
+      in places, so not every difference was the model's):
       - Plans with a clear fault: 10 with it off, 10 with it on. Fixed 6
         (three rides in Hauz Khas Village, a film ending past midnight in
         Colaba and Dubai, a painting shop as a gallery, a counter as
@@ -1186,12 +1205,45 @@ crawler preview function.
         is the walk in Besant Nagar, Juhu (twice), Marine Drive (Girgaon
         Chowpatty) and Panjim (Miramar). McDonald's is gone from the Noida
         dinner; Haldiram's in the mall took its place.
-    - **What would have to change before another try.** Keep known-for.
-      For the review: a swap no further from its neighbours than the place
-      it replaces; drop only a film that ends too late or a ride out of the
-      area, otherwise swap; keep the meal at its hour when a stop before it
-      goes. And a faster model, or the two questions asked while the
-      searches run, since 10 more seconds is too much on its own.
+    - **Round two (23 Dec), the same 30 with the limits above.** AI off
+      against AI on, one build each:
+      - Plans with a clear fault: 10 off, 5 on. **Fixed 5, broke none.** My
+        read: 10 better, 0 worse, 6 mixed, 14 the same. Hops over 2 km: 5
+        off, 1 on. Distance over all 30 plans: 45.7 km off, 38.0 km on.
+      - **Known-for did most of the good.** 90 names, 53 confirmed. Deer
+        Park, Lodhi Garden and Bahrisons, Marine Drive, Carter Road,
+        Mocambo and Peter Cat, Toit, Olive.
+      - **The review asked for 16 changes; the limits undid 5.** Its real
+        wins were two films ending after 23:00 and two stops over 2 km
+        away. **Both are tests a plain rule can make** with no model, every
+        time. Its judgement swaps added little (one chain coffee for
+        another), and it still states things that are false (a 1.6 km hop
+        as "more than 2 km", a bar as "a chain"); two needless changes got
+        through (T. Nagar's park, Connaught Place's coffee).
+      - **Still wrong with it on.** Three plans a stop short (a film left
+        out with nothing in its place in Colaba and Dubai; 3 of 4 in Hauz
+        Khas). A known-for dinner or bakery adds a ride to a walkable
+        evening (Bandra, Jubilee Hills, Koregaon Park): the 1.5 km limit
+        covers the hop before it, not the hop after a first stop. Not
+        fixed: a 2.5 h film before dinner (Noida), 2 h at a roundabout
+        (Jaipur), the KR Puram ride in Indiranagar (the rules' search
+        centre, not the model).
+      - **Speed.** 7.1 s off, 8.0 s on (middle values); slowest 12 s and
+        15 s. All 60 questions answered inside 8 s, middle value 1.5 s.
+        **Partly the day:** the model was quicker than on 22 Dec, and on
+        the pass before this one 4 of 60 went unanswered. On a slow day
+        the review can add up to its 8 s; known-for adds little because it
+        runs beside the first build.
+      - **Cost per plan, both on:** 2 model calls and up to 3 name lookups
+        on Google (not cached: Google's terms).
+    - **Where this leaves it (Claude's view, not yet agreed with the
+      owner).** Known-for is the half only a model can do, and it is the
+      half that helped. The review's useful part is two tests that belong
+      in the rules: leave out a film ending after 23:00, and give a stop
+      over 2 km away a nearer place. Next step if the owner wants one:
+      move those two into the rules for every plan, run known-for alone
+      (`PLAN_AI_REVIEW=false`), and build the 30 once more. That exact
+      setup has not been run. Nothing here is on `main`.
 
 ### Analytics events added
 `quest_generated` (occasion, budget, day_part, stops_requested, stop_count),
