@@ -56,6 +56,26 @@ _OUTINGS = {
 }
 
 
+# What "suits this outing" means, said outright: asked only for what an area
+# is known for, the model named a tiffin room and a canteen for a date's
+# dinner (second trial: Chutneys, Saravana Bhavan).
+_SUITS = {
+    "date": (
+        "For a date that is somewhere two people would choose to sit and talk or walk "
+        "together: not a canteen, a tiffin room, a food court, a fast-food counter or a mall."
+    ),
+    "friends": "For friends that is somewhere a group goes to eat, drink or do something together.",
+    "family": (
+        "For a family that is somewhere children are welcome and have something to do: "
+        "not a bar, a pub or a club."
+    ),
+    "solo": (
+        "For someone on their own that is somewhere good to be alone: a walk, a cafe to "
+        "sit in, a gallery, a bookshop."
+    ),
+}
+
+
 def _json_in(text: str) -> Any:
     """The JSON object in a reply, whatever is written around it. None when
     there is none: a reply in prose is "nothing to say"."""
@@ -72,7 +92,7 @@ def _one_line(value: object, limit: int) -> str:
     return " ".join(str(value).split())[:limit].strip() if isinstance(value, str) else ""
 
 
-def _known_for_prompt(area: str, outing: str, hour: str, day_part: str) -> str:
+def _known_for_prompt(area: str, outing: str, hour: str, day_part: str, suits: str = "") -> str:
     return (
         f"You know {area} well. Someone is planning {outing} there, starting around "
         f"{hour} ({day_part}).\n"
@@ -81,7 +101,8 @@ def _known_for_prompt(area: str, outing: str, hour: str, day_part: str) -> str:
         "this outing at that hour. A beach, a lake, a promenade, a park, a landmark, a "
         "street or market people walk, or a restaurant, cafe or bar that is an "
         "institution there.\n"
-        "Rules:\n"
+        + (f"{suits}\n" if suits else "")
+        + "Rules:\n"
         "- Real places, named as on Google Maps.\n"
         "- No chains, no hotels, no places of worship.\n"
         "- Most important first.\n"
@@ -111,7 +132,7 @@ async def known_for(
     outing = _OUTINGS.get(occasion, "an outing")
     reply = await ask_model(
         model,
-        _known_for_prompt(area, outing, hour, day_part),
+        _known_for_prompt(area, outing, hour, day_part, _SUITS.get(occasion, "")),
         _KNOWN_FOR_TOKENS,
         settings.plan_ai_timeout_seconds,
     )

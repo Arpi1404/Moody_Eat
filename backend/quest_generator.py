@@ -2068,7 +2068,10 @@ _KNOWN_MAX_HOP_M: float = 1_500.0
 # A stop is left out only when it is a film that would end after this, or
 # more than this from the stop before it, and never the meal or a stop the
 # meal comes after (dinner would move to the plan's start, before its hour).
-# Anything else it would leave out is given another place, or kept.
+# Anything else it would leave out is given another place, or kept. A stop
+# that is a long ride away gets a nearer place when there is one, and goes
+# only when there is not; the stops after it are chosen again from nearer
+# either way, and the plan's spare stop may make up the number.
 _DROP_FILM_ENDS_AFTER_MIN: int = 23 * 60
 _DROP_RIDE_M: float = 2_000.0
 
@@ -2104,17 +2107,36 @@ def _spreads_out(
     )
 
 
-def _may_be_left_out(plan: Sequence[_Slot], index: int) -> bool:
-    """Whether a review may leave this stop out of the plan altogether."""
+def _may_be_left_out(plan: Sequence[_Slot], index: int) -> str | None:
+    """Why a review may take this stop out of the plan: "film" (it would end
+    too late) or "ride" (it is a long ride from the stop before it). None
+    when it may not."""
     slot = plan[index]
     if slot.tmpl.role == "meal" or any(s.tmpl.role == "meal" for s in plan[index + 1 :]):
-        return False
+        return None
     if _dwell_for(slot.tmpl, slot.place) == FILM_MINUTES:
         ends, starts = _minutes(slot.end), _minutes(slot.start)
         # An end before the start is an end after midnight.
         if ends < starts or ends > _DROP_FILM_ENDS_AFTER_MIN:
-            return True
-    return slot.dist_from_prev_m is not None and slot.dist_from_prev_m > _DROP_RIDE_M
+            return "film"
+    if slot.dist_from_prev_m is not None and slot.dist_from_prev_m > _DROP_RIDE_M:
+        return "ride"
+    return None
+
+
+# A sight this near the famous park, garden or lake before it is in it: the
+# same place twice (Bara Gumbad, 74 m into Lodhi Garden).
+_INSIDE_M: float = 150.0
+_INDOOR_SIGHTS = frozenset({"museum", "art_gallery", "history_museum", "planetarium", "aquarium"})
+
+
+def _inside_the_stop_before(before: PlaceItem, place: PlaceItem, metres: float | None) -> bool:
+    if metres is None or metres > _INSIDE_M:
+        return False
+    if searched_under(before.primary_type) is not OPEN_AIR_TYPES:
+        return False
+    kind = (place.primary_type or "").casefold()
+    return kind not in _INDOOR_SIGHTS and (not kind or searched_under(kind) is not None)
 
 # Types that say where something is, not that it is a business: a spot named
 # by the model and found by Google with only these is a place to walk or look.
@@ -2383,6 +2405,8 @@ async def assemble_quest(
     # the place each remaining stop is to have if it still can.
     ruled_out: set[str] = set()
     left_out: list[TemplateStop] = []
+    # Stops with no place near enough: skipped, and made up from the spares.
+    no_nearer: list[TemplateStop] = []
     pinned: list[tuple[TemplateStop, PlaceItem]] = []
     others_wanted = plan_ai.ALTERNATIVES_PER_STOP if settings.plan_ai_review else 0
     # Meal stops left out because the clock was wrong for them. Tried again,
@@ -2400,7 +2424,7 @@ async def assemble_quest(
     async def _place_stop(tmpl: TemplateStop, *, any_hour: bool = False) -> bool:
         """Fill one stop at the end of the plan so far. False when nothing fits."""
         nonlocal prev_lat, prev_lng, cursor, outdoor_skipped
-        if any(tmpl is left for left in left_out):
+        if any(tmpl is left for left in (*left_out, *no_nearer)):
             return False
         hot = _is_hot(feels_like, _minutes(cursor))
         stop_place_types = _one_beach(_types_for_the_hour(tmpl, _minutes(cursor), hot))
@@ -2484,6 +2508,19 @@ async def assemble_quest(
                 dwell_min=before.dwell_min + picked.wait_min,
                 end=_add_min(before.end, picked.wait_min),
             )
+        if (
+            slots
+            and any(slots[-1].place.provider_id == spot.provider_id for spot in known_spots)
+            and _inside_the_stop_before(slots[-1].place, picked.place, picked.dist_from_prev_m)
+        ):
+            # Not this one, if the stop can be anything else.
+            used_ids.add(picked.place.provider_id)
+            other = await _fill(stop_place_types, _avoid_for_the_hour(start_min, hot))
+            if other is not None:
+                logger.info("quest_same_place_twice_avoided role=%s", tmpl.role)
+                picked = other
+            else:
+                used_ids.discard(picked.place.provider_id)
         place = picked.place
         slots.append(_Slot(
             tmpl=tmpl,
@@ -2574,6 +2611,13 @@ async def assemble_quest(
         )
         judged = {v.index: v for v in verdicts}
         swapped: list[int] = []
+        # Stops it would leave out as a long ride, with its reason. Each gets
+        # a nearer place if there is one. The stops after it were chosen from
+        # where that ride ended (second trial: the bowling went, and the
+        # dessert and the bar stayed 2.9 km away beside where it had been),
+        # so they are chosen again from where the plan now is.
+        far: list[tuple[int, str]] = []
+        chosen_again = False
         for index, slot in enumerate(first_plan):
             verdict = judged.get(index)
             action = verdict.action if verdict is not None else "keep"
@@ -2589,7 +2633,7 @@ async def assemble_quest(
                     f"Review: would {action} {name}{reason}. Kept: it is what the area is known for."
                 )
                 action = "keep"
-            elif action == "drop" and not _may_be_left_out(first_plan, index):
+            elif action == "drop" and (why_out := _may_be_left_out(first_plan, index)) is None:
                 if slot.tmpl.role != "meal" and reason:
                     ai_notes.append(
                         f"Review: would leave out {name}{reason}. This stop may not be "
@@ -2599,6 +2643,8 @@ async def assemble_quest(
                 else:
                     ai_notes.append(f"Review: would leave out {name}{reason}. Kept.")
                     action = "keep"
+            elif action == "drop" and why_out == "ride":
+                action = "nearer"
             elif action == "drop":
                 ai_notes.append(f"Review: left out {name}{reason}.")
             elif action == "swap":
@@ -2611,11 +2657,18 @@ async def assemble_quest(
                 ai_notes.append(f"Review: kept {name}. Its line: {verdict.why}.")
 
             if action == "keep":
-                pinned.append((slot.tmpl, slot.place))
+                if not chosen_again or slot.place.provider_id in known_for:
+                    pinned.append((slot.tmpl, slot.place))
                 continue
             ruled_out.add(slot.place.provider_id)
             if action == "drop":
                 left_out.append(slot.tmpl)
+                continue
+            if action == "nearer":
+                far.append((index, reason))
+                chosen_again = True
+                continue
+            if chosen_again:
                 continue
             swapped.append(index)
             if other is not None:
@@ -2624,10 +2677,28 @@ async def assemble_quest(
             return
         await _build()
 
+        # A stop that was a long ride: the nearer place it now has, or none.
+        again = False
+        for index, reason in far:
+            old = first_plan[index]
+            now = next((i for i, slot in enumerate(slots) if slot.tmpl is old.tmpl), None)
+            if now is not None and now > 0 and _between_m(slots[now - 1], slots[now]) <= _DROP_RIDE_M:
+                ai_notes.append(
+                    f"Review: {old.place.name} was a long ride{reason}. "
+                    f"{slots[now].place.name} is nearer and took its place."
+                )
+                continue
+            ai_notes.append(
+                f"Review: left out {old.place.name}{reason}. Nothing nearer could take its place."
+            )
+            no_nearer.append(old.tmpl)
+            again = again or now is not None
+        gone = (*left_out, *no_nearer)
+
         # A swap is undone, once, and the place the rules chose goes back,
         # when the stop came out further from the stops around it, rated well
         # below what it replaced, or not filled at all.
-        basis = [slot for slot in first_plan if not any(slot.tmpl is t for t in left_out)]
+        basis = [slot for slot in first_plan if not any(slot.tmpl is t for t in gone)]
         undone = False
         for old in (first_plan[index] for index in swapped):
             was = next(i for i, slot in enumerate(basis) if slot.tmpl is old.tmpl)
@@ -2649,7 +2720,7 @@ async def assemble_quest(
             pinned[:] = [(tmpl, place) for tmpl, place in pinned if tmpl is not old.tmpl]
             pinned.append((old.tmpl, old.place))
             undone = True
-        if undone:
+        if undone or again:
             await _build()
 
         had_meal = any(slot.tmpl.role == "meal" for slot in first_plan)
@@ -2666,6 +2737,7 @@ async def assemble_quest(
             )
             return
         logger.info("quest_review_not_applied stops=%d whole=%s", len(slots), whole)
+        no_nearer.clear()
         slots[:] = first_plan
         outdoor_skipped = first_rain
         ai_notes.append(
@@ -2723,6 +2795,24 @@ async def assemble_quest(
                 known_spots.extend(await asking)
             except Exception as exc:  # noqa: BLE001 - a plan must not fail over the trial
                 logger.warning("quest_known_for_failed err_type=%s", exc.__class__.__name__)
+            def _a_beach(place: PlaceItem) -> bool:
+                return (place.primary_type or "").casefold() == "beach"
+
+            if any(_a_beach(slot.place) for slot in slots) and not any(
+                _a_beach(spot) for spot in known_spots
+            ):
+                # The rules found the walk its beach, and the model named no
+                # beach: it did not weigh one. A promenade or a park it named
+                # does not take the beach's place (second trial: Miramar Beach
+                # gave way to a riverfront walk). Where it named the beach as
+                # well, its order stands (Marine Drive, then the Chowpatty).
+                for spot in [
+                    spot for spot in known_spots
+                    if searched_under(spot.primary_type) is not None
+                    and (spot.primary_type or "").casefold() != "beach"
+                ]:
+                    known_spots.remove(spot)
+                    ai_notes.append(f"Known for: {spot.name} is not the walk. The beach is.")
             if known_spots:
                 await _build()
     finally:

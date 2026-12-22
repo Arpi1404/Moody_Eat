@@ -567,6 +567,68 @@ def test_a_stop_a_long_ride_away_may_be_left_out(monkeypatch, review_only) -> No
     assert _names(quest) == ["Sea Kitchen", "Low Light"]
 
 
+def test_the_stops_after_a_long_ride_that_was_left_out_come_back_near(monkeypatch, review_only) -> None:
+    """Second trial, Hauz Khas Village: the bowling 2.9 km away was left out,
+    and the bar that had been picked beside it stayed 2.9 km away."""
+    city = _night_out(far_bowling=True)
+    city.pools["bar"] = [BAR, _raw("bar-far", "Lane End Tap", "bar", reviews=2_500, lat=0.0255)]
+
+    _use(monkeypatch, Model())
+    first = _run(city, stops=3, start="19:00", occasion=Occasion.friends)
+    assert _names(first) == ["Sea Kitchen", "Pin Lane", "Lane End Tap"]
+
+    _use(monkeypatch, Model(drop={"Pin Lane": "a long ride for a game"}))
+    quest = _run(city, stops=3, start="19:00", occasion=Occasion.friends)
+
+    assert _names(quest) == ["Sea Kitchen", "Low Light"]
+    assert quest.ai_notes == [
+        "Review: left out Pin Lane (a long ride for a game). Nothing nearer could take its place.",
+    ]
+
+
+def test_a_stop_that_is_a_long_ride_gets_a_nearer_place_when_there_is_one(monkeypatch, review_only) -> None:
+    """Second trial: three plans of thirty came back a stop short, because a
+    stop a ride away was only ever left out."""
+    city = _night_out(far_bowling=True)
+    city.pools["movie_theater"] = [CINEMA]
+
+    _use(monkeypatch, Model())
+    first = _run(city, stops=3, start="19:00", occasion=Occasion.friends)
+    assert _names(first) == ["Sea Kitchen", "Pin Lane", "Low Light"]
+
+    _use(monkeypatch, Model(drop={"Pin Lane": "a long ride for a game"}))
+    quest = _run(city, stops=3, start="19:00", occasion=Occasion.friends)
+
+    assert _names(quest) == ["Sea Kitchen", "Regal Screens", "Low Light"]
+    assert quest.ai_notes == [
+        "Review: Pin Lane was a long ride (a long ride for a game). "
+        "Regal Screens is nearer and took its place.",
+    ]
+
+
+def test_the_spare_stop_makes_up_for_one_with_nothing_nearer(monkeypatch, review_only) -> None:
+    """Three stops were asked for. With no game nearer, the evening is
+    dinner, a drink and the coffee a longer evening would have had."""
+    city = _night_out(far_bowling=True)
+    city.pools["cafe"] = [FIRST_CAFE]
+    _use(monkeypatch, Model(drop={"Pin Lane": "a long ride for a game"}))
+
+    quest = _run(city, stops=3, start="19:00", occasion=Occasion.friends)
+
+    assert _names(quest) == ["Sea Kitchen", "Low Light", "Counter Coffee"]
+
+    # The same when the next game by the rules is a long ride too.
+    city.pools["bowling_alley"].append(
+        _raw("bowl-2", "Other Lane", "bowling_alley", reviews=1_200, rating=4.4, lat=-0.022)
+    )
+    quest = _run(city, stops=3, start="19:00", occasion=Occasion.friends)
+
+    assert _names(quest) == ["Sea Kitchen", "Low Light", "Counter Coffee"]
+    assert quest.ai_notes == [
+        "Review: left out Pin Lane (a long ride for a game). Nothing nearer could take its place.",
+    ]
+
+
 def test_the_review_is_told_what_it_may_do(monkeypatch, review_only) -> None:
     model = _use(monkeypatch, Model())
 
@@ -605,6 +667,64 @@ def test_a_beach_is_not_the_reviews_to_change(monkeypatch, review_only) -> None:
 
     assert _names(quest)[0] == "Long Sands"
     assert "Kept: it is what the area is known for." in quest.ai_notes[-1]
+
+
+def test_a_named_lake_does_not_take_the_beachs_place(monkeypatch) -> None:
+    """Second trial, Panjim: the walk went from Miramar Beach to a riverfront
+    the model named. Where the rules find a beach, the beach is the walk."""
+    monkeypatch.setattr(get_settings(), "plan_ai_review", False)
+    beach = _raw("beach", "Long Sands", "beach", hours=[], reviews=9_000, types=("beach", "natural_feature"))
+    city = _evening()
+    city.pools["park"] = [beach, GARDEN]
+    city.by_name = {"Durgam Cheruvu Lake": [LAKE]}
+    _use(monkeypatch, Model(["Durgam Cheruvu Lake"]))
+
+    quest = _run(city, stops=3)
+
+    assert _names(quest)[0] == "Long Sands"
+    assert quest.ai_notes[-1] == "Known for: Durgam Cheruvu is not the walk. The beach is."
+
+    # Where it names the beach as well, it weighed the beach: both stay in
+    # the running and the rules choose between them (Marine Drive and the
+    # Chowpatty at its end).
+    plan_ai._known_for_cache.clear()
+    city.by_name["Long Sands"] = [beach]
+    _use(monkeypatch, Model(["Durgam Cheruvu Lake", "Long Sands"]))
+
+    quest = _run(city, stops=3)
+
+    assert not any("is not the walk" in note for note in quest.ai_notes)
+
+
+def test_a_spot_inside_the_famous_garden_is_not_the_next_stop(monkeypatch) -> None:
+    """Second trial, Khan Market: Lodhi Garden, then Bara Gumbad, which is 74 m
+    into Lodhi Garden. The same place twice."""
+    monkeypatch.setattr(get_settings(), "plan_ai_review", False)
+    famous = _raw("big", "Big Garden", "park", lat=0.010, rating=4.6, reviews=59_000)
+    inside = _raw("rose", "Rose Corner", "park", lat=0.0107, rating=4.7, reviews=2_000)
+    city = City(
+        {"cafe": [FIRST_CAFE], "park": [GARDEN, inside], "book_store": [BOOKS]},
+        {"Big Garden": [famous]},
+    )
+    _use(monkeypatch, Model(["Big Garden"]))
+
+    quest = _run(city, stops=3, start="16:30", occasion=Occasion.solo)
+
+    assert _names(quest)[:2] == ["Big Garden", "Pocket Garden"]
+
+
+def test_the_model_is_told_what_suits_the_outing(monkeypatch) -> None:
+    """Second trial: asked what the area is known for, it named a tiffin room
+    and a canteen for a date's dinner."""
+    monkeypatch.setattr(get_settings(), "plan_ai_review", False)
+    model = _use(monkeypatch, Model([]))
+
+    _run(_evening(), stops=3)
+    assert "not a canteen, a tiffin room" in model.prompts[0]
+
+    _run(_evening(), stops=3, start="11:00", occasion=Occasion.family)
+    assert "children are welcome" in model.prompts[1]
+    assert "tiffin" not in model.prompts[1]
 
 
 def test_a_famous_restaurant_a_ride_back_from_the_stop_before_is_not_the_dinner(monkeypatch) -> None:
