@@ -1,13 +1,134 @@
 # AI trial: 30 plans, side by side
 
-Each request was built on real Google data on two private copies of the
-server running the same code (branch `feature/ai-local-knowledge`): one with
-the AI off, one with it on. Visitors saw neither. Distances in brackets are to
-the next stop. "My read" is Claude's; please overrule it for areas you know.
+Each request was built on real Google data on private copies of the server
+running the same code (branch `feature/ai-local-knowledge`). Visitors saw
+none of them. Distances in brackets are to the next stop. "My read" is
+Claude's; please overrule it for areas you know.
 
-There were two rounds. Round one (22 Dec 2026) is at the bottom: the AI fixed
-6 plans and broke 6. Its plan check was then tightened and the same 30 were
-built again. That is round two, below.
+There were three rounds. Round one (22 Dec 2026) is at the bottom: the AI
+fixed 6 plans and broke 6. Its plan check was tightened for round two
+(23 Dec): fixed 5, broke none. Round two also showed that the check's real
+catches needed no AI, so **round three** (below) replaced it with two plain
+rules and kept only the famous-spots question.
+
+## Round three (23 Dec 2026): two plain rules in place of the AI's check
+
+Three copies this time, each building the same 30 requests at the same
+moment: **as now** (everything off), **rules** (the two plain rules, no AI),
+and **rules + famous spots** (the rules, and the AI naming what the area is
+known for). The AI's plan check was off everywhere.
+
+The two rules (`PLAN_NEAR_AND_EARLY`, off unless set):
+
+1. No stop after the first is more than 2 km from the stop before it.
+2. A film is not a stop if it would end after 23:00.
+
+### The short version
+
+| | As now | Rules | Rules + famous spots |
+|---|---|---|---|
+| Hops of more than 2 km | 5 | **0** | 0 |
+| Films ending after 23:00 | 2 | **0** | 0 |
+| Distance across all 30 plans | 47.1 km | **32.2 km** | 33.6 km |
+| Plans a stop short | 0 | 1 | 1 |
+| Seconds to build a plan (middle value) | 4.5 | 4.8 | 5.0 |
+| Slowest plan | 7 s | 8 s | 12 s |
+
+The 30 were built twice that night. The second time: 5 long hops and 48.2 km
+as now, 0 and 33.3 km with the rules, 3.3 s against 3.6 s. Same picture.
+
+- **The rules alone changed 8 plans: 7 better, 1 arguable, none worse.**
+  Every long ride went (Hauz Khas, Indiranagar, Park Street, Koregaon Park,
+  Marine Drive) and both midnight films went (Colaba, Dubai), each with
+  another stop in the film's place so the plan kept its three stops. Round
+  two's AI check fixed 5 of these and left 3 plans a stop short. The
+  arguable one is Indiranagar (below).
+- **What the rules cost:** one plan a stop short (the Hauz Khas night out is
+  3 stops, not 4: the bowling was 2.9 km off and nothing nearer was open),
+  and one plainer dinner (Marine Drive, below).
+- **They add no AI call**, and one more Google search only when a date's
+  dinner search finds nothing near (1 plan in 30).
+- **Famous spots on top of the rules** changed 15 more plans (first build;
+  the AI answered 28 of 30 questions, 84 names, 48 confirmed by Google):
+  **8 better, 3 mixed, 3 worse, 1 the same.**
+  - Better: Deer Park (twice), High Street Phoenix, Blue Tokai, Carter Road,
+    Durgam Cheruvu lake, Mondegar and Leopold in Colaba, and a games arcade
+    in place of a 2.5 hour film before dinner in Noida.
+  - Worse, all three the same fault: a famous restaurant put in a plan that
+    had been all on foot (Bandra splurge +1.1 km, Jubilee Hills +1.4 km, Park
+    Street two famous restaurants either side of a film, +2.5 km).
+  - Two plans took over 10 s (10.5 and 12.4).
+- **A fix for those three was written** (commit `3472dc5`): a named place to
+  eat, drink, shop or play is not used if the plan with it is over 600 m more
+  spread out than the rules' own plan. It passes its tests, and by that
+  build's distances it would undo all three. **It could not be checked on
+  real data**: see the next point.
+- **The text model ran out of allowance.** On the second build it refused
+  almost every call with "quota exceeded" (HTTP 429): 29 of 30 famous-spot
+  questions, and the intros on all three copies. So the famous-spots column
+  above is from the first build only. **The live site uses the same model
+  for its intro**, and one plan built on the live site at 01:50 IST showed
+  the plain built-in intro for the same reason. Plans themselves are not
+  affected. If this is a daily limit it clears by itself. The trial is
+  the likely cause: about 120 calls in the first build alone, on top of
+  round two's earlier the same day.
+  **With famous spots on, every plan asks the model twice, not once**, so a
+  free allowance would run out twice as fast with real visitors.
+- **Still wrong with the rules on** (none of it caused by them):
+  - Marine Drive: the ride is gone, but dinner is the restaurant next door
+    (Sukh Sagar, 4.1★), not a dinner for a date. A second fix searches for a
+    date's dinner around the stop before it; it found only 1 place within
+    2 km there, too few to use, so the plan did not change.
+  - Indiranagar: all four stops are now together, but around a mall about
+    3.5 km from Indiranagar itself; as now, the last two stops at least
+    were in Indiranagar. The first stop is not held near the centre (a
+    beach may be the ride), and a mall got the same allowance.
+  - Noida: a 2.5 hour film before dinner. Jaipur: 2 hours at a roundabout.
+  - Bandra splurge: on the second build the rules themselves picked Olive
+    and the 1.4 km ride after it. Google's answers move from hour to hour.
+
+### Where this leaves it
+
+- **The two rules are ready.** 60 plans built with them on real data, none
+  worse, no error, no slower.
+- **Famous spots is not.** It does real good, but its fix is unchecked, it
+  adds seconds to some plans, and it needs a text model that does not run
+  out.
+
+### Plans the rules changed (first build)
+
+| # | Request | As now | With the rules |
+|---|---|---|---|
+| 1 | Hauz Khas, friends, 21:00, 4 stops | Lha Kitchen (2.9 km) → Level Up Bowling (1.5 km) → Honey & Dough (1.2 km) → Fort City Brewing | Lha Kitchen (280 m) → ate (575 m) → Hauz Khas SOCIAL. 3 stops |
+| 7 | Colaba, friends, 20:30 | Samrat (1.1 km) → Sterling Cineplex **till 00:03** (505 m) → Sher E Punjab Bar at 00:09 | Samrat (360 m) → Geoffrey's (340 m) → 210 Degree, done by 23:03 |
+| 9 | Indiranagar, friends, 18:00, 4 stops | Gopalan Mall (175 m) → Mani's Dum Biryani (**3.6 km**) → Magnolia Bakery (140 m) → PlanB | Gopalan Mall (175 m) → Mani's Dum Biryani (460 m) → Cake Fort (630 m) → Three Monkeys Brewpub |
+| 15 | Park Street, friends, 18:30 | Vojon Rosik Bangali (**3.2 km**) → Timezone (40 m) → The Irish House | Vojon Rosik Bangali (12 m) → Metro INOX, out by 22:01 (6 m) → Desi Lane |
+| 16 | Koregaon Park, date, Sat 13:00 | ZENZI (1.4 km) → German Bakery (**2.1 km**) → Darshan Museum | ZENZI (1.4 km) → German Bakery (1.0 km) → VHC Art Gallery |
+| 24 | Dubai Marina, friends, 20:00 | Bla Bla (610 m) → Roxy Cinemas **till 00:08** (320 m) → Smoky Beach at 00:12 | Bla Bla (1.0 km) → Brass Monkey (960 m) → Smoky Beach, done by 23:21 |
+| 27 | Marine Drive, date, 17:30 | Girgaon Chowpatty (490 m) → Third Wave Coffee (**3.4 km**) → The Clearing House | Girgaon Chowpatty (490 m) → Third Wave Coffee (100 m) → Sukh Sagar |
+| 29 | Hauz Khas, date, 16:30 | District Park (640 m) → Got Tea (655 m) → MIABELLA 4.0★ | District Park (640 m) → Got Tea (610 m) → Lakeview bistro 4.8★ |
+
+The other 22 plans were the same on both copies.
+
+### Plans famous spots changed on top of the rules (first build)
+
+| # | Request | With the rules | Rules + famous spots | My read |
+|---|---|---|---|---|
+| 2 | Hauz Khas, date, Sat 13:00 | … ate (650 m) → Hauz Khas District Park | … ate (240 m) → Deer Park | better |
+| 4 | Connaught Place, family, 10:00, cheap | Central Park (1.4 km) → Sita Ram Diwan Chand (420 m) → The Santosh Patisserie | Central Park (200 m) → United Coffee House (340 m) → Wenger's | mixed: famous and on foot, but is it cheap? |
+| 6 | Bandra, date, 18:30, splurge | Sorena (340 m) → Earth Cafe (260 m) → The Little Easy | Olive Bar and Kitchen (**1.4 km**) → Aromas Café (330 m) → The Little Easy | worse |
+| 7 | Colaba, friends, 20:30 | Samrat (360 m) → Geoffrey's (340 m) → 210 Degree | Samrat (940 m) → Cafe Mondegar (150 m) → Leopold Cafe | better |
+| 8 | Lower Parel, family, 13:00 | antiSOCIAL (1.6 km) → Yaya Playzone (250 m) → Bread's Villa | antiSOCIAL (720 m) → High Street Phoenix (65 m) → Mad Over Donuts | better |
+| 10 | Koramangala, date, 20:30 | The Rooftop (730 m) → Tim Hortons (720 m) → The Bier Library | The Rooftop (590 m) → Blue Tokai (85 m) → The Reservoire | better |
+| 11 | Besant Nagar, date, 17:30 | Besant Nagar Beach … | Edward Elliot's Beach … (the same beach) | same |
+| 13 | Jubilee Hills, date, 19:00, 2 stops | The BougainVillea (115 m) → Sobremesa | Olive Bistro (**1.5 km**) → Sobremesa | worse |
+| 14 | Madhapur, solo, 09:00, cheap | Vivekananda Park (460 m) → Coffee Kahani (300 m) → Tanjore art gallery | Durgam Cheruvu Lake (650 m) → Hyderabadi Chai Adda (1.1 km) → Balaji Tanjore Art Gallery | mixed: the lake, then a longer hop |
+| 15 | Park Street, friends, 18:30 | Vojon Rosik Bangali (12 m) → Metro INOX (6 m) → Desi Lane | Mocambo (**1.2 km**) → Metro INOX (**1.3 km**) → Peter Cat | worse |
+| 16 | Koregaon Park, date, Sat 13:00 | ZENZI (1.4 km) → German Bakery (1.0 km) → VHC Art Gallery | The Flour Works (130 m) → London Muffin Cafe (1.5 km) → VHC Art Gallery | mixed |
+| 21 | Noida, friends, 18:00 | PVR INOX 18:00 to 20:30 (65 m) → Haldiram's → Imperfecto | Masti Zone 18:00 to 19:00 (45 m) → Haldiram's → Imperfecto | better |
+| 25 | Madhapur, date, 17:30 | Lake Front Park (350 m) → Lush Cafe (760 m) → Olive Bistro | Durgam Cheruvu Lake (360 m) → LastHouse: By The Lake (600 m) → Olive Bistro | better (small) |
+| 26 | Bandra, date, 17:00 | Jogger's Park (600 m) → Candies (740 m) → Veranda | Carter Promenade (280 m) → The Good Stuff 4.9★ (550 m) → Veranda | better |
+| 29 | Hauz Khas, date, 16:30 | District Park (640 m) → Got Tea (610 m) → Lakeview bistro | Deer Park (520 m) → Seven Seeds Coffee (840 m) → Lakeview bistro | better (small) |
 
 ## Round two (23 Dec 2026): the short version
 

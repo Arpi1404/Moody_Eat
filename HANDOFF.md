@@ -1071,10 +1071,13 @@ crawler preview function.
 35. **A trial: a text model in the plan builder (22 Dec 2026).** On branch
     `feature/ai-local-knowledge` (pushed), with the second beach fix of item
     34. **Not on `main`, and no visitor sees it:** it runs on two private
-    copies of the server (below). **Two rounds. Round one (22 Dec): it
+    copies of the server (below). **Three rounds. Round one (22 Dec): it
     fixed 6 faulty plans of 30 and broke 6 good ones, and a plan took 16 s,
     not 6. Round two (23 Dec), after the review was tightened: fixed 5,
-    broke none, 8 s against 7.** Both rounds, plan by plan, are in
+    broke none, 8 s against 7. Round three (23 Dec): the review's two real
+    catches written as plain rules with no model (`PLAN_NEAR_AND_EARLY`):
+    every hop over 2 km and both midnight films gone, no plan worse, no
+    slower. The rules are ready; known-for is not.** All three rounds are in
     `AI_TRIAL_RESULTS.md`. The owner's question was how far
     hand-written rules can go; the answer tried here is to let a model make
     the two judgement calls the rules cannot, and to let nothing it says
@@ -1122,6 +1125,24 @@ crawler preview function.
       used for the walk; the known-for prompt says what suits each outing
       (`_SUITS`). The known-for question now runs alongside the first build
       and the intro is written while the plan is reviewed.
+    - **Two plain rules, no model** (`PLAN_NEAR_AND_EARLY`, false unless
+      set; `backend/tests/test_near_and_early.py`, 25 tests). As each stop
+      is filled (`_pick_viable_candidate`): no stop after the first is more
+      than 2 km (`_DROP_RIDE_M`) from the stop before it, and a film that
+      would end after 23:00 is not a stop (`_film_ends_after`). The first
+      stop is not held near the centre: a beach may be the ride. A stop
+      with nothing near is filled by the spare stop. The meal is never lost
+      to the rule: with nothing near it takes its ride
+      (`quest_meal_a_ride_away`). If holding the plan near would cost more
+      than one stop, cut a plan of two to one, or lose the meal, the plan
+      is built as before (`_near_rule_gives_way`, `_build_near`); the film
+      rule stays on even then. A date's dinner search that finds only
+      places a ride away is made again around the stop before it, and used
+      with 3 places or more (`intent_search_all_a_ride_away near=`);
+      otherwise the stop searches by type. With known-for on, a named place
+      to eat, drink, shop or play is not used if the plan with it is over
+      600 m more spread out than the rules' own (`rules_plan` in
+      `assemble_quest`); a named lake or promenade stays.
     - **Fails open.** No model, a slow answer, an answer that is not JSON,
       or any error in this code: the plan is the one the rules made.
     - **What is sent to the model:** the area's name, the kind of outing,
@@ -1138,7 +1159,7 @@ crawler preview function.
       part of day; the lookups are not kept. Logs carry the time taken:
       `plan_ai_known_for ms=`, `plan_ai_review ms=`, `quest_known_for`,
       `quest_review_applied`, `quest_review_not_applied`.
-    - **Checked:** `tests/test_plan_ai.py` (67, with a pretend model and a
+    - **Checked:** `tests/test_plan_ai.py` (68, with a pretend model and a
       pretend Google); the whole backend suite (only the 103 `[firestore]`
       failures); 8 plans through the real app on the demo API, trial off and
       on. Each rule's test was seen to fail with the rule switched off.
@@ -1151,13 +1172,17 @@ crawler preview function.
       added, how often the model's answer was unusable, how many names
       Google confirmed, and how many review changes made the plan worse.
       Then the owners read the two plans side by side for areas they know.
-    - **What runs on the server (as of 23 Dec 2026, commit `f93b3da`).**
-      Two private copies of the branch, neither with any visitor traffic:
-      `trial` (`moodyeat-api-00042-wex`, both questions on, timeout 8 s) at
-      `https://trial---moodyeat-api-tm4cqfantq-el.a.run.app`, and `base`
-      (`moodyeat-api-00043-wej`, both off) at
+    - **What runs on the server (as of 23 Dec 2026, commit `3472dc5`).**
+      Three private copies of the branch, none with any visitor traffic:
+      `trial` (`moodyeat-api-00047-joj`: rules on, known-for on, review
+      off, timeout 8 s) at
+      `https://trial---moodyeat-api-tm4cqfantq-el.a.run.app`, `rules`
+      (`moodyeat-api-00048-rep`: rules on, no model) at
+      `https://rules---moodyeat-api-tm4cqfantq-el.a.run.app`, and `base`
+      (`moodyeat-api-00049-qay`, everything off) at
       `https://base---moodyeat-api-tm4cqfantq-el.a.run.app`. A page at
-      moodyeat.in may call either. Made with
+      moodyeat.in may call any of them. Deploy `base` last, so the
+      service's own settings end with everything off. Made with
       `gcloud run deploy moodyeat-api --source backend --region asia-south1
       --no-traffic --tag trial --update-env-vars PLAN_AI_KNOWN_FOR=true,...`.
       **Two things this leaves behind.** Visitor traffic is now pinned to
@@ -1165,9 +1190,9 @@ crawler preview function.
       **not** go live by itself: follow it with
       `gcloud run services update-traffic moodyeat-api --region asia-south1
       --to-latest`. And the service's settings now carry
-      `PLAN_AI_KNOWN_FOR=false`, `PLAN_AI_REVIEW=false`,
-      `PLAN_AI_TIMEOUT_SECONDS=8`; the next deploy inherits them, which is
-      the safe way round (off).
+      `PLAN_NEAR_AND_EARLY=false`, `PLAN_AI_KNOWN_FOR=false`,
+      `PLAN_AI_REVIEW=false`, `PLAN_AI_TIMEOUT_SECONDS=8`; the next deploy
+      inherits them, which is the safe way round (off).
     - **Round one (22 Dec), on 30 requests built twice** (same code, AI off
       and on; 8 rebuilt with the AI off came out identical, but that was
       the 10-minute search cache: a day later the rules' own plans differed
@@ -1236,14 +1261,41 @@ crawler preview function.
         runs beside the first build.
       - **Cost per plan, both on:** 2 model calls and up to 3 name lookups
         on Google (not cached: Google's terms).
+    - **Round three (23 Dec), the same 30 on three copies at once**: as
+      now, rules, rules + known-for (review off everywhere). Built twice.
+      - **Rules against as now:** hops over 2 km 5 → 0 (both builds),
+        films past 23:00 2 → 0, distance over all 30 plans 47.1 → 32.2 km
+        (48.2 → 33.3 on the second build), 4.5 s → 4.8 s (3.3 → 3.6).
+        8 plans changed: 7 better, 1 arguable (Indiranagar: no 3.6 km ride
+        now, but all four stops sit by a mall 3.5 km from Indiranagar),
+        none worse. Cost: the Hauz Khas night out is 3 stops of 4, and
+        Marine Drive's dinner is the plain restaurant next door (the
+        search for a date's dinner found 1 place within 2 km, too few).
+      - **Known-for on top of the rules (first build only):** 84 names, 48
+        confirmed; 15 more plans changed: 8 better, 3 mixed, 3 worse, 1
+        the same. The 3 worse are one fault: a named restaurant in a plan
+        that had been all on foot (Bandra splurge, Jubilee Hills, Park
+        Street). The 600 m limit above was written for it (`3472dc5`) and
+        passes its tests, but **has not been seen on real data**. Two
+        plans took over 10 s.
+      - **The text model ran out of allowance during the second build.**
+        HTTP 429 "quota exceeded" on 29 of 30 known-for questions and on
+        the intros of all three copies. The live site uses the same model
+        (`TEXT_MODEL_*`) for its intro: a plan built on the live site at
+        01:50 IST on 23 Dec got the plain built-in intro
+        (`narrative_fallback status=429` on `moodyeat-api-00031-h2b`).
+        Plans are not affected. The trial's calls are the likely cause.
+        **Known-for makes every plan ask the model twice**, so it should
+        not go to visitors on a free allowance.
     - **Where this leaves it (Claude's view, not yet agreed with the
-      owner).** Known-for is the half only a model can do, and it is the
-      half that helped. The review's useful part is two tests that belong
-      in the rules: leave out a film ending after 23:00, and give a stop
-      over 2 km away a nearer place. Next step if the owner wants one:
-      move those two into the rules for every plan, run known-for alone
-      (`PLAN_AI_REVIEW=false`), and build the 30 once more. That exact
-      setup has not been run. Nothing here is on `main`.
+      owner).** The two rules are ready for visitors: 60 plans on real
+      data, none worse, no error, no model, no slower. Going live means
+      merging this branch (the model code comes with it, switched off) and
+      deploying with `PLAN_NEAR_AND_EARLY=true`. Known-for should wait: its
+      last fix is unchecked, it adds seconds to some plans, and it needs a
+      text model that does not run out. Before any more trial builds,
+      check that the live intro is being written again. Nothing here is on
+      `main`.
 
 ### Analytics events added
 `quest_generated` (occasion, budget, day_part, stops_requested, stop_count),
