@@ -9,7 +9,13 @@ from datetime import date, time, timedelta
 
 import pytest
 
-from models import CostEstimate, Occasion, PlaceItem, QuestGenerationRequest
+from models import (
+    CostEstimate,
+    NearbyPlacesRequest,
+    Occasion,
+    PlaceItem,
+    QuestGenerationRequest,
+)
 from quest_generator import (
     _AREA_REACH_M,
     _dwell_for,
@@ -26,8 +32,8 @@ from quest_templates import (
     STROLL,
     is_big_chain,
 )
-from services.google_places import _ALSO_SEARCHED_WITH, _new_periods_to_legacy
-from services.nearby_places_service import NearbyPlacesService
+from services.google_places import _new_periods_to_legacy
+from services.nearby_places_service import NearbyPlacesService, _far_from_the_sea
 from services.place_utils import haversine_meters
 from services.places_provider import RawPlace, ResolvedLocation
 
@@ -346,26 +352,246 @@ def test_local_names_are_not_called_chains(name) -> None:
 
 
 # ── The sea ───────────────────────────────────────────────────────────────────
+#
+# Google's Nearby Search returns no beaches: asked for `beach` with `park` on
+# the live site it gave fifteen gardens in Juhu and none of the sand. Its Text
+# Search for "beach" does, along with everything else that has the word in its
+# name. What it answered for Juhu, Besant Nagar and Indiranagar is below.
 
-def test_a_park_search_asks_for_the_beach_in_the_same_request() -> None:
-    assert _ALSO_SEARCHED_WITH["park"] == ("beach",)
+class Coast(City):
+    """A city by the sea: `by_text` is what Text Search answers for "beach"."""
+
+    def __init__(self, pools: dict[str, list[RawPlace]], by_text: list[RawPlace]) -> None:
+        super().__init__(pools)
+        self.by_text = by_text
+        self.text_searches: list[str] = []
+
+    async def search_by_text(self, *, text, lat, lng, included_type=None, bias_radius_m=None):
+        self.text_searches.append(text)
+        return list(self.by_text) if text == "beach" else []
 
 
-def test_a_beach_with_no_hours_listed_is_the_walk_before_a_small_park() -> None:
-    """Juhu and Besant Nagar: Google lists no hours for the beach, and that
-    used to put it behind any garden that lists its own."""
-    city = City({
-        "park": [
-            _raw("garden", "Pocket Garden", "park", reviews=800, rating=4.1),
-            _raw("beach", "Juhu Beach", "beach", lat=WALK * 2, hours=[], reviews=90_000, rating=4.4),
-        ],
-        "restaurant": [_raw("dinner", "Sea Kitchen", "indian_restaurant", tags=("restaurant",))],
-    })
+def _listing(pid, name, types, *, rating, reviews, lat=WALK * 4, primary=None):
+    """A place as Text Search returns it; beaches list no opening hours."""
+    return RawPlace(
+        pid, name, "Road", lat, 0.0, rating, list(types), reviews,
+        primary_type=primary, opening_periods=(), utc_offset_minutes=330,
+    )
+
+
+JUHU_BEACH = _listing(
+    "sand", "Juhu Beach", ("beach", "natural_feature", "establishment"),
+    rating=4.2, reviews=118_470, primary="beach",
+)
+BESANT_NAGAR_BEACH = _listing(
+    "besant", "Besant Nagar Beach", ("tourist_attraction", "point_of_interest", "establishment"),
+    rating=4.5, reviews=45_261,
+)
+OLIVE_BEACH = _listing(
+    "olive", "Olive Beach", ("mediterranean_restaurant", "bar", "restaurant", "point_of_interest"),
+    rating=4.5, reviews=8_302, primary="mediterranean_restaurant",
+)
+BEACH_ROAD_MALL = _listing(
+    "mall", "Calangute Beach Road Mall", ("shopping_mall", "point_of_interest", "establishment"),
+    rating=4.2, reviews=5_834, primary="shopping_mall",
+)
+PALM_BEACH_FLATS = _listing(
+    "flats", "Purva Palm Beach", ("condominium_complex", "service", "point_of_interest"),
+    rating=4.5, reviews=1_585, primary="service",
+)
+FISHING_VILLAGE_BEACH = _listing(
+    "small", "Chimbai Beach", ("beach", "natural_feature", "establishment"),
+    rating=4.1, reviews=410, primary="beach",
+)
+
+
+def _seaside(by_text: list[RawPlace], *, garden: bool = True) -> Coast:
+    return Coast(
+        {
+            "park": [_raw("garden", "Pocket Garden", "park", reviews=800, rating=4.1)] if garden else [],
+            "restaurant": [_raw("dinner", "Sea Kitchen", "indian_restaurant", tags=("restaurant",))],
+        },
+        by_text,
+    )
+
+
+def test_the_walk_in_juhu_is_on_the_beach_not_in_the_nearest_garden() -> None:
+    city = _seaside([OLIVE_BEACH, JUHU_BEACH, BEACH_ROAD_MALL])
 
     quest = _run(city, Occasion.date, 2, "17:30")
 
     assert _names(quest) == ["Juhu Beach", "Sea Kitchen"]
+    # (The dinner is looked for by a phrase of its own.)
+    assert city.text_searches.count("beach") == 1
+    # The beach is the walk, so the park search it stands in for is not made.
+    assert "park" not in [kind for kind, _ in city.searches]
+
+
+def test_a_beach_takes_three_quarters_of_an_hour() -> None:
+    quest = _run(_seaside([JUHU_BEACH]), Occasion.date, 2, "18:15")
+
+    assert _names(quest)[0] == "Juhu Beach"
+    assert _length(quest.stops[0]) == 45
+
+
+def test_a_beach_google_files_as_an_attraction_is_a_beach() -> None:
+    """Besant Nagar Beach, 45,000 reviews, has no `beach` type at all."""
+    quest = _run(_seaside([BESANT_NAGAR_BEACH]), Occasion.date, 2, "17:30")
+
+    assert _names(quest)[0] == "Besant Nagar Beach"
+    assert quest.stops[0].place.primary_type == "beach"
+
+
+@pytest.mark.parametrize(
+    "not_a_beach", [OLIVE_BEACH, BEACH_ROAD_MALL, PALM_BEACH_FLATS, FISHING_VILLAGE_BEACH],
+)
+def test_what_is_only_called_a_beach_or_is_a_small_one_is_not_the_walk(not_a_beach) -> None:
+    quest = _run(_seaside([not_a_beach]), Occasion.date, 2, "17:30")
+
+    assert _names(quest) == ["Pocket Garden", "Sea Kitchen"]
+
+
+def test_no_beach_is_looked_for_beyond_the_area() -> None:
+    """One search for the beach. The wider tiers a park gets are not tried:
+    each would be another paid search for a beach that is a ride away."""
+    city = _seaside([], garden=False)
+
+    _run(city, Occasion.date, 2, "17:30")
+
+    # (The dinner is looked for by a phrase of its own.)
+    assert city.text_searches.count("beach") == 1
+
+
+def test_a_search_with_no_text_search_has_no_beach_and_no_error() -> None:
+    city = City({
+        "park": [_raw("garden", "Pocket Garden", "park", reviews=800, rating=4.1)],
+        "restaurant": [_raw("dinner", "Sea Kitchen", "indian_restaurant", tags=("restaurant",))],
+    })
+
+    assert _names(_run(city, Occasion.date, 2, "17:30")) == ["Pocket Garden", "Sea Kitchen"]
+
+
+def test_a_plan_has_one_beach_however_many_times_google_lists_it() -> None:
+    """A family's two outdoor stops, and Juhu Beach listed twice."""
+    again = _listing(
+        "sand-2", "Juhu Beach", ("tourist_attraction", "point_of_interest", "establishment"),
+        rating=4.2, reviews=16_909, lat=WALK * 3,
+    )
+    city = Coast(
+        {
+            "park": [_raw("joggers", "Joggers Park", "park", reviews=3_000, lat=WALK * 2)],
+            "restaurant": [_raw("dinner", "Sea Kitchen", "indian_restaurant", tags=("restaurant",))],
+            "bakery": [_raw("treat", "Sweet Corner", "bakery")],
+        },
+        [JUHU_BEACH, again],
+    )
+
+    quest = _run(city, Occasion.family, 4, "16:00")
+
+    names = _names(quest)
+    assert names.count("Juhu Beach") == 1
+    assert "Joggers Park" in names
+
+
+class InlandCity(Coast):
+    def __init__(self, lat: float, lng: float) -> None:
+        super().__init__({}, [JUHU_BEACH])
+        self.at = (lat, lng)
+
+    async def geocode(self, query: str) -> ResolvedLocation:
+        return ResolvedLocation(name=query, lat=self.at[0], lng=self.at[1])
+
+
+def test_no_beach_search_is_made_in_a_city_far_from_the_sea() -> None:
+    gurgaon = InlandCity(28.46, 77.03)
+
+    found = asyncio.run(NearbyPlacesService(gurgaon).search(
+        NearbyPlacesRequest(query="Cyber Hub, Gurgaon", categories=["beach"]),
+    ))
+
+    assert found.places == []
+    assert gurgaon.text_searches == []
+
+
+@pytest.mark.parametrize(
+    ("lat", "lng", "inland"),
+    [
+        (28.46, 77.03, True),    # Gurgaon
+        (28.63, 77.37, True),    # Noida
+        (12.97, 77.64, True),    # Indiranagar
+        (17.44, 78.39, True),    # Madhapur
+        (18.54, 73.90, True),    # Koregaon Park
+        (19.10, 72.83, False),   # Juhu
+        (13.00, 80.27, False),   # Besant Nagar
+        (15.54, 73.76, False),   # Calangute
+        (9.96, 76.24, False),    # Fort Kochi
+        (25.08, 55.14, False),   # Dubai Marina
+        (40.71, -73.96, False),  # Williamsburg
+    ],
+)
+def test_which_cities_are_far_from_the_sea(lat, lng, inland) -> None:
+    assert _far_from_the_sea(lat, lng) is inland
 
 
 def test_a_beach_is_kept_out_of_the_midday_heat_like_a_park() -> None:
     assert "beach" in OPEN_AIR_PRIMARY_TYPES
+
+
+# ── Burger counters ───────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "McDonald's - Shipra Mall, Ghaziabad", "McDonalds", "KFC", "Burger King",
+        "Domino's Pizza", "Subway", "Wow! Momo", "Burger Singh", "La Pino'z Pizza",
+    ],
+)
+def test_a_burger_counter_is_passed_over_for_a_meal(name) -> None:
+    assert not DINNER.suits(name, "restaurant", ["restaurant"])
+    assert not MEAL.suits(name, "restaurant", ["restaurant"])
+
+
+@pytest.mark.parametrize("name", ["Farzi Cafe", "The Burger Club", "Kings Kitchen", "Pizzeria Locale"])
+def test_a_place_with_tables_is_still_a_meal(name) -> None:
+    assert DINNER.suits(name, "restaurant", ["restaurant"])
+
+
+def test_dinner_with_friends_is_not_the_mcdonalds_next_to_the_cinema() -> None:
+    """Sector 62, Noida: the cinema, then the McDonald's in the same mall."""
+    city = City({
+        "bowling_alley": [],
+        "movie_theater": [_raw("film", "PVR", "movie_theater")],
+        "restaurant": [
+            _raw("counter", "McDonald's - Shipra Mall", "restaurant", reviews=5_598, rating=4.2),
+            _raw("tables", "Punjab Grill", "north_indian_restaurant", tags=("restaurant",),
+                 lat=WALK * 3, reviews=1_200, rating=4.3),
+        ],
+        "bar": [_raw("bar", "Local Bar", "bar")],
+    })
+
+    names = _names(_run(city, Occasion.friends, 3, "18:00"))
+
+    assert "Punjab Grill" in names
+    assert "McDonald's - Shipra Mall" not in names
+
+
+def test_the_only_place_to_eat_is_still_the_plan_when_it_is_a_counter() -> None:
+    city = City({
+        "movie_theater": [_raw("film", "PVR", "movie_theater")],
+        "restaurant": [_raw("counter", "McDonald's - Shipra Mall", "restaurant", reviews=5_598, rating=4.2)],
+        "bar": [_raw("bar", "Local Bar", "bar")],
+    })
+
+    assert "McDonald's - Shipra Mall" in _names(_run(city, Occasion.friends, 3, "18:00"))
+
+
+def test_a_chain_is_not_called_one_of_the_best_known_places() -> None:
+    counter = PlaceItem(
+        name="McDonald's - Shipra Mall", address="", lat=0.0, lng=0.0, distance_meters=100.0,
+        rating=4.2, user_ratings_total=5_598, types=["restaurant"], primary_type="restaurant",
+        provider_id="x",
+    )
+    local = counter.model_copy(update={"name": "Murugan Idli Shop", "rating": 4.0, "user_ratings_total": 15_493})
+
+    assert "best-known" not in _why(counter, CostEstimate.mid, None)
+    assert "best-known" in _why(local, CostEstimate.mid, None)
