@@ -9,7 +9,7 @@ import re
 import time
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from config import Settings, get_settings
 from models import (
@@ -138,6 +138,10 @@ _NOISY_TYPE_THRESHOLDS = {
     # 206 reviews, was a family's afternoon out). A public aquarium has its
     # reviews in the thousands.
     "aquarium": (4.0, 1_000),
+    # A beach worth a plan is one the city goes to. Juhu, Elliot's and Girgaon
+    # Chowpatty have their reviews in the thousands; a strip of sand behind a
+    # fishing village (4.1, 400 reviews) is not the evening walk.
+    "beach": (4.2, 2_000),
 }
 # A garden kept by a housing society for the people who live there is not a
 # public park, whatever its tag ("Kakatiya Hills Residents Welfare Park").
@@ -170,10 +174,63 @@ _NOT_A_VENUE_TYPES = frozenset(
 # instead of a Nearby Search.
 _PHRASE_SEARCHES = {
     "sports_complex": "badminton, pickleball or table tennis court",
+    # Nearby Search does not return beaches. Asked for `beach` alongside
+    # `park` on the live site (22 Dec 2026), it gave fifteen gardens in Juhu
+    # and Besant Nagar and neither beach; Text Search gives Juhu Beach first.
+    "beach": "beach",
 }
 # Courts are fewer than cafes, and about a 15 minute ride is still a fair trip
 # for a game, so they are looked for farther out than the usual 3 km.
 _PHRASE_SEARCH_REACH_M = 5_000.0
+# How far a phrase search may reach when that is farther than the radius asked
+# for. A beach is a walk in the area, so it has no entry.
+_PHRASE_REACH_M = {"sports_complex": _PHRASE_SEARCH_REACH_M}
+# Big cities a long way from any sea: (lat, lng, km). The beach search is not
+# made inside them. This only saves the call, so a city that is missing costs
+# one search and nothing else.
+_NO_SEA_NEAR = (
+    (28.61, 77.21, 80.0),  # Delhi, Gurgaon, Noida, Ghaziabad, Faridabad
+    (12.97, 77.59, 60.0),  # Bangalore
+    (17.39, 78.49, 60.0),  # Hyderabad
+    (18.52, 73.86, 45.0),  # Pune
+    (26.91, 75.79, 50.0),  # Jaipur
+    (23.02, 72.57, 50.0),  # Ahmedabad
+    (26.85, 80.95, 50.0),  # Lucknow
+    (22.72, 75.86, 50.0),  # Indore
+    (30.73, 76.78, 50.0),  # Chandigarh
+    (21.15, 79.09, 50.0),  # Nagpur
+    (23.26, 77.41, 50.0),  # Bhopal
+    (25.32, 82.97, 50.0),  # Varanasi
+    (22.57, 88.36, 50.0),  # Kolkata: the sea is 100 km south
+)
+# A text search for "beach" also returns Olive Beach (a restaurant), a mall on
+# Beach Road and a block of flats called Palm Beach. A beach either carries
+# Google's `beach` type, or is named one and has no type that says business:
+# "Besant Nagar Beach" (45,000 reviews) is filed as an attraction only.
+_BEACH_NAME_RE = re.compile(r"\b(?:beach|chowpatty)\b", re.IGNORECASE)
+_PLAIN_PLACE_TYPES = frozenset(
+    {
+        "tourist_attraction",
+        "park",
+        "natural_feature",
+        "scenic_spot",
+        "point_of_interest",
+        "establishment",
+    }
+)
+
+
+def _far_from_the_sea(lat: float, lng: float) -> bool:
+    return any(
+        haversine_meters(lat, lng, c_lat, c_lng) <= km * 1_000.0
+        for c_lat, c_lng, km in _NO_SEA_NEAR
+    )
+
+
+def _is_a_beach(name: str, place_types: set[str]) -> bool:
+    if "beach" in place_types:
+        return True
+    return bool(_BEACH_NAME_RE.search(name or "")) and place_types <= _PLAIN_PLACE_TYPES
 # A court is often filed under one of these. When the first type Google gives
 # a place is one of them, it is a shop, a gym or a school that has a court.
 _COURT_NOT_PRIMARY_TYPES = frozenset(
@@ -189,6 +246,7 @@ _COURT_NOT_PRIMARY_TYPES = frozenset(
 )
 _FILTER_RULES = (
     "business_status",
+    "not_a_beach",
     "not_a_court",
     "shop_gym_or_school",
     "type_denylist",
@@ -335,19 +393,27 @@ class NearbyPlacesService:
         category_concurrency = max(1, int(self._settings.category_concurrency))
         semaphore = asyncio.Semaphore(category_concurrency)
 
-        phrase_reach_m = max(float(req.radius_meters), _PHRASE_SEARCH_REACH_M)
         too_far: Counter[str] = Counter()
 
         async def _fetch_category(cat: str) -> list[RawPlace]:
             phrase = _PHRASE_SEARCHES.get(cat)
             if phrase is not None:
+                phrase_reach_m = max(
+                    float(req.radius_meters), _PHRASE_REACH_M.get(cat, 0.0)
+                )
                 # Checked here so a switched-off feature costs nothing.
                 if not self._settings.use_new_places_api or not hasattr(
                     self._provider, "search_by_text"
                 ):
+                    if cat == "beach":
+                        # A plan tries the beach first and a park next, so
+                        # this is "none here", never an error.
+                        return []
                     raise FeatureUnavailableError(
                         "Searching for courts needs Places API (New)."
                     )
+                if cat == "beach" and _far_from_the_sea(resolved.lat, resolved.lng):
+                    return []
                 async with semaphore:
                     found = await self._provider.search_by_text(
                         text=phrase,
@@ -678,6 +744,18 @@ class NearbyPlacesService:
                 continue
 
             place_types = {t.casefold() for t in (place.types or [])}
+            if requested_place_type == "beach":
+                if not _is_a_beach(place.name, place_types):
+                    drop_counts["not_a_beach"] += 1
+                    continue
+                # Whatever Google files it under, it was asked for as a beach
+                # and is one: the plan's open-air and opening-hours rules go by
+                # what a place mainly is.
+                place = replace(
+                    place,
+                    primary_type="beach",
+                    types=[*(place.types or []), *(() if "beach" in place_types else ("beach",))],
+                )
             if requested_place_type == "sports_complex":
                 # Google files real courts under gym, school, finance or store
                 # too, so the denylist does not apply. What counts is a court

@@ -1,0 +1,595 @@
+"""The trial of a text model in the plan builder (plan_ai.py).
+
+It names what an area is known for, and it reads the finished plan. Neither
+may put a place in a plan that Google did not return and the rules did not
+pass, and with the settings off, the model silent or its answer unreadable,
+the plan is the one the rules made. The model here is a pretend one: what the
+real one says is judged on the live site, not in these tests.
+"""
+
+import asyncio
+import json
+import re
+from dataclasses import replace
+from datetime import date, timedelta
+
+import pytest
+
+import plan_ai
+from config import get_settings
+from models import CostEstimate, Occasion, QuestGenerationRequest
+from quest_generator import _same_place, assemble_quest
+from services.google_places import _new_periods_to_legacy
+from services.nearby_places_service import NearbyPlacesService
+from services.place_blurbs_service import ModelReply, TextModel
+from services.place_utils import haversine_meters
+from services.places_provider import RawPlace, ResolvedLocation
+
+_TODAY = date.today()
+SATURDAY = _TODAY + timedelta(days=(5 - _TODAY.weekday()) % 7)
+
+# Degrees of latitude from the searched spot (0, 0).
+WALK = 0.002      # 220 m
+IN_AREA = 0.018   # 2 km
+FAR = 0.072       # 8 km
+
+ALL_DAY = [
+    {"open": {"day": d, "hour": 9, "minute": 0}, "close": {"day": (d + 1) % 7, "hour": 2, "minute": 0}}
+    for d in range(7)
+]
+
+
+def _raw(pid, name, primary, *, lat=WALK, hours=ALL_DAY, rating=4.5, reviews=900, tags=(), types=None):
+    return RawPlace(
+        pid, name, "Road", lat, 0.0, rating,
+        list(types) if types is not None else [primary, *tags], reviews,
+        primary_type=primary,
+        opening_periods=None if hours is None else tuple(_new_periods_to_legacy(hours)),
+        utc_offset_minutes=330,
+    )
+
+
+class City:
+    """Google: places by type for a search, and by name for a lookup."""
+
+    def __init__(self, pools, by_name=None) -> None:
+        self.pools = pools
+        self.by_name = by_name or {}
+        self.lookups: list[str] = []
+
+    async def geocode(self, query: str) -> ResolvedLocation:
+        return ResolvedLocation(name=query, lat=0.0, lng=0.0)
+
+    async def nearby_by_type(self, *, lat, lng, radius_meters, place_type, target_count=None):
+        return [
+            p for p in self.pools.get(place_type, [])
+            if haversine_meters(lat, lng, p.lat, p.lng) <= radius_meters
+        ]
+
+    async def search_by_text(self, *, text, lat, lng, included_type=None, bias_radius_m=None):
+        # "beach" is the planner's own search, and a dinner has one too.
+        if text == "beach" or included_type is not None:
+            return []
+        self.lookups.append(text)
+        return list(self.by_name.get(text, []))
+
+    async def place_hours(self, *, provider_id: str, weekday: int):
+        raise AssertionError("hours come with the search")
+
+
+class Model:
+    """The text model. `known` is its answer to "what is this area known for";
+    `swap`, `drop` and `why` are what its review says, by place name."""
+
+    def __init__(self, known=None, *, swap=None, drop=(), why=None, raw=None, problem=None):
+        self.known, self.swap, self.drop = known, swap or {}, set(drop)
+        self.why, self.raw, self.problem = why or {}, raw, problem
+        self.prompts: list[str] = []
+
+    @property
+    def asked(self) -> list[str]:
+        return ["review" if '"stops"' in p else "known_for" for p in self.prompts]
+
+    async def __call__(self, model, prompt, max_tokens, timeout) -> ModelReply:
+        self.prompts.append(prompt)
+        if self.problem:
+            return ModelReply(problem=self.problem)
+        if self.raw is not None:
+            return ModelReply(text=self.raw)
+        if '"stops"' not in prompt:
+            return ModelReply(text=json.dumps({"places": self.known or []}))
+        numbered: dict[str, str] = {}
+        for line in prompt.splitlines():
+            found = re.match(r"\s*(\d+[a-h]?)\. (?:\[\w+\] )?(.+?) \|", line)
+            if found:
+                numbered.setdefault(found.group(2), found.group(1))
+        verdicts = []
+        for name, number in numbered.items():
+            if not number.isdigit():
+                continue
+            if name in self.drop:
+                verdicts.append({"stop": int(number), "action": "drop", "reason": "not for here"})
+            elif name in self.swap:
+                verdicts.append({
+                    "stop": int(number), "action": "swap", "reason": "a better one is listed",
+                    "with": numbered.get(self.swap[name], self.swap[name]),
+                })
+            else:
+                verdicts.append({
+                    "stop": int(number), "action": "keep", "why": self.why.get(name, ""),
+                })
+        return ModelReply(text="Here you go:\n```json\n" + json.dumps({"stops": verdicts}) + "\n```")
+
+
+@pytest.fixture(autouse=True)
+def trial(monkeypatch):
+    """Both questions switched on, a model configured, nothing remembered."""
+    async def _narrative(**kwargs) -> str:
+        return "A test quest."
+
+    monkeypatch.setattr("quest_generator.generate_quest_narrative", _narrative)
+    monkeypatch.setattr(get_settings(), "plan_ai_known_for", True)
+    monkeypatch.setattr(get_settings(), "plan_ai_review", True)
+    monkeypatch.setattr(plan_ai, "configured_text_model", lambda: TextModel("https://x", "m", "k"))
+    plan_ai._known_for_cache.clear()
+
+
+def _use(monkeypatch, model: Model) -> Model:
+    monkeypatch.setattr(plan_ai, "ask_model", model)
+    return model
+
+
+def _run(city, *, stops=2, start="17:30", location="Madhapur, Hyderabad", occasion=Occasion.date):
+    req = QuestGenerationRequest(
+        location=location, occasion=occasion, cost_estimate=CostEstimate.mid,
+        people=2, stop_count=stops, start_date=SATURDAY, start_time=start,
+    )
+    return asyncio.run(assemble_quest(req, NearbyPlacesService(city)))
+
+
+def _names(quest) -> list[str]:
+    return [s.place.name for s in quest.stops]
+
+
+GARDEN = _raw("garden", "Pocket Garden", "park", reviews=800, rating=4.1)
+DINNER_PLACE = _raw("dinner", "Sea Kitchen", "indian_restaurant", tags=("restaurant",))
+LAKE = _raw(
+    "lake", "Durgam Cheruvu", "lake", lat=IN_AREA, hours=[], rating=4.5, reviews=4_893,
+    types=("lake", "natural_feature", "establishment"),
+)
+
+
+def _madhapur(by_name=None) -> City:
+    return City({"park": [GARDEN], "restaurant": [DINNER_PLACE]}, by_name)
+
+
+# ── What the area is known for ────────────────────────────────────────────────
+
+def test_the_walk_is_at_the_lake_the_area_is_known_for(monkeypatch) -> None:
+    """Durgam Cheruvu is a `lake`, which no search by type returns."""
+    model = _use(monkeypatch, Model(["Durgam Cheruvu Lake"]))
+    city = _madhapur({"Durgam Cheruvu Lake": [LAKE]})
+
+    quest = _run(city)
+
+    assert _names(quest) == ["Durgam Cheruvu", "Sea Kitchen"]
+    assert city.lookups == ["Durgam Cheruvu Lake"]
+    assert quest.ai_notes[0] == "Known for: Durgam Cheruvu Lake. Confirmed as Durgam Cheruvu."
+    assert "Madhapur" in model.prompts[0] and "a date" in model.prompts[0]
+
+
+def test_a_name_google_cannot_find_is_not_used(monkeypatch) -> None:
+    _use(monkeypatch, Model(["Sarafa Bazaar"]))
+
+    quest = _run(_madhapur())
+
+    assert _names(quest) == ["Pocket Garden", "Sea Kitchen"]
+    assert quest.ai_notes == ["Known for: Sarafa Bazaar. Not confirmed on Google so not used."]
+
+
+def test_an_answer_that_is_some_other_place_is_not_used(monkeypatch) -> None:
+    """Text Search always answers with something."""
+    _use(monkeypatch, Model(["Hauz Khas Lake"]))
+    social = _raw("bar", "Hauz Khas Social", "park", reviews=20_000)
+
+    quest = _run(_madhapur({"Hauz Khas Lake": [social]}), location="Hauz Khas Village, New Delhi")
+
+    assert _names(quest)[0] == "Pocket Garden"
+
+
+@pytest.mark.parametrize(
+    ("asked", "found", "area", "same"),
+    [
+        ("Durgam Cheruvu Lake", "Durgam Cheruvu", "Madhapur, Hyderabad", True),
+        ("Bandra Bandstand", "Bandstand Promenade", "Bandra West, Mumbai", True),
+        ("Carter Road Promenade", "Carter Promenade", "Bandra West, Mumbai", True),
+        ("Juhu Beach", "Juhu Beach", "Juhu, Mumbai", True),
+        ("Marine Drive", "Marine Drive", "Marine Drive, Mumbai", True),
+        ("Bandra Bandstand", "Bandra Fort", "Bandra West, Mumbai", False),
+        ("Hauz Khas Lake", "Hauz Khas Social", "Hauz Khas Village, New Delhi", False),
+        ("Juhu Beach", "Juhu Garden", "Juhu, Mumbai", False),
+        ("Flurys", "Peter Cat", "Park Street, Kolkata", False),
+    ],
+)
+def test_whether_an_answer_is_the_place_that_was_named(asked, found, area, same) -> None:
+    assert _same_place(asked, found, area) is same
+
+
+@pytest.mark.parametrize(
+    "spot",
+    [
+        # Eight kilometres away.
+        _raw("far", "Durgam Cheruvu", "lake", lat=FAR, hours=[], reviews=4_893),
+        # A road Google has no rating for, as Bandstand in Bandra is.
+        _raw("road", "Durgam Cheruvu Promenade", None, lat=IN_AREA, hours=[], rating=None,
+             reviews=None, types=("route",)),
+        # Filed as a temple too, as Assi Ghat is.
+        _raw("ghat", "Durgam Cheruvu Ghat", "tourist_attraction", lat=IN_AREA, reviews=78_000,
+             types=("tourist_attraction", "hindu_temple", "place_of_worship")),
+    ],
+)
+def test_a_spot_that_is_far_unrated_or_a_place_of_worship_is_not_used(monkeypatch, spot) -> None:
+    _use(monkeypatch, Model(["Durgam Cheruvu"]))
+
+    quest = _run(_madhapur({"Durgam Cheruvu": [spot]}))
+
+    assert _names(quest) == ["Pocket Garden", "Sea Kitchen"]
+
+
+def test_a_promenade_with_a_rating_is_a_walk_with_no_gate(monkeypatch) -> None:
+    """Marine Drive is a `route` on Google, with 14,000 reviews."""
+    _use(monkeypatch, Model(["Marine Drive"]))
+    drive = _raw("drive", "Marine Drive", None, lat=WALK * 2, hours=[], rating=4.6,
+                 reviews=14_001, types=("route",))
+
+    quest = _run(_madhapur({"Marine Drive": [drive]}), location="Marine Drive, Mumbai")
+
+    assert _names(quest) == ["Marine Drive", "Sea Kitchen"]
+    assert quest.stops[0].place.primary_type == "scenic_spot"
+
+
+def test_an_institution_the_model_names_is_the_dinner(monkeypatch) -> None:
+    _use(monkeypatch, Model(["Peter Cat"]))
+    known = _raw("cat", "Peter Cat", "indian_restaurant", tags=("restaurant",), lat=WALK * 3,
+                 rating=4.3, reviews=30_000)
+
+    quest = _run(_madhapur({"Peter Cat": [known]}), location="Park Street, Kolkata")
+
+    assert _names(quest) == ["Pocket Garden", "Peter Cat"]
+
+
+def test_three_names_at_most_are_looked_up(monkeypatch) -> None:
+    _use(monkeypatch, Model(["One Place", "Two Place", "Three Place", "Four Place"]))
+    city = _madhapur()
+
+    _run(city)
+
+    assert city.lookups == ["One Place", "Two Place", "Three Place"]
+
+
+def test_the_answer_for_an_area_is_kept_for_the_day(monkeypatch) -> None:
+    model = _use(monkeypatch, Model(["Durgam Cheruvu Lake"]))
+    monkeypatch.setattr(get_settings(), "plan_ai_review", False)
+
+    _run(_madhapur({"Durgam Cheruvu Lake": [LAKE]}))
+    _run(_madhapur({"Durgam Cheruvu Lake": [LAKE]}))
+
+    assert model.asked == ["known_for"]
+
+
+def test_a_position_is_never_sent_to_the_model(monkeypatch) -> None:
+    model = _use(monkeypatch, Model(["Durgam Cheruvu Lake"]))
+    city = _madhapur({"Durgam Cheruvu Lake": [LAKE]})
+
+    # The searched spot in these tests is (0, 0).
+    quest = _run(city, location="0.0000,0.0000")
+
+    assert model.prompts == [] and city.lookups == []
+    assert _names(quest) == ["Pocket Garden", "Sea Kitchen"]
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        Model(problem="timeout"),
+        Model(raw="I would go to the lake, it is lovely at sunset."),
+        Model(raw='{"places": "Durgam Cheruvu"}'),
+        Model(raw='{"places": [{"name": "Durgam Cheruvu"}, 7, null]}'),
+    ],
+)
+def test_a_slow_or_unreadable_answer_changes_nothing(monkeypatch, model) -> None:
+    _use(monkeypatch, model)
+    city = _madhapur({"Durgam Cheruvu": [LAKE]})
+
+    quest = _run(city)
+
+    assert _names(quest) == ["Pocket Garden", "Sea Kitchen"]
+    assert city.lookups == []
+
+
+def test_switched_off_nothing_is_asked_and_nothing_looked_up(monkeypatch) -> None:
+    model = _use(monkeypatch, Model(["Durgam Cheruvu Lake"], drop={"Pocket Garden"}))
+    monkeypatch.setattr(get_settings(), "plan_ai_known_for", False)
+    monkeypatch.setattr(get_settings(), "plan_ai_review", False)
+    city = _madhapur({"Durgam Cheruvu Lake": [LAKE]})
+
+    quest = _run(city)
+
+    assert model.prompts == [] and city.lookups == []
+    assert _names(quest) == ["Pocket Garden", "Sea Kitchen"]
+    assert quest.ai_notes is None
+    assert "ai_notes" not in quest.model_dump()
+
+
+def test_with_no_model_configured_nothing_is_asked(monkeypatch) -> None:
+    model = _use(monkeypatch, Model(["Durgam Cheruvu Lake"]))
+    monkeypatch.setattr(plan_ai, "configured_text_model", lambda: None)
+    city = _madhapur({"Durgam Cheruvu Lake": [LAKE]})
+
+    assert _names(_run(city)) == ["Pocket Garden", "Sea Kitchen"]
+    assert model.prompts == [] and city.lookups == []
+
+
+# ── The review ────────────────────────────────────────────────────────────────
+
+FIRST_CAFE = _raw("cafe-1", "Counter Coffee", "cafe", rating=4.6, reviews=5_000)
+OTHER_CAFE = _raw("cafe-2", "Corner Roasters", "cafe", rating=4.4, reviews=600, lat=WALK * 2)
+THIRD_CAFE = _raw("cafe-3", "Third Cup", "cafe", rating=4.2, reviews=300, lat=WALK * 3)
+
+
+def _evening() -> City:
+    """A date at 17:30 with three stops: a walk, a coffee, dinner."""
+    return City({
+        "park": [GARDEN],
+        "cafe": [FIRST_CAFE, OTHER_CAFE, THIRD_CAFE],
+        "restaurant": [DINNER_PLACE],
+    })
+
+
+@pytest.fixture
+def review_only(monkeypatch):
+    monkeypatch.setattr(get_settings(), "plan_ai_known_for", False)
+
+
+def test_a_plan_the_review_keeps_is_the_plan(monkeypatch, review_only) -> None:
+    model = _use(monkeypatch, Model(why={"Counter Coffee": "Roasts its own beans, in the back"}))
+
+    quest = _run(_evening(), stops=3)
+
+    assert _names(quest) == ["Pocket Garden", "Counter Coffee", "Sea Kitchen"]
+    assert model.asked == ["review"]
+    # What it says about a place cannot be checked, so a visitor is not told
+    # it: it is kept for whoever judges the trial.
+    assert "Roasts" not in quest.stops[1].why_this_place
+    assert quest.ai_notes == ["Review: kept Counter Coffee. Its line: Roasts its own beans in the back."]
+
+
+def test_the_review_sees_each_stop_and_what_else_it_could_be(monkeypatch, review_only) -> None:
+    model = _use(monkeypatch, Model())
+
+    _run(_evening(), stops=3)
+
+    prompt = model.prompts[0]
+    assert "1. [walk] Pocket Garden | park | 4.1 stars (800 reviews), 17:30-" in prompt
+    assert "2. [coffee] Counter Coffee | cafe | 4.6 stars (5000 reviews)" in prompt
+    assert "   2a. Corner Roasters | cafe | 4.4 stars (600 reviews)" in prompt
+    assert "on a Saturday" in prompt and "mid budget" in prompt
+    # Nothing of Google's but names and numbers, and nothing of ours.
+    assert "cafe-1" not in prompt and "moody" not in prompt.casefold()
+
+
+def test_a_stop_is_swapped_for_the_place_the_review_names(monkeypatch, review_only) -> None:
+    _use(monkeypatch, Model(swap={"Counter Coffee": "Third Cup"}))
+
+    quest = _run(_evening(), stops=3)
+
+    assert _names(quest) == ["Pocket Garden", "Third Cup", "Sea Kitchen"]
+    assert quest.ai_notes == [
+        "Review: swapped Counter Coffee for Third Cup (a better one is listed).",
+    ]
+    # The plan was put together again by the rules: the times still join up.
+    for before, after in zip(quest.stops, quest.stops[1:]):
+        assert before.time_block_end <= after.time_block_start
+
+
+def test_a_swap_for_a_place_that_was_not_listed_takes_the_next_best(monkeypatch, review_only) -> None:
+    """The model cannot add a place: "2z", or a name of its own, is no place."""
+    _use(monkeypatch, Model(swap={"Counter Coffee": "Blue Tokai Madhapur"}))
+
+    quest = _run(_evening(), stops=3)
+
+    assert _names(quest) == ["Pocket Garden", "Corner Roasters", "Sea Kitchen"]
+    assert "Blue Tokai Madhapur" not in " ".join(quest.ai_notes)
+
+
+def test_a_stop_the_review_drops_is_left_out(monkeypatch, review_only) -> None:
+    _use(monkeypatch, Model(drop={"Counter Coffee"}))
+
+    quest = _run(_evening(), stops=3)
+
+    assert _names(quest) == ["Pocket Garden", "Sea Kitchen"]
+    assert quest.ai_notes == ["Review: left out Counter Coffee (not for here)."]
+
+
+def test_the_meal_is_never_dropped(monkeypatch, review_only) -> None:
+    _use(monkeypatch, Model(drop={"Sea Kitchen"}))
+
+    quest = _run(_evening(), stops=3)
+
+    assert _names(quest) == ["Pocket Garden", "Counter Coffee", "Sea Kitchen"]
+
+
+def test_changes_that_do_not_leave_a_plan_are_not_made(monkeypatch, review_only) -> None:
+    """Two stops, and the review drops the walk: dinner alone is not a plan."""
+    _use(monkeypatch, Model(drop={"Pocket Garden"}))
+
+    quest = _run(_madhapur())
+
+    assert _names(quest) == ["Pocket Garden", "Sea Kitchen"]
+    assert quest.ai_notes[-1].startswith("Review: its changes did not make a full plan")
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        Model(problem="timeout"),
+        Model(raw="Looks good to me!"),
+        Model(raw='{"stops": "all fine"}'),
+        Model(raw='{"stops": [{"stop": 9, "action": "drop"}, {"stop": "2", "action": "drop"},'
+                  ' {"stop": 2, "action": "delete"}, {"stop": true, "action": "drop"}]}'),
+    ],
+)
+def test_a_slow_or_unreadable_review_changes_nothing(monkeypatch, review_only, model) -> None:
+    _use(monkeypatch, model)
+
+    quest = _run(_evening(), stops=3)
+
+    assert _names(quest) == ["Pocket Garden", "Counter Coffee", "Sea Kitchen"]
+    assert quest.ai_notes is None
+
+
+def test_a_plan_of_one_stop_is_not_reviewed(monkeypatch, review_only) -> None:
+    model = _use(monkeypatch, Model())
+
+    _run(_evening(), stops=1, start="19:00")
+
+    assert model.prompts == []
+
+
+def test_both_together_ask_the_model_twice(monkeypatch) -> None:
+    model = _use(monkeypatch, Model(["Durgam Cheruvu Lake"], swap={"Counter Coffee": "Corner Roasters"}))
+    city = _evening()
+    city.by_name = {"Durgam Cheruvu Lake": [LAKE]}
+
+    quest = _run(city, stops=3)
+
+    assert model.asked == ["known_for", "review"]
+    assert _names(quest)[0] == "Durgam Cheruvu"
+    assert "Corner Roasters" in _names(quest) and "Counter Coffee" not in _names(quest)
+
+
+# ── A named place keeps to the rules of the hour ──────────────────────────────
+
+GATEWAY = _raw(
+    "gate", "Gateway Of India", "historical_landmark", lat=WALK * 2,
+    rating=4.6, reviews=392_250, tags=("tourist_attraction",),
+)
+MUSEUM = _raw("museum", "City Museum", "museum", reviews=3_000)
+SWEETS = _raw("sweet", "Sugar Room", "dessert_shop", tags=("cafe", "bakery"))
+BOOKS = _raw("books", "Second Shelf", "book_store", reviews=700)
+
+
+def _lunch_date(*, museum: bool) -> City:
+    """A date from 12:30: lunch, something sweet, then a sight at about two,
+    in the heat of the day (no forecast in a test counts as hot)."""
+    return City(
+        {
+            "restaurant": [DINNER_PLACE],
+            "bakery": [SWEETS],
+            "museum": [MUSEUM] if museum else [],
+        },
+        {"Durgam Cheruvu Lake": [LAKE]},
+    )
+
+
+def test_the_lake_is_not_the_stop_in_the_midday_heat(monkeypatch) -> None:
+    _use(monkeypatch, Model(["Durgam Cheruvu Lake"]))
+
+    quest = _run(_lunch_date(museum=True), stops=3, start="12:30")
+
+    assert _names(quest) == ["Sea Kitchen", "Sugar Room", "City Museum"]
+
+
+def test_at_midday_the_lake_is_still_better_than_nothing(monkeypatch) -> None:
+    """The heat is a preference, as it is for a park."""
+    _use(monkeypatch, Model(["Durgam Cheruvu Lake"]))
+
+    quest = _run(_lunch_date(museum=False), stops=3, start="12:30")
+
+    assert _names(quest) == ["Sea Kitchen", "Sugar Room", "Durgam Cheruvu"]
+
+
+def test_a_second_famous_spot_is_not_a_stop_after_dark(monkeypatch) -> None:
+    """On their own from 18:15: a walk, then somewhere quiet from seven. By
+    then the quiet stop looks for a book shop, not for sights or open ground,
+    so the famous spot the walk did not use is not used at all."""
+    _use(monkeypatch, Model(["Durgam Cheruvu Lake", "Gateway of India"]))
+    city = City(
+        {"park": [GARDEN], "book_store": [BOOKS], "cafe": [FIRST_CAFE]},
+        {"Durgam Cheruvu Lake": [LAKE], "Gateway of India": [GATEWAY]},
+    )
+
+    quest = _run(city, stops=3, start="18:15", occasion=Occasion.solo)
+
+    names = _names(quest)
+    assert names[0] in ("Durgam Cheruvu", "Gateway Of India")
+    assert names[1] == "Second Shelf"
+    assert len({"Durgam Cheruvu", "Gateway Of India"} & set(names)) == 1
+
+
+def test_a_monument_does_not_take_the_place_of_the_bowling(monkeypatch) -> None:
+    """Friends from 17:00: a game, then dinner at 19:00. The game stop would
+    settle for a sight if it found nothing else, and it is stretched to reach
+    dinner: two hours at a monument is not a plan."""
+    _use(monkeypatch, Model(["Gateway of India"]))
+    city = City(
+        {
+            "restaurant": [DINNER_PLACE],
+            "bar": [_raw("bar", "Tap House", "bar", reviews=2_000)],
+            "bowling_alley": [_raw("bowl", "Strike Lanes", "bowling_alley")],
+        },
+        {"Gateway of India": [GATEWAY]},
+    )
+
+    quest = _run(city, stops=3, start="17:00", occasion=Occasion.friends, location="Colaba, Mumbai")
+
+    assert _names(quest) == ["Strike Lanes", "Sea Kitchen", "Tap House"]
+
+
+def _priced(level: int) -> RawPlace:
+    return replace(
+        _raw("cat", "Peter Cat", "indian_restaurant", tags=("restaurant",), lat=WALK * 3,
+             rating=4.3, reviews=30_000),
+        price_level=level,
+    )
+
+
+def test_a_famous_restaurant_far_above_the_budget_is_not_the_dinner(monkeypatch) -> None:
+    """A place found by a search is weighed against others on price. One that
+    arrives by name is alone, so it has to fit the budget outright."""
+    _use(monkeypatch, Model(["Peter Cat"]))
+
+    quest = _run(_madhapur({"Peter Cat": [_priced(4)]}), location="Park Street, Kolkata")
+
+    assert _names(quest) == ["Pocket Garden", "Sea Kitchen"]
+
+
+def test_a_famous_restaurant_within_the_budget_is_the_dinner(monkeypatch) -> None:
+    _use(monkeypatch, Model(["Peter Cat"]))
+
+    quest = _run(_madhapur({"Peter Cat": [_priced(3)]}), location="Park Street, Kolkata")
+
+    assert _names(quest) == ["Pocket Garden", "Peter Cat"]
+
+
+def test_a_named_place_google_gives_no_kind_for_is_not_used(monkeypatch) -> None:
+    """With no main type, every stop would take it: dinner at a market."""
+    _use(monkeypatch, Model(["Laad Bazaar"]))
+    bazaar = _raw("bazaar", "Laad Bazaar", None, lat=WALK * 2, reviews=30_000,
+                  types=("market", "point_of_interest", "establishment"))
+
+    quest = _run(_madhapur({"Laad Bazaar": [bazaar]}))
+
+    assert _names(quest) == ["Pocket Garden", "Sea Kitchen"]
+
+
+def test_a_fault_in_the_trial_never_costs_anyone_their_plan(monkeypatch) -> None:
+    async def _broken(*args, **kwargs):
+        raise RuntimeError("anything at all")
+
+    monkeypatch.setattr(plan_ai, "known_for", _broken)
+    monkeypatch.setattr(plan_ai, "review", _broken)
+
+    quest = _run(_evening(), stops=3)
+
+    assert _names(quest) == ["Pocket Garden", "Counter Coffee", "Sea Kitchen"]

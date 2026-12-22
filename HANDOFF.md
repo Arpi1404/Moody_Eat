@@ -1020,10 +1020,9 @@ crawler preview function.
     - *Stop lengths.* `_dwell_for`: a museum, zoo or planetarium is 60 min,
       a gallery or monument 45 (was 30), a meal at an expensive or
       fine-dining place 90 (was 60).
-    - *The sea.* A `park` search asks for `beach` in the same request
-      (`_ALSO_SEARCHED_WITH` in `services/google_places.py`); open ground
-      with no listed hours counts as open (`_NO_GATE_PRIMARY_TYPES`); a beach
-      keeps out of the midday heat like a park.
+    - *The sea.* Open ground with no listed hours counts as open
+      (`_NO_GATE_PRIMARY_TYPES`); a beach keeps out of the midday heat like a
+      park. Finding the beach took two tries, see below.
     - *Reasons.* More than 3 km is "a longer ride", not "a quick ride"
       (mirrored in `DISTANCE_NOTES`, `questBuild.ts`); a place with 5,000+
       reviews and under 4.3★ says it is one of the best-known around.
@@ -1035,9 +1034,115 @@ crawler preview function.
     dinner at 19:00). **Not changed, owner's call:** a start from 18:30 opens
     with dinner (`_PLAN_PART_FROM`); two hours in one park before lunch
     (`_LINGER_MAX_MIN_OUTING`); the intro's occasional slip ("a walk for
-    Campal Gardens"). **Not yet seen on real Google data:** the beach in a
-    park search. After the next deploy, build Juhu, Besant Nagar and Marine
-    Drive again and check the walk.
+    Campal Gardens").
+
+    **Deployed 22 Dec 2026 (revision `moodyeat-api-00031-h2b`) and 12 of the
+    plans built again on the live site.** Held up: Colaba (dinner, a cinema
+    1 km off, a bar a walk away), Lower Parel (all three stops within
+    1.6 km), Dubai Marina (all on foot), Olive at 90 minutes, "a longer
+    ride" in Kolkata, no residents' park in Madhapur. Did not:
+    - *No beach in Juhu, Besant Nagar or Marine Drive.* The first try asked
+      Nearby Search for `beach` in the same request as `park`. Google took
+      the request and returned fifteen gardens and no beach: **Nearby Search
+      (New) does not return beaches** (they carry `beach`, `natural_feature`,
+      `establishment` and no `point_of_interest`). Text Search does, so
+      `beach` is now a phrase search like courts (`_PHRASE_SEARCHES`), and
+      the first type of STROLL, SIGHT, SOLO_SIGHT, FAMILY_FUN and
+      FAMILY_MORE. What comes back for "beach" is also Olive Beach (a
+      restaurant) and a mall on Beach Road, so `_is_a_beach` keeps a place
+      with the `beach` type, or one named a beach with no business type
+      ("Besant Nagar Beach", 45,000 reviews, is filed as an attraction
+      only), at 4.2★ and 2,000 reviews, and marks it `primary_type="beach"`.
+      Looked for in the area only (`AREA_ONLY_TYPES`), once to a plan
+      (`_one_beach`), 45 minutes. **Cost:** where a beach is found it takes
+      the place of the park search; elsewhere it is one more Text Search for
+      a plan with a walk, sight or family stop, and none at all inside
+      `_NO_SEA_NEAR` (Delhi NCR, Bangalore, Hyderabad, Pune and nine more
+      inland cities).
+    - *McDonald's as a friends' dinner in Noida, "one of the best-known
+      places around here".* Burger and pizza counters are passed over for a
+      meal while a place with tables exists (`_NOT_A_TABLE_RE`), and a chain
+      is never called best-known (`_why`).
+    Still there, and the owner's call: Hauz Khas Village rides 2.9 km to a
+    bowling alley because a friends' night has an activity stop and the
+    village has none (a walkable area would do better without it); a film
+    after dinner ends past midnight with the bar still to come.
+
+35. **A trial: a text model in the plan builder (22 Dec 2026).** On branch
+    `feature/ai-local-knowledge`, with the second beach fix of item 34. **Not
+    committed, not pushed, not deployed.** The owner's question was how far
+    hand-written rules can go; the answer tried here is to let a model make
+    the two judgement calls the rules cannot, and to let nothing it says
+    reach a plan unchecked. It does not learn from visitors: at 21 plans a
+    month there is nothing to learn from yet.
+    - **Off unless set.** `PLAN_AI_KNOWN_FOR`, `PLAN_AI_REVIEW` (both false),
+      `PLAN_AI_TIMEOUT_SECONDS` (4). It uses the text model that already
+      writes the intro (`TEXT_MODEL_*`). With the settings off the builder
+      makes no new call and gives the plans it gave before.
+    - **What the area is known for** (`plan_ai.known_for`). The model is
+      asked for up to 4 place names for the area, outing and hour. The first
+      3 are looked up by name on Google (`search_by_name`). A name is used
+      only when Google finds it within 3 km under a matching name
+      (`_same_place`), at 4.0★ and 100 reviews or more, not a chain and not
+      a place of worship (`_confirmed_spot`). This is how a lake or a
+      promenade gets in: Nearby Search never returns them (item 34). A
+      confirmed spot is tried first by any stop it is the kind for, and then
+      has to pass every check a searched place does, plus three of its own
+      (`_fill_stop`): the stop must be looking for its kind at that hour (no
+      lake after dark, in the midday heat or in rain: `searched_under`); a
+      sight is for a walk or sight stop, not for the game of bowling that
+      would settle for one; and its price must fit the budget outright
+      (`_NAMED_MIN_PRICE_FIT`).
+    - **A read of the finished plan** (`plan_ai.review`). The model sees each
+      stop with up to 5 other places that passed the same checks, and says
+      keep, swap or drop for each. It can only choose from that list: a
+      place it names itself is ignored. The plan is then **built again by
+      the rules** (`_build` in `assemble_quest`) with the rejected places
+      ruled out, so hours, distances and meal hours are still checked. The
+      meal is never dropped, a swap never costs a stop, and if the advice
+      does not leave a whole plan the first plan is kept.
+    - **Fails open.** No model, a slow answer, an answer that is not JSON,
+      or any error in this code: the plan is the one the rules made.
+    - **What is sent to the model:** the area's name, the kind of outing,
+      the day, hour and budget, and names, ratings and distances of places
+      Google returned. Never a position, never the site's name, nothing
+      about the visitor.
+    - **`ai_notes` on the plan** (only when a setting is on; the site does
+      not show it): what was named, what Google confirmed, what the review
+      changed, and the model's one line about each place it kept. That line
+      is its own words and nothing can check it, so it is **not** shown to
+      visitors.
+    - **Cost per plan, both on:** up to 2 model calls and up to 3 Text
+      Searches. The list of names is kept for a day per area, outing and
+      part of day; the lookups are not kept. Logs carry the time taken:
+      `plan_ai_known_for ms=`, `plan_ai_review ms=`, `quest_known_for`,
+      `quest_review_applied`, `quest_review_not_applied`.
+    - **Checked:** `tests/test_plan_ai.py` (47, with a pretend model and a
+      pretend Google); the whole backend suite (only the 103 `[firestore]`
+      failures); 8 plans through the real app on the demo API, trial off and
+      on. **Not checked: what the real model says.** The model is not
+      configured on this Mac, so whether its names and its reviews are any
+      good is unknown until it runs on the server.
+    - **How to judge it.** A fixed list of about 30 requests (the 24 of item
+      34, plus Madhapur, Bandra, Juhu, Besant Nagar, Marine Drive). Build
+      each twice on real Google data, trial off and on, and count faults
+      against the checklist of item 34 (15 of 24 had one). Also count: time
+      added, how often the model's answer was unusable, how many names
+      Google confirmed, and how many review changes made the plan worse.
+      Then the owners read the two plans side by side for areas they know.
+    - **Trying it on the server without visitors seeing it.** From Cloud
+      Shell, on this branch:
+      `gcloud run deploy moodyeat-api --source backend --region asia-south1
+      --no-traffic --tag trial
+      --update-env-vars PLAN_AI_KNOWN_FOR=true,PLAN_AI_REVIEW=true`.
+      Visitors stay on the current revision; the trial answers at
+      `https://trial---moodyeat-api-tm4cqfantq-el.a.run.app`, which a page
+      at moodyeat.in may call. Two traps afterwards: the settings stay on
+      the service, so the next ordinary deploy must add
+      `--remove-env-vars PLAN_AI_KNOWN_FOR,PLAN_AI_REVIEW` (or it goes live
+      with the trial on), and it must be given the traffic with
+      `gcloud run services update-traffic moodyeat-api --region asia-south1
+      --to-latest`.
 
 ### Analytics events added
 `quest_generated` (occasion, budget, day_part, stops_requested, stop_count),

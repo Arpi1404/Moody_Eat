@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 import random
@@ -9,7 +10,10 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
-from typing import NamedTuple
+from typing import NamedTuple, Sequence
+
+import plan_ai
+from config import get_settings
 
 from price_inference import (
     PRICE_SOURCE_GOOGLE_LEVEL,
@@ -35,6 +39,7 @@ from models import (
     TravelMode,
 )
 from quest_templates import (
+    AREA_ONLY_TYPES,
     CAFE,
     DAYLIGHT_TYPES,
     DESSERT,
@@ -53,6 +58,8 @@ from quest_templates import (
     TemplateStop,
     is_big_chain,
     is_place_of_worship,
+    SIGHT_SEARCHES,
+    searched_under,
 )
 from services.nearby_places_service import NearbyPlacesService
 from services.place_blurbs_service import generate_quest_narrative
@@ -124,6 +131,8 @@ _HOUR_LONG_SIGHTS = frozenset({
 _LONGER_SIGHTS = frozenset({
     "art_gallery", "historical_landmark", "historical_place", "monument",
     "cultural_landmark", "cultural_center",
+    # The length of the sand and back.
+    "beach",
 })
 _HOUR_LONG_SIGHT_MIN: int = 60
 _LONGER_SIGHT_MIN: int = 45
@@ -445,6 +454,11 @@ _VARIETY_SCORE_EPSILON = 0.045
 # Score penalties alone let a stellar-but-pricey cafe outrank unknown-price
 # budget spots, which breaks the "cheap" promise.
 _CHEAP_REJECT_MIN_PRICE_LEVEL = 3
+# A place that reaches a plan by name (a spot the area is known for, or one a
+# review chose) has nothing to be ranked against, so its price has to fit the
+# budget outright: at least this, in _PRICE_FIT. On a mid budget that leaves
+# out the most expensive places; on a splurge, the cheapest.
+_NAMED_MIN_PRICE_FIT = 0.5
 
 _PRICE_FIT: dict[CostEstimate, dict[int, float]] = {
     CostEstimate.cheap: {
@@ -906,9 +920,10 @@ def _why(
     notes: list[str] = []
     if place.rating and place.rating >= 4.3:
         notes.append(f"rated {place.rating:.1f}★ by locals")
-    elif (place.user_ratings_total or 0) >= _BIG_PLACE_REVIEWS:
+    elif (place.user_ratings_total or 0) >= _BIG_PLACE_REVIEWS and not is_big_chain(place.name):
         # A 4.2 with fifty thousand reviews is picked for being the place
-        # everyone knows, and "matches the budget" alone did not say so.
+        # everyone knows, and "matches the budget" alone did not say so. Not
+        # said of a chain: a McDonald's in a mall has its 5,000 reviews too.
         notes.append("one of the best-known places around here")
     price_fit, _, price_source = _price_fit_score(place, cost)
     if price_source != "unknown":
@@ -1223,8 +1238,13 @@ async def _pick_viable_candidate(
     max_wait_min: int = 0,
     strict: bool = False,
     hours_memo: dict[str, PlaceHours] | None = None,
+    others_wanted: int = 0,
 ) -> _CandidatePick | None:
     """The best candidate that can actually be visited at this point in the plan.
+
+    others_wanted: also return up to this many other candidates that pass the
+    same checks, for the plan review to choose from. Only places whose hours
+    came with the search are looked at, so this never costs a call.
 
     not_before / max_wait_min: hold the stop until a meal hour, by at most
     this many minutes (see _MEAL_NOT_BEFORE).
@@ -1336,6 +1356,38 @@ async def _pick_viable_candidate(
             {rule: int(drop_counts.get(rule, 0)) for rule in _VIABILITY_RULES},
             strict,
         )
+        if others_wanted > 0:
+            others: list[PlaceItem] = []
+            for other in ranked[:check_limit]:
+                if len(others) >= others_wanted:
+                    break
+                # No hours from the search would mean a paid lookup: left out.
+                if other.provider_id == place.provider_id or other.opening_periods is None:
+                    continue
+                o_dist = (
+                    haversine_m(prev_lat, prev_lng, other.lat, other.lng)
+                    if prev_lat is not None and prev_lng is not None
+                    else None
+                )
+                o_start = _add_min(cursor, _travel_time(o_dist)[0] if o_dist is not None else 0)
+                o_start = _add_min(o_start, _wait_for_meal_hour(o_start, not_before, max_wait_min))
+                o_end = _add_min(o_start, _dwell_for(tmpl, other))
+                if _mood_reject_rule(other, occasion, o_start) is not None:
+                    continue
+                if (
+                    o_dist is not None
+                    and o_dist > _MAX_HOP_OUT_M
+                    and other.distance_meters > _AREA_REACH_M
+                ):
+                    continue
+                if not _fits_budget_outright(other, cost):
+                    continue
+                other_with_hours, o_rule = await _with_hours(
+                    other, service, calendar.weekday_g(other, o_start), o_start, o_end, hours_memo
+                )
+                if o_rule is None:
+                    others.append(other_with_hours)
+            candidate = candidate._replace(others=tuple(others))
         return candidate
 
     fallback = None if strict else (unknown_hours_fallback or over_budget_fallback)
@@ -1369,6 +1421,8 @@ class _Slot(NamedTuple):
     dwell_min: int
     start: time
     end: time
+    # Other places this stop could have been (see _CandidatePick.others).
+    others: tuple[PlaceItem, ...] = ()
 
 
 class _CandidatePick(NamedTuple):
@@ -1378,6 +1432,8 @@ class _CandidatePick(NamedTuple):
     end: time
     # Minutes the previous stop has to run longer so this one starts at `start`.
     wait_min: int = 0
+    # Other candidates that passed the same checks, when they were asked for.
+    others: tuple[PlaceItem, ...] = ()
 
 
 def _intent_query(tmpl: TemplateStop, req: QuestGenerationRequest) -> str | None:
@@ -1476,8 +1532,18 @@ async def _fill_stop(
     max_wait_min: int,
     hours_memo: dict[str, PlaceHours],
     avoid_primary: frozenset[str] = frozenset(),
+    pinned: Sequence[PlaceItem] = (),
+    known: Sequence[PlaceItem] = (),
+    others_wanted: int = 0,
 ) -> _CandidatePick | None:
     """Pick a place for one stop of the plan, or None when nothing can be found.
+
+    Two groups of places are tried before any search: `pinned`, the place a
+    review gave this stop (one of the stop's own search results), then
+    `known`, the spots the area is known for. One is taken only when it is the
+    kind this stop is for, the stop is looking for its kind at this hour, and
+    it passes every check a searched place does. A known spot has more to
+    pass (see _known_fits): it came from a name, not from this stop's search.
 
     `avoid_primary`: places that mainly are one of these are never taken, from
     any search (a search for `tourist_attraction` also returns parks).
@@ -1554,7 +1620,35 @@ async def _fill_stop(
             max_wait_min=max_wait_min,
             strict=strict,
             hours_memo=hours_memo,
+            others_wanted=others_wanted,
         )
+
+    def _looked_for_now(place: PlaceItem) -> bool:
+        under = searched_under(place.primary_type)
+        return under is None or any(t in under for t in place_types)
+
+    def _known_fits(place: PlaceItem) -> bool:
+        # A sight or open ground is for a stop that is a walk or a sight first
+        # of all, not for the game of bowling that would settle for one: that
+        # stop is stretched to reach dinner, and two hours at a monument is
+        # not a plan.
+        if searched_under(place.primary_type) is not None and (
+            not place_types or place_types[0] not in OPEN_AIR_TYPES | SIGHT_SEARCHES
+        ):
+            return False
+        return _fits_budget_outright(place, req.cost_estimate)
+
+    for group, extra in ((pinned, None), (known, _known_fits)):
+        named = [
+            p for p in _fitting(_usable(list(group)))
+            if _looked_for_now(p) and (extra is None or extra(p))
+        ]
+        if not named:
+            continue
+        picked = await _pick_from(named, place_types[0] if place_types else "", strict=True)
+        if picked is not None:
+            logger.info("quest_first_choice role=%s", tmpl.role)
+            return picked
 
     intent_pool: list[PlaceItem] | None = None
     if place_types:
@@ -1563,6 +1657,8 @@ async def _fill_stop(
     async def _sweep(in_area: bool) -> _CandidatePick | None:
         nonlocal searched_on_foot
         for index, place_type in enumerate(place_types):
+            if not in_area and place_type in AREA_ONLY_TYPES:
+                continue
             if index == 0 and intent_pool is not None:
                 candidates = intent_pool
             elif in_area:
@@ -1718,6 +1814,13 @@ def _schedule(
 
 
 # ── Search with progressive radius expansion ──────────────────────────────────
+
+def _fits_budget_outright(place: PlaceItem, cost: CostEstimate) -> bool:
+    """Whether a place's price suits the budget without being weighed against
+    anything else. A place Google gives no price for (a park, a lake) does."""
+    level = price_signal(place).level
+    return level is None or _PRICE_FIT[cost].get(level, 1.0) >= _NAMED_MIN_PRICE_FIT
+
 
 def _is_strong(p: PlaceItem) -> bool:
     """A place worth recommending: well-rated AND with broad consensus."""
@@ -1888,6 +1991,144 @@ def _meal_can_start(tmpl: TemplateStop, start_min: int, max_wait_min: int) -> bo
 
 # ── Main orchestration ────────────────────────────────────────────────────────
 
+# ── What a text model adds (a trial, off unless set; see plan_ai.py) ─────────
+
+# Types that say where something is, not that it is a business: a spot named
+# by the model and found by Google with only these is a place to walk or look.
+_PLAIN_SPOT_TYPES = frozenset({
+    "route", "natural_feature", "lake", "river", "beach", "park",
+    "tourist_attraction", "scenic_spot", "plaza", "point_of_interest",
+    "establishment",
+})
+# Words too common to tell one place's name from another's.
+_NAME_FILLER = frozenset({
+    "the", "and", "for", "park", "road", "lake", "beach", "cafe", "restaurant",
+    "bar", "street", "market", "garden", "gardens", "fort", "point", "view",
+    "promenade", "bazaar", "mall", "place", "new", "old",
+})
+
+
+def _name_words(name: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]+", (name or "").casefold()) if len(w) >= 3}
+
+
+def _same_place(asked: str, found: str, area: str) -> bool:
+    """Whether Google's answer is the place that was asked for by name.
+
+    Text Search always answers with something. A word the two names share
+    settles it, unless that word is the area's own or a common one ("Bandra",
+    "Park"): then every word that was asked for has to be in the answer.
+    """
+    wanted, got = _name_words(asked), _name_words(found)
+    telling = wanted - _NAME_FILLER - _name_words(area)
+    if telling:
+        return bool(telling & got)
+    return bool(wanted) and wanted <= got
+
+
+def _confirmed_spot(asked: str, area: str, found: Sequence[PlaceItem]) -> PlaceItem | None:
+    """The place a name stands for, when Google has it in the area and it is
+    good enough for a plan. None otherwise: the name is not used."""
+    for place in found[:3]:
+        if place.distance_meters > _AREA_REACH_M or not _same_place(asked, place.name, area):
+            continue
+        if not _is_strong(place) or is_big_chain(place.name):
+            return None
+        if is_place_of_worship(place.name, place.primary_type, place.types):
+            return None
+        tags = {t.casefold() for t in place.types or []}
+        if (place.primary_type or "route") in ("route", "natural_feature") and tags <= _PLAIN_SPOT_TYPES:
+            # A promenade or a lake: open ground, with no gate and no hours.
+            mainly = next((t for t in ("beach", "lake", "river") if t in tags), "scenic_spot")
+            return place.model_copy(update={"primary_type": mainly})
+        # With nothing to say what it mainly is, any stop would take it.
+        return place if place.primary_type else None
+    return None
+
+
+async def _known_for_spots(
+    service: NearbyPlacesService,
+    req: QuestGenerationRequest,
+    where: str,
+    anchor: object | None,
+    hour: str,
+    day_part: str,
+    notes: list[str],
+) -> list[PlaceItem]:
+    """The spots the area is known for that Google confirms, at most
+    plan_ai.KNOWN_FOR_LOOKUPS lookups. Never raises."""
+    names = await plan_ai.known_for(
+        area=where, occasion=req.occasion.value, hour=hour, day_part=day_part
+    )
+
+    async def _look_up(name: str) -> PlaceItem | None:
+        try:
+            found = await service.search_by_name(
+                text=name,
+                lat=getattr(anchor, "lat", None),
+                lng=getattr(anchor, "lng", None),
+                area=req.location,
+            )
+        except Exception as exc:  # noqa: BLE001 - a plan must not fail over this
+            logger.warning("known_for_lookup_failed err_type=%s", exc.__class__.__name__)
+            return None
+        return _confirmed_spot(name, where, found.places)
+
+    asked = names[: plan_ai.KNOWN_FOR_LOOKUPS]
+    spots: list[PlaceItem] = []
+    for name, spot in zip(asked, await asyncio.gather(*(_look_up(n) for n in asked))):
+        if spot is None:
+            notes.append(f"Known for: {name}. Not confirmed on Google so not used.")
+        elif spot.provider_id not in {s.provider_id for s in spots}:
+            spots.append(spot)
+            notes.append(f"Known for: {name}. Confirmed as {spot.name}.")
+    if asked:
+        logger.info("quest_known_for asked=%d confirmed=%d", len(asked), len(spots))
+    return spots
+
+
+def _kind_of(place: PlaceItem) -> str:
+    kind = place.primary_type or next(
+        (t for t in place.types or [] if t not in ("point_of_interest", "establishment")),
+        "place",
+    )
+    return kind.replace("_", " ")
+
+
+def _for_review(slots: Sequence[_Slot]) -> list[plan_ai.PlanStop]:
+    """The plan as the review reads it: each stop, and what else it could be."""
+    stops: list[plan_ai.PlanStop] = []
+    for index, slot in enumerate(slots):
+        before = slots[index - 1].place if index else None
+
+        def _metres(place: PlaceItem) -> int:
+            if before is None:
+                return round(place.distance_meters)
+            return round(haversine_m(before.lat, before.lng, place.lat, place.lng))
+
+        stops.append(plan_ai.PlanStop(
+            role=slot.tmpl.role,
+            name=slot.place.name,
+            kind=_kind_of(slot.place),
+            rating=slot.place.rating,
+            reviews=slot.place.user_ratings_total,
+            start=f"{slot.start:%H:%M}",
+            end=f"{slot.end:%H:%M}",
+            metres=_metres(slot.place),
+            price_level=price_signal(slot.place).level,
+            alternatives=tuple(
+                plan_ai.PlanStop(
+                    role=slot.tmpl.role, name=other.name, kind=_kind_of(other),
+                    rating=other.rating, reviews=other.user_ratings_total,
+                    start="", end="", metres=_metres(other),
+                    price_level=price_signal(other).level,
+                )
+                for other in slot.others
+            ),
+        ))
+    return stops
+
+
 async def assemble_quest(
     req: QuestGenerationRequest,
     service: NearbyPlacesService,
@@ -2004,16 +2245,37 @@ async def assemble_quest(
         except Exception as exc:
             logger.warning("weather_check_failed err_type=%s", exc.__class__.__name__)
     outdoor_skipped = False
+    # The trial (plan_ai.py). All of it stays empty with the settings off.
+    settings = get_settings()
+    ai_notes: list[str] = []
+    # Spots the area is known for, confirmed on Google: tried first by any
+    # stop they are the kind for.
+    known_spots: list[PlaceItem] = []
+    # After a review: places it ruled out, the kinds of stop it left out, and
+    # the place each remaining stop is to have if it still can.
+    ruled_out: set[str] = set()
+    left_out: list[TemplateStop] = []
+    pinned: list[tuple[TemplateStop, PlaceItem]] = []
+    others_wanted = plan_ai.ALTERNATIVES_PER_STOP if settings.plan_ai_review else 0
     # Meal stops left out because the clock was wrong for them. Tried again,
     # at whatever time it is, only if nothing else could be placed at all:
     # a sparse area's one restaurant at 17:30 beats no plan.
     skipped_meals: list[TemplateStop] = []
 
+    def _one_beach(types: tuple[str, ...]) -> tuple[str, ...]:
+        """One beach to a plan. Google lists Juhu Beach three times over, and
+        a family's two outdoor stops would be the same sand twice."""
+        if any((slot.place.primary_type or "") == "beach" for slot in slots):
+            return tuple(t for t in types if t != "beach")
+        return types
+
     async def _place_stop(tmpl: TemplateStop, *, any_hour: bool = False) -> bool:
         """Fill one stop at the end of the plan so far. False when nothing fits."""
         nonlocal prev_lat, prev_lng, cursor, outdoor_skipped
+        if any(tmpl is left for left in left_out):
+            return False
         hot = _is_hot(feels_like, _minutes(cursor))
-        stop_place_types = _types_for_the_hour(tmpl, _minutes(cursor), hot)
+        stop_place_types = _one_beach(_types_for_the_hour(tmpl, _minutes(cursor), hot))
         if not stop_place_types:
             logger.info("stop_skipped_for_hour role=%s start=%s", tmpl.role, cursor)
             return False
@@ -2066,6 +2328,9 @@ async def assemble_quest(
                 max_wait_min=max_wait_min,
                 hours_memo=hours_memo,
                 avoid_primary=avoid,
+                pinned=[place for pinned_to, place in pinned if pinned_to is tmpl],
+                known=known_spots,
+                others_wanted=others_wanted,
             )
 
         start_min = _minutes(cursor)
@@ -2075,7 +2340,7 @@ async def assemble_quest(
             # but parks still gets its park at midday. Searches already made
             # are cached by the service, so this costs no new call unless the
             # park search itself was left out.
-            picked = await _fill(tmpl.places_types, frozenset())
+            picked = await _fill(_one_beach(tmpl.places_types), frozenset())
         if picked is None:
             logger.info(
                 "All fallback types exhausted for stop category=%s in %r",
@@ -2098,39 +2363,139 @@ async def assemble_quest(
             dwell_min=_dwell_for(tmpl, place),
             start=picked.start,
             end=picked.end,
+            others=picked.others,
         ))
         used_ids.add(place.provider_id)
         prev_lat, prev_lng = place.lat, place.lng
         cursor = picked.end
         return True
 
-    if lead is not None:
-        cursor = time(hour=chosen_start[0], minute=chosen_start[1])
-        if await _place_stop(lead):
-            logger.info("quest_lead_stop role=%s", lead.role)
-            template = (lead, *template[:-1])
-        else:
-            cursor = time(hour=sh, minute=sm)
-            lead = None
-    for tmpl in template[1:] if lead is not None else template:
-        await _place_stop(tmpl)
+    first_template, first_lead = template, lead
 
-    # A stop that could not be filled is made up from the plan's spares (what
-    # a longer version of the same outing would have added), so that ordering
-    # by time of day does not cost a sparse area a stop it used to get.
-    if len(slots) < len(template):
-        if not slots:
-            # Nothing placed yet, so a plan moved to its meal hour can go
-            # back to the time that was chosen for its spares.
+    async def _build() -> None:
+        """Fill the plan's stops from the start. Run a second time after a
+        review, with what it ruled out, left out and pinned."""
+        nonlocal prev_lat, prev_lng, cursor, outdoor_skipped, template, lead, rng
+        slots.clear()
+        skipped_meals.clear()
+        used_ids.clear()
+        used_ids.update(ruled_out)
+        prev_lat = prev_lng = None
+        cursor = time(hour=sh, minute=sm)
+        outdoor_skipped = False
+        template, lead = first_template, first_lead
+        rng = random.Random(req.variety_seed) if req.variety_seed is not None else None
+
+        if lead is not None:
             cursor = time(hour=chosen_start[0], minute=chosen_start[1])
-        for tmpl in plan.spares(wanted, short=short):
-            if len(slots) >= len(template):
-                break
+            if await _place_stop(lead):
+                logger.info("quest_lead_stop role=%s", lead.role)
+                template = (lead, *template[:-1])
+            else:
+                cursor = time(hour=sh, minute=sm)
+                lead = None
+        for tmpl in template[1:] if lead is not None else template:
             await _place_stop(tmpl)
-    if not slots:
-        for tmpl in skipped_meals:
-            if await _place_stop(tmpl, any_hour=True):
-                break
+
+        # A stop that could not be filled is made up from the plan's spares
+        # (what a longer version of the same outing would have added), so that
+        # ordering by time of day does not cost a sparse area a stop it used
+        # to get. A stop a review left out is not made up: the plan is that
+        # much shorter.
+        full = len(template) - len(left_out)
+        if len(slots) < full:
+            if not slots:
+                # Nothing placed yet, so a plan moved to its meal hour can go
+                # back to the time that was chosen for its spares.
+                cursor = time(hour=chosen_start[0], minute=chosen_start[1])
+            for tmpl in plan.spares(wanted, short=short):
+                if len(slots) >= full:
+                    break
+                await _place_stop(tmpl)
+        if not slots:
+            for tmpl in skipped_meals:
+                if await _place_stop(tmpl, any_hour=True):
+                    break
+
+    async def _apply_review(first_plan: list[_Slot]) -> None:
+        """Ask what a local would change, then build the plan again by the
+        rules with that advice. The first plan stays when the advice does not
+        leave a whole plan."""
+        nonlocal outdoor_skipped
+        first_rain = outdoor_skipped
+        verdicts = await plan_ai.review(
+            area=where,
+            occasion=req.occasion.value,
+            day=f"{plan_day:%A}" if plan_day is not None else "day",
+            hour=f"{first_plan[0].start:%H:%M}",
+            budget=req.cost_estimate.value,
+            stops=_for_review(first_plan),
+        )
+        judged = {v.index: v for v in verdicts}
+        changed = False
+        for index, slot in enumerate(first_plan):
+            verdict = judged.get(index)
+            # Nothing said about a stop, and a meal it would drop: kept.
+            if (
+                verdict is None
+                or verdict.action == "keep"
+                or (verdict.action == "drop" and slot.tmpl.role == "meal")
+            ):
+                pinned.append((slot.tmpl, slot.place))
+                if verdict is not None and verdict.action == "keep" and verdict.why:
+                    # Its own words about the place, which nothing here can
+                    # check: for whoever judges the trial, not for visitors.
+                    ai_notes.append(f"Review: kept {slot.place.name}. Its line: {verdict.why}.")
+                continue
+            changed = True
+            ruled_out.add(slot.place.provider_id)
+            reason = f" ({verdict.reason})" if verdict.reason else ""
+            if verdict.action == "drop":
+                left_out.append(slot.tmpl)
+                ai_notes.append(f"Review: left out {slot.place.name}{reason}.")
+            elif verdict.alternative is not None:
+                other = slot.others[verdict.alternative]
+                pinned.append((slot.tmpl, other))
+                ai_notes.append(f"Review: swapped {slot.place.name} for {other.name}{reason}.")
+            else:
+                ai_notes.append(f"Review: swapped {slot.place.name} for the next best{reason}.")
+        if not changed:
+            return
+        await _build()
+        had_meal = any(slot.tmpl.role == "meal" for slot in first_plan)
+        if (
+            len(slots) < min(2, len(first_plan))
+            or len(slots) < len(first_plan) - len(left_out)
+            or (had_meal and not any(slot.tmpl.role == "meal" for slot in slots))
+        ):
+            # The rules could not make a whole plan of the advice.
+            logger.info("quest_review_not_applied stops=%d", len(slots))
+            slots[:] = first_plan
+            outdoor_skipped = first_rain
+            ai_notes.append("Review: its changes did not make a full plan so the first plan was kept.")
+        else:
+            logger.info(
+                "quest_review_applied swapped_or_dropped=%d stops=%d",
+                len(ruled_out), len(slots),
+            )
+
+    if settings.plan_ai_known_for:
+        try:
+            known_spots.extend(await _known_for_spots(
+                service, req, where, anchor, f"{sh:02d}:{sm:02d}", plan_part.value, ai_notes,
+            ))
+        except Exception as exc:  # noqa: BLE001 - a plan must not fail over the trial
+            logger.warning("quest_known_for_failed err_type=%s", exc.__class__.__name__)
+    await _build()
+
+    if settings.plan_ai_review and len(slots) >= 2:
+        first_plan, first_rain = list(slots), outdoor_skipped
+        try:
+            await _apply_review(first_plan)
+        except Exception as exc:  # noqa: BLE001 - a plan must not fail over the trial
+            logger.warning("quest_review_failed err_type=%s", exc.__class__.__name__)
+            slots[:] = first_plan
+            outdoor_skipped = first_rain
 
     if not slots:
         raise ValueError(
@@ -2235,4 +2600,5 @@ async def assemble_quest(
         narrative=narrative,
         outing_date=plan_day,
         start_note=start_note,
+        ai_notes=ai_notes or None,
     )

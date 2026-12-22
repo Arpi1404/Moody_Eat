@@ -44,7 +44,7 @@ _WINDOW_HOURS = 4
 
 # Stop types that are no fun in the rain. Deliberately only the certain ones —
 # tourist_attraction is often indoors, so it stays.
-OUTDOOR_TYPES = frozenset({"park", "zoo", "amusement_park"})
+OUTDOOR_TYPES = frozenset({"park", "beach", "zoo", "amusement_park"})
 
 _CACHE_TTL_S = 1800.0
 # A failure is asked again much sooner: it may be over in a moment.

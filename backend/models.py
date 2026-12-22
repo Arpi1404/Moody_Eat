@@ -79,6 +79,8 @@ ALLOWED_NEARBY_TYPES = frozenset(
         # Attractions / outdoors
         "tourist_attraction",
         "park",
+        # Found by a phrase, like courts: Nearby Search returns no beaches.
+        "beach",
         "museum",
         "art_gallery",
         "zoo",
@@ -538,6 +540,11 @@ class Quest(BaseModel):
     # Present when the chosen start had already passed at the place and the
     # plan was moved later; says to what and why. Absent when unset.
     start_note: Optional[str] = Field(default=None, max_length=200, exclude_if=_unset_marker)
+    # The trial of a text model in the plan builder (plan_ai.py): what it
+    # named, what Google confirmed and what its review changed, for whoever
+    # is judging the trial. Absent unless a PLAN_AI_ setting is on. The site
+    # does not show it.
+    ai_notes: Optional[list[str]] = Field(default=None, exclude_if=_unset_marker)
     # True when `narrative` is an intro the quest's creator typed. Absent on
     # automatic text, and on links stored before the field existed.
     narrative_by_creator: Optional[bool] = Field(

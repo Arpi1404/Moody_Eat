@@ -264,8 +264,15 @@ def for_small_children(name: str, types: list[str] | None) -> bool:
 
 # A hall that is hired for weddings, or a kitchen that only delivers, is
 # tagged `restaurant` too. Passed over while a place with tables exists.
+# Nor is the meal of a plan a burger counter in a mall: "McDonald's - Shipra
+# Mall" was a friends' dinner in Noida (22 Dec 2026), tagged `restaurant`.
 _NOT_A_TABLE_RE = re.compile(
-    r"\bbanquets?\b|\bcaterers?\b|\bcatering\b|\bcloud\s+kitchen\b",
+    r"\bbanquets?\b|\bcaterers?\b|\bcatering\b|\bcloud\s+kitchen\b"
+    r"|\bmc\s?donald['’]?s?\b|\bkfc\b|\bburger\s+king\b|\bdomino['’]?s\b"
+    r"|\bsubway\b|\bpizza\s+hut\b|\btaco\s+bell\b|\bwendy['’]?s\b|\bpopeyes\b"
+    r"|\bwow!?\s+momo\b|\bburger\s+singh\b|\bla\s+pino['’]?z\b"
+    r"|\bwat[\s-]a[\s-]burger\b|\bfaasos\b|\bbehrouz\b|\boven\s+story\b"
+    r"|\bburger\s+farm\b|\bgo\s+69\s+pizza\b",
     re.IGNORECASE,
 )
 
@@ -319,24 +326,26 @@ NIGHTCAP = TemplateStop(
     role="drinks",
     family=NIGHTCAP_FAMILY,
 )
-# Outdoors when there is any; a sight or a gallery when there is not.
+# Outdoors when there is any; a sight or a gallery when there is not. The
+# beach comes first wherever there is one: in Juhu or Besant Nagar the walk is
+# on the sand, not in the nearest garden. (Inland the search is not made.)
 STROLL = TemplateStop(
     category=StopCategory.attraction,
-    places_types=("park", "tourist_attraction", "art_gallery", "museum"),
+    places_types=("beach", "park", "tourist_attraction", "art_gallery", "museum"),
     role="walk",
     family=SIGHT_FAMILY,
     avoid_names=_FOR_CHILDREN_RE,
 )
 SIGHT = TemplateStop(
     category=StopCategory.attraction,
-    places_types=("tourist_attraction", "park", "art_gallery", "museum"),
+    places_types=("beach", "tourist_attraction", "park", "art_gallery", "museum"),
     role="sight",
     family=SIGHT_FAMILY,
     avoid_names=_FOR_CHILDREN_RE,
 )
 SOLO_SIGHT = TemplateStop(
     category=StopCategory.attraction,
-    places_types=("tourist_attraction", "museum", "park"),
+    places_types=("beach", "tourist_attraction", "museum", "park"),
     role="sight",
     family=SIGHT_FAMILY,
     avoid_names=_FOR_CHILDREN_RE,
@@ -399,6 +408,7 @@ LATE_SHOW = TemplateStop(
 FAMILY_FUN = TemplateStop(
     category=StopCategory.activity,
     places_types=(
+        "beach",
         "park",
         "zoo",
         "aquarium",
@@ -411,7 +421,7 @@ FAMILY_FUN = TemplateStop(
 )
 FAMILY_MORE = TemplateStop(
     category=StopCategory.activity,
-    places_types=("park", "museum", "tourist_attraction", "shopping_mall"),
+    places_types=("beach", "park", "museum", "tourist_attraction", "shopping_mall"),
     role="activity",
     family=FAMILY_FUN_FAMILY,
 )
@@ -424,10 +434,13 @@ SWEET_PRIMARY_TYPES = _SWEET_TYPES | _COUNTER_TYPES
 # after _DAYLIGHT_LAST_START in quest_generator.py. And the open-air one that
 # is also kept out of the midday heat.
 DAYLIGHT_TYPES = frozenset({
-    "park", "tourist_attraction", "museum", "art_gallery", "zoo", "aquarium",
-    "amusement_park", "library",
+    "park", "beach", "tourist_attraction", "museum", "art_gallery", "zoo",
+    "aquarium", "amusement_park", "library",
 })
-OPEN_AIR_TYPES = frozenset({"park"})
+OPEN_AIR_TYPES = frozenset({"park", "beach"})
+# Kinds of place looked for in the area that was asked for and no farther:
+# the beach is the walk when it is here, and not worth a ride when it is not.
+AREA_ONLY_TYPES = frozenset({"beach"})
 # What a place mainly is when it is an open-air park or garden, whichever
 # search found it.
 OPEN_AIR_PRIMARY_TYPES = frozenset({
@@ -435,6 +448,27 @@ OPEN_AIR_PRIMARY_TYPES = frozenset({
     "botanical_garden", "hiking_area", "picnic_ground", "playground",
     "dog_park", "beach",
 })
+
+# The searches a sight is looked for under.
+SIGHT_SEARCHES = frozenset({"tourist_attraction", "museum", "art_gallery"})
+
+
+def searched_under(primary_type: str | None) -> frozenset[str] | None:
+    """The search types that turn up a place of this kind, when it is open
+    ground or a sight; None for any other kind.
+
+    A place that reaches a stop by name, not by a search, is held to this: a
+    stop that is not looking for parks at its hour (after dark, in the heat,
+    in rain) does not take a lake, and one that is not looking for sights does
+    not take a monument.
+    """
+    primary = (primary_type or "").casefold()
+    if primary in _OUTDOORS:
+        return OPEN_AIR_TYPES
+    if primary in _CULTURE:
+        return SIGHT_SEARCHES
+    return None
+
 
 # Roles that involve eating or drinking. A plan has at most one "meal", and
 # the only food after it is dessert or drinks.
