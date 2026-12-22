@@ -1069,8 +1069,11 @@ crawler preview function.
     after dinner ends past midnight with the bar still to come.
 
 35. **A trial: a text model in the plan builder (22 Dec 2026).** On branch
-    `feature/ai-local-knowledge`, with the second beach fix of item 34. **Not
-    committed, not pushed, not deployed.** The owner's question was how far
+    `feature/ai-local-knowledge` (pushed), with the second beach fix of item
+    34. **Not on `main`, and no visitor sees it:** it runs on two private
+    copies of the server (below). **Result: not ready. It fixed 6 faulty
+    plans of 30 and broke 6 good ones, and a plan takes 16 s, not 6.** The
+    30 plans are in `AI_TRIAL_RESULTS.md`. The owner's question was how far
     hand-written rules can go; the answer tried here is to let a model make
     the two judgement calls the rules cannot, and to let nothing it says
     reach a plan unchecked. It does not learn from visitors: at 21 plans a
@@ -1130,19 +1133,65 @@ crawler preview function.
       added, how often the model's answer was unusable, how many names
       Google confirmed, and how many review changes made the plan worse.
       Then the owners read the two plans side by side for areas they know.
-    - **Trying it on the server without visitors seeing it.** From Cloud
-      Shell, on this branch:
+    - **What ran on the server (22 Dec 2026).** Two private copies of the
+      branch, neither with any visitor traffic: `trial`
+      (`moodyeat-api-00038-som`, both questions on, timeout 10 s) at
+      `https://trial---moodyeat-api-tm4cqfantq-el.a.run.app`, and `base`
+      (`moodyeat-api-00039-fib`, both off) at
+      `https://base---moodyeat-api-tm4cqfantq-el.a.run.app`. A page at
+      moodyeat.in may call either. Made with
       `gcloud run deploy moodyeat-api --source backend --region asia-south1
-      --no-traffic --tag trial
-      --update-env-vars PLAN_AI_KNOWN_FOR=true,PLAN_AI_REVIEW=true`.
-      Visitors stay on the current revision; the trial answers at
-      `https://trial---moodyeat-api-tm4cqfantq-el.a.run.app`, which a page
-      at moodyeat.in may call. Two traps afterwards: the settings stay on
-      the service, so the next ordinary deploy must add
-      `--remove-env-vars PLAN_AI_KNOWN_FOR,PLAN_AI_REVIEW` (or it goes live
-      with the trial on), and it must be given the traffic with
+      --no-traffic --tag trial --update-env-vars PLAN_AI_KNOWN_FOR=true,...`.
+      **Two things this leaves behind.** Visitor traffic is now pinned to
+      `moodyeat-api-00031-h2b` by name, so the next ordinary deploy does
+      **not** go live by itself: follow it with
       `gcloud run services update-traffic moodyeat-api --region asia-south1
-      --to-latest`.
+      --to-latest`. And the service's settings now carry
+      `PLAN_AI_KNOWN_FOR=false`, `PLAN_AI_REVIEW=false`,
+      `PLAN_AI_TIMEOUT_SECONDS=10`; the next deploy inherits them, which is
+      the safe way round (off).
+    - **The result, on 30 requests built twice** (same code, AI off and on;
+      8 rebuilt with the AI off came out identical, so the differences are
+      the model's):
+      - Plans with a clear fault: 10 with it off, 10 with it on. Fixed 6
+        (three rides in Hauz Khas Village, a film ending past midnight in
+        Colaba and Dubai, a painting shop as a gallery, a counter as
+        dinner, a 3.4 km ride for chain coffee on Marine Drive). Broke 6.
+        My read of the 30: 7 better, 6 worse, 7 mixed, 10 the same.
+      - **Known-for mostly helped.** 72 names, 44 confirmed by Google.
+        Durgam Cheruvu, Deer Park, Lodhi Garden, Marine Drive, Toit,
+        Mocambo, Peter Cat, German Bakery. Names it could not get past the
+        check: ghats (worship rule), "Hauz Khas Complex" (Google calls it
+        the fort), "Juhu Beach" (the name lookup did not return it; the
+        beach search did).
+      - **The review did the damage.** 28 swaps, 9 drops. Seven plans got a
+        swap to a place further away (Besant Nagar: 600 m and 150 m became
+        2.7 km and 2.4 km; Williamsburg: 3.8 km and 2.7 km), and it took
+        Miramar Beach out of a Panjim sunset. Four plans lost a stop that
+        should have stayed (a dessert, a children's play zone). It keeps
+        things it says are wrong (a roundabout it calls a roundabout).
+      - **Bugs of this code it showed.** A dropped first stop moves the
+        meal to the plan's start, before its hour (dinner at 18:00 in
+        Indiranagar). A swap or "next best" has no limit on how much
+        further it may be. A second stop can be inside the first (Bara
+        Gumbad after Lodhi Garden).
+      - **Speed.** A plan took 6.3 s (middle value) with it off and 16.3 s
+        with it on; 18 of 30 took over 15 s. Each question took 0.5 to
+        10 s; 6 of 30 known-for and 5 of 31 reviews got no answer in 10 s.
+        With the default 4 s limit about half the answers would be lost.
+        **Not only the trial:** on the copy with it off, the intro was not
+        written in its 8 s on 11 of 38 plans. The text model is slow today
+        for the site as it is.
+      - **The beach fix of item 34 holds on real data** (AI off): the beach
+        is the walk in Besant Nagar, Juhu (twice), Marine Drive (Girgaon
+        Chowpatty) and Panjim (Miramar). McDonald's is gone from the Noida
+        dinner; Haldiram's in the mall took its place.
+    - **What would have to change before another try.** Keep known-for.
+      For the review: a swap no further from its neighbours than the place
+      it replaces; drop only a film that ends too late or a ride out of the
+      area, otherwise swap; keep the meal at its hour when a stop before it
+      goes. And a faster model, or the two questions asked while the
+      searches run, since 10 more seconds is too much on its own.
 
 ### Analytics events added
 `quest_generated` (occasion, budget, day_part, stops_requested, stop_count),
