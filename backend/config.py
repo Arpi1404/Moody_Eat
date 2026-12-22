@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     plan_ai_timeout_seconds: float = Field(
         default=4.0, ge=1.0, le=15.0, validation_alias="PLAN_AI_TIMEOUT_SECONDS"
     )
+    # Two plain rules the trial's review showed were worth having, with no
+    # model in them (HANDOFF item 35): no film that would end after 23:00, and
+    # no stop more than 2 km from the one before it while a nearer place will
+    # do. Off unless set, so the plans stay as they were until it is.
+    plan_near_and_early: bool = Field(default=False, validation_alias="PLAN_NEAR_AND_EARLY")
 
     # Places API (New) carries priceLevel + priceRange (INR) which the legacy
     # Nearby Search almost never returns for Indian places. Set to false to

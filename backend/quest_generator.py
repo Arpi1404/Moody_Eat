@@ -564,6 +564,8 @@ _VIABILITY_RULES = (
     "mood_name",
     "over_budget",
     "too_far",
+    "long_ride",
+    "film_ends_late",
     "hours_unknown",
     "hours_closed",
 )
@@ -1218,6 +1220,17 @@ def _check_limit(ranked: list[PlaceItem]) -> int:
     return _VIABILITY_CHECK_LIMIT
 
 
+def _film_ends_after(
+    tmpl: TemplateStop, place: PlaceItem, start: time, end: time, limit_min: int
+) -> bool:
+    """Whether this stop is a film that would end after `limit_min` minutes
+    into the day. An end before the start is an end after midnight."""
+    if _dwell_for(tmpl, place) != FILM_MINUTES:
+        return False
+    ends = _minutes(end)
+    return ends < _minutes(start) or ends > limit_min
+
+
 async def _pick_viable_candidate(
     candidates: list[PlaceItem],
     *,
@@ -1239,8 +1252,15 @@ async def _pick_viable_candidate(
     strict: bool = False,
     hours_memo: dict[str, PlaceHours] | None = None,
     others_wanted: int = 0,
+    max_hop_m: float | None = None,
+    films_end_by_min: int | None = None,
 ) -> _CandidatePick | None:
     """The best candidate that can actually be visited at this point in the plan.
+
+    max_hop_m: a place further than this from the stop before it is passed
+    over. films_end_by_min: so is a film that would end after this minute of
+    the day. Both are the plain rules of PLAN_NEAR_AND_EARLY; neither is
+    applied unless given.
 
     others_wanted: also return up to this many other candidates that pass the
     same checks, for the plan review to choose from. Only places whose hours
@@ -1308,6 +1328,16 @@ async def _pick_viable_candidate(
             and place.distance_meters > _AREA_REACH_M
         ):
             drop_counts["too_far"] += 1
+            continue
+
+        if max_hop_m is not None and dist_m is not None and dist_m > max_hop_m:
+            drop_counts["long_ride"] += 1
+            continue
+
+        if films_end_by_min is not None and _film_ends_after(
+            tmpl, place, start, end, films_end_by_min
+        ):
+            drop_counts["film_ends_late"] += 1
             continue
 
         over_budget = (
@@ -1581,6 +1611,8 @@ async def _fill_stop(
     known: Sequence[PlaceItem] = (),
     others_wanted: int = 0,
     intent_memo: _IntentMemo | None = None,
+    max_hop_m: float | None = None,
+    films_end_by_min: int | None = None,
 ) -> _CandidatePick | None:
     """Pick a place for one stop of the plan, or None when nothing can be found.
 
@@ -1667,6 +1699,8 @@ async def _fill_stop(
             strict=strict,
             hours_memo=hours_memo,
             others_wanted=others_wanted,
+            max_hop_m=max_hop_m,
+            films_end_by_min=films_end_by_min,
         )
 
     def _looked_for_now(place: PlaceItem) -> bool:
@@ -1772,6 +1806,18 @@ async def _fill_stop(
         picked = await _sweep(in_area)
         if picked is not None:
             return picked
+
+    if intent_pool is not None and max_hop_m is not None:
+        # Held near the stop before it, every place the search by intent found
+        # may be a ride away (Marine Drive: a coffee, then 3.4 km to the
+        # dinner it found). The stop then searches by type, as it would with
+        # no search by intent, before the meal is allowed its ride.
+        logger.info("intent_search_all_a_ride_away role=%s", tmpl.role)
+        intent_pool = None
+        for in_area in (True, False):
+            picked = await _sweep(in_area)
+            if picked is not None:
+                return picked
 
     for place_type, candidates in pools.items():
         if not candidates:
@@ -2074,6 +2120,31 @@ _KNOWN_MAX_HOP_M: float = 1_500.0
 # either way, and the plan's spare stop may make up the number.
 _DROP_FILM_ENDS_AFTER_MIN: int = 23 * 60
 _DROP_RIDE_M: float = 2_000.0
+# The second trial (23 Dec 2026) showed these two were the review's real
+# catches, and neither needs a model. With PLAN_NEAR_AND_EARLY they are plain
+# rules, made as each stop is filled: a film that would end after the first is
+# not a stop, and a place further than the second from the stop before it is
+# passed over while a nearer place of any of the stop's kinds will do. With
+# none, the stop is skipped and the plan's spare stop may make up the number.
+# The meal is never skipped for it: it takes the nearest it can have. And the
+# rule gives way, and the plan is built as it always was, when holding to it
+# would cost the plan two stops or more, its meal, or leave it with one stop:
+# a town where everything is a ride apart still gets its plan.
+_NEAR_RULE_MAY_COST_STOPS: int = 1
+
+
+def _near_rule_gives_way(near: Sequence[_Slot], as_before: Sequence[_Slot]) -> bool:
+    """Whether a plan held near costs too much against the same plan built as
+    it always was: two stops or more, its meal, or all but one stop."""
+
+    def has_meal(stops: Sequence[_Slot]) -> bool:
+        return any(slot.tmpl.role == "meal" for slot in stops)
+
+    return (
+        len(as_before) - len(near) > _NEAR_RULE_MAY_COST_STOPS
+        or len(near) < 2 <= len(as_before)
+        or (has_meal(as_before) and not has_meal(near))
+    )
 
 
 def _between_m(a: _Slot, b: _Slot) -> float:
@@ -2114,11 +2185,8 @@ def _may_be_left_out(plan: Sequence[_Slot], index: int) -> str | None:
     slot = plan[index]
     if slot.tmpl.role == "meal" or any(s.tmpl.role == "meal" for s in plan[index + 1 :]):
         return None
-    if _dwell_for(slot.tmpl, slot.place) == FILM_MINUTES:
-        ends, starts = _minutes(slot.end), _minutes(slot.start)
-        # An end before the start is an end after midnight.
-        if ends < starts or ends > _DROP_FILM_ENDS_AFTER_MIN:
-            return "film"
+    if _film_ends_after(slot.tmpl, slot.place, slot.start, slot.end, _DROP_FILM_ENDS_AFTER_MIN):
+        return "film"
     if slot.dist_from_prev_m is not None and slot.dist_from_prev_m > _DROP_RIDE_M:
         return "ride"
     return None
@@ -2409,6 +2477,10 @@ async def assemble_quest(
     no_nearer: list[TemplateStop] = []
     pinned: list[tuple[TemplateStop, PlaceItem]] = []
     others_wanted = plan_ai.ALTERNATIVES_PER_STOP if settings.plan_ai_review else 0
+    # The plain rules (see _NEAR_RULE_MAY_COST_STOPS). `keep_near` is put
+    # down for the one build that shows what holding to the rule cost.
+    near_and_early = settings.plan_near_and_early
+    keep_near = near_and_early
     # Meal stops left out because the clock was wrong for them. Tried again,
     # at whatever time it is, only if nothing else could be placed at all:
     # a sparse area's one restaurant at 17:30 beats no plan.
@@ -2463,7 +2535,9 @@ async def assemble_quest(
             skipped_meals.append(tmpl)
             return False
 
-        async def _fill(types: tuple[str, ...], avoid: frozenset[str]) -> _CandidatePick | None:
+        async def _fill(
+            types: tuple[str, ...], avoid: frozenset[str], *, any_distance: bool = False
+        ) -> _CandidatePick | None:
             return await _fill_stop(
                 tmpl,
                 types,
@@ -2484,6 +2558,8 @@ async def assemble_quest(
                 known=known_spots,
                 others_wanted=others_wanted,
                 intent_memo=intent_memo,
+                max_hop_m=_DROP_RIDE_M if keep_near and not any_distance else None,
+                films_end_by_min=_DROP_FILM_ENDS_AFTER_MIN if near_and_early else None,
             )
 
         start_min = _minutes(cursor)
@@ -2494,6 +2570,14 @@ async def assemble_quest(
             # are cached by the service, so this costs no new call unless the
             # park search itself was left out.
             picked = await _fill(_one_beach(tmpl.places_types), frozenset())
+        if picked is None and keep_near and tmpl.role == "meal" and slots:
+            # The meal is not skipped for being a ride away: with nowhere to
+            # eat near the stop before it, it is the nearest that will do.
+            picked = await _fill(
+                stop_place_types, _avoid_for_the_hour(start_min, hot), any_distance=True
+            )
+            if picked is not None:
+                logger.info("quest_meal_a_ride_away metres=%d", picked.dist_from_prev_m or 0)
         if picked is None:
             logger.info(
                 "All fallback types exhausted for stop category=%s in %r",
@@ -2582,6 +2666,34 @@ async def assemble_quest(
             for tmpl in skipped_meals:
                 if await _place_stop(tmpl, any_hour=True):
                     break
+
+    async def _build_near() -> None:
+        """_build under the plain rules. When the plan comes out short it is
+        built once more as it always was, to see what holding each stop near
+        the one before it cost; the near plan stands unless that was too much
+        (_NEAR_RULE_MAY_COST_STOPS). Searches are remembered, so the second
+        build costs none."""
+        nonlocal keep_near, outdoor_skipped
+        keep_near = near_and_early
+        await _build()
+        if not keep_near or len(slots) >= len(template) - len(left_out):
+            return
+        near_plan, near_rain = list(slots), outdoor_skipped
+        keep_near = False
+        try:
+            await _build()
+        finally:
+            keep_near = near_and_early
+
+        if _near_rule_gives_way(near_plan, slots):
+            logger.info(
+                "quest_near_rule_gave_way stops_near=%d stops_any=%d", len(near_plan), len(slots)
+            )
+            return
+        if len(slots) > len(near_plan):
+            logger.info("quest_near_rule_cost_a_stop stops=%d", len(near_plan))
+        slots[:] = near_plan
+        outdoor_skipped = near_rain
 
     async def _apply_review(first_plan: list[_Slot]) -> None:
         """Ask what a local would change, then build the plan again by the
@@ -2789,7 +2901,7 @@ async def assemble_quest(
             service, req, where, anchor, f"{sh:02d}:{sm:02d}", plan_part.value, ai_notes,
         ))
     try:
-        await _build()
+        await _build_near()
         if asking is not None:
             try:
                 known_spots.extend(await asking)
@@ -2814,7 +2926,7 @@ async def assemble_quest(
                     known_spots.remove(spot)
                     ai_notes.append(f"Known for: {spot.name} is not the walk. The beach is.")
             if known_spots:
-                await _build()
+                await _build_near()
     finally:
         if asking is not None and not asking.done():
             asking.cancel()
