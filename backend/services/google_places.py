@@ -189,6 +189,13 @@ def _map_places_status(status: str, error_message: str | None) -> None:
     raise PlacesProviderError(f"Nearby search failed: {status}", provider_status=status)
 
 
+# Types asked for in the same request as another, at no extra call. Google
+# files a beach under `beach`, not `park`, so a walk in Juhu or Besant Nagar
+# was a neighbourhood garden a few hundred metres from the sea. `beach` is in
+# Table A of Place Types (New), which is what includedTypes accepts.
+_ALSO_SEARCHED_WITH: dict[str, tuple[str, ...]] = {"park": ("beach",)}
+
+
 class GooglePlacesProvider(PlacesProvider):
     """Google Geocoding API + Places Nearby Search (legacy JSON)."""
 
@@ -463,7 +470,7 @@ class GooglePlacesProvider(PlacesProvider):
         if target_count is not None and target_count > 0:
             max_results = max(1, min(20, target_count))
         payload: dict[str, Any] = {
-            "includedTypes": [place_type],
+            "includedTypes": [place_type, *_ALSO_SEARCHED_WITH.get(place_type, ())],
             "maxResultCount": max_results,
             "locationRestriction": {
                 "circle": {

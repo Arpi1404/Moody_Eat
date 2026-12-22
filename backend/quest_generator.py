@@ -114,12 +114,50 @@ def _is_film(place: PlaceItem) -> bool:
     return "movie_theater" in (place.types or [])
 
 
+# Half an hour is a walk in a park or a look at a monument. A museum, a zoo or
+# an aquarium is an hour at least, and a gallery or a fort is 45 minutes:
+# nobody is in and out of the National Gallery of Modern Art in 30.
+_HOUR_LONG_SIGHTS = frozenset({
+    "museum", "art_museum", "history_museum", "planetarium", "zoo", "aquarium",
+    "botanical_garden", "wildlife_park", "national_park", "castle",
+})
+_LONGER_SIGHTS = frozenset({
+    "art_gallery", "historical_landmark", "historical_place", "monument",
+    "cultural_landmark", "cultural_center",
+})
+_HOUR_LONG_SIGHT_MIN: int = 60
+_LONGER_SIGHT_MIN: int = 45
+# A sit-down meal at an expensive place is not over in an hour.
+_LONG_MEAL_MIN: int = 90
+_LONG_MEAL_PRICE_LEVEL: int = 3
+
+
+def _sight_minutes(place: PlaceItem) -> int | None:
+    """How long a sight takes when it is more than a look around, else None.
+    Goes by what the place mainly is; by its tags when Google says no more."""
+    primary = (place.primary_type or "").casefold()
+    kinds = {primary} if primary else {t.casefold() for t in (place.types or [])}
+    if kinds & _HOUR_LONG_SIGHTS:
+        return _HOUR_LONG_SIGHT_MIN
+    if kinds & _LONGER_SIGHTS:
+        return _LONGER_SIGHT_MIN
+    return None
+
+
 def _dwell_for(tmpl: TemplateStop, place: PlaceItem) -> int:
     """How long a stop at this place takes. A film is a film's length, not
-    the hour a game of bowling takes."""
+    the hour a game of bowling takes; a museum is not a half-hour stroll."""
     if tmpl.category == StopCategory.activity and _is_film(place):
         return FILM_MINUTES
-    return _DWELL.get(tmpl.category, 30)
+    usual = _DWELL.get(tmpl.category, 30)
+    if tmpl.category in (StopCategory.attraction, StopCategory.other):
+        return max(usual, _sight_minutes(place) or 0)
+    if tmpl.role == "meal" and (
+        (place.primary_type or "").casefold() == "fine_dining_restaurant"
+        or (price_signal(place).level or 0) >= _LONG_MEAL_PRICE_LEVEL
+    ):
+        return _LONG_MEAL_MIN
+    return usual
 
 
 # Longest a stop may be stretched (as a multiple of its default dwell) when the
@@ -366,8 +404,28 @@ def _popularity_cap(occasion: Occasion, place_type: str) -> int | None:
 # counts the same; beyond it the fit falls away. Without this, a plan that
 # opens with a park opens with the most popular park within 3 km, and every
 # later stop follows it out of the area.
+#
+# "Near" is a walk from the spot. It was 1.5 km, and a plan for Hauz Khas
+# Village then opened at the best-known dhaba two kilometres off and never
+# set foot in the village (22 Dec 2026, on 24 plans built on the live site).
 _FIRST_STOP_ROUTE_FIT: float = 0.66
-_FIRST_STOP_NEAR_M: float = 1_500.0
+_FIRST_STOP_NEAR_M: float = 800.0
+_FIRST_STOP_FALLOFF_M: float = 1_500.0
+
+# ── Staying in the area that was asked for ────────────────────────────────────
+# A stop is filled from the area first: the reach of the first search tier, an
+# eight-minute ride. A wider search used to win whenever the first kind of
+# place a stop tries had too few good ones nearby, which sent a night out in
+# Colaba to a bowling alley 8 km away in Worli and back, and a family in
+# Lower Parel to a fish shop in Sion, while a cinema and a science museum sat
+# inside the area. Only when no kind of place the stop can be is in the area
+# does the search go wider.
+_AREA_REACH_M: float = 3_000.0
+# And a stop after the first is never both outside the area and a long ride
+# from the stop before it. Coming back to the area is fine (the zoo, then
+# lunch near home); leaving it in the middle of a plan is not, and the stop is
+# left out for one of the plan's spares.
+_MAX_HOP_OUT_M: float = 5_000.0
 
 # How sure we are the price level is right, by where it came from. Heuristic
 # levels (type/name based) should lose to real Google data on close calls.
@@ -491,6 +549,7 @@ _VIABILITY_RULES = (
     "mood_type",
     "mood_name",
     "over_budget",
+    "too_far",
     "hours_unknown",
     "hours_closed",
 )
@@ -655,8 +714,10 @@ def _first_stop_fit(distance_m: float) -> float:
     """Route fit for the opening stop, from its distance to the searched spot."""
     if distance_m <= _FIRST_STOP_NEAR_M:
         return _FIRST_STOP_ROUTE_FIT
-    # 1.5 km -> 0.66; 3 km -> 0.33; 6 km -> 0.17
-    return _FIRST_STOP_ROUTE_FIT / (1.0 + (distance_m - _FIRST_STOP_NEAR_M) / _FIRST_STOP_NEAR_M)
+    # 800 m -> 0.66; 1.5 km -> 0.45; 3 km -> 0.27; 6 km -> 0.15
+    return _FIRST_STOP_ROUTE_FIT / (
+        1.0 + (distance_m - _FIRST_STOP_NEAR_M) / _FIRST_STOP_FALLOFF_M
+    )
 
 
 def _route_fit_score(
@@ -831,6 +892,9 @@ def _variety_shuffle(
 
 # ── why_this_place heuristic ──────────────────────────────────────────────────
 
+# From this many reviews a place is one the whole area knows.
+_BIG_PLACE_REVIEWS: int = 5_000
+
 def _why(
     place: PlaceItem,
     cost: CostEstimate,
@@ -842,6 +906,10 @@ def _why(
     notes: list[str] = []
     if place.rating and place.rating >= 4.3:
         notes.append(f"rated {place.rating:.1f}★ by locals")
+    elif (place.user_ratings_total or 0) >= _BIG_PLACE_REVIEWS:
+        # A 4.2 with fifty thousand reviews is picked for being the place
+        # everyone knows, and "matches the budget" alone did not say so.
+        notes.append("one of the best-known places around here")
     price_fit, _, price_source = _price_fit_score(place, cost)
     if price_source != "unknown":
         if price_fit >= 0.9:
@@ -853,8 +921,11 @@ def _why(
             notes.append("just a short walk away")
         elif dist_m <= _WALK_THRESHOLD_M:
             notes.append("an easy walk from the previous stop")
-        else:
+        elif dist_m <= _AREA_REACH_M:
             notes.append("a quick ride from the previous stop")
+        else:
+            # Mirrored in DISTANCE_NOTES, frontend/src/lib/questBuild.ts.
+            notes.append("a longer ride from the previous stop")
     if cost == CostEstimate.splurge and price_fit >= 0.68:
         notes.append("a quality pick for a splurge outing")
     elif cost == CostEstimate.cheap and price_fit >= 0.62:
@@ -1002,6 +1073,19 @@ def _linger_room(
     return 0
 
 
+# Open ground with no gate. Google lists no hours for most beaches, seafronts
+# and squares, and "hours unknown" kept Juhu Beach and Elliot's Beach behind
+# any pocket park that lists its own. They count as open; the plan still only
+# sends anyone there in daylight (see DAYLIGHT_TYPES).
+_NO_GATE_PRIMARY_TYPES = frozenset({
+    "beach", "plaza", "scenic_spot", "lake", "river", "marina", "bridge", "woods",
+})
+
+
+def _has_no_gate(place: PlaceItem) -> bool:
+    return (place.primary_type or "").casefold() in _NO_GATE_PRIMARY_TYPES
+
+
 async def _with_hours(
     place: PlaceItem,
     service: NearbyPlacesService,
@@ -1023,6 +1107,9 @@ async def _with_hours(
         elif window is not None:
             rule = None
             opens, closes = window
+        elif not place.opening_periods and _has_no_gate(place):
+            rule = None
+            opens, closes = None, None
         else:
             rule = "hours_unknown" if not place.opening_periods else "hours_closed"
             opens, closes = hours.opens_today, hours.closes_today
@@ -1055,7 +1142,10 @@ async def _with_hours(
         "closes_today": closes,
         "open_24h_today": hours.open_24h_today,
     })
-    return looked_up, _hours_reject_rule(looked_up, start, end)
+    rule = _hours_reject_rule(looked_up, start, end)
+    if rule == "hours_unknown" and _has_no_gate(place):
+        rule = None
+    return looked_up, rule
 
 
 _WEEK_MIN = 7 * 24 * 60
@@ -1190,6 +1280,14 @@ async def _pick_viable_candidate(
         mood_rule = _mood_reject_rule(place, occasion, start)
         if mood_rule is not None:
             drop_counts[mood_rule] += 1
+            continue
+
+        if (
+            dist_m is not None
+            and dist_m > _MAX_HOP_OUT_M
+            and place.distance_meters > _AREA_REACH_M
+        ):
+            drop_counts["too_far"] += 1
             continue
 
         over_budget = (
@@ -1384,6 +1482,10 @@ async def _fill_stop(
     `avoid_primary`: places that mainly are one of these are never taken, from
     any search (a search for `tourist_attraction` also returns parks).
 
+    Before anything else the same first pass is made over the area that was
+    asked for alone (_AREA_REACH_M), so that a kind of place the stop tries
+    later, in the area, beats one it tries first, a long ride away.
+
     First pass, over the stop's whole list of fallback types: only places that
     are the kind the stop is for (TemplateStop.suits: their primary type
     belongs to the stop's family) and that pass every check. A search for
@@ -1399,6 +1501,9 @@ async def _fill_stop(
     """
     pools: dict[str, list[PlaceItem]] = {}
     searched_on_foot = False
+    # What the one search around the previous stop found, by type, so that
+    # the wider sweep does not lose it.
+    on_foot: dict[str, list[PlaceItem]] = {}
 
     def _usable(candidates: list[PlaceItem]) -> list[PlaceItem]:
         return [
@@ -1455,45 +1560,68 @@ async def _fill_stop(
     if place_types:
         intent_pool = await _intent_candidates(service, tmpl, req, place_types[0])
 
-    for index, place_type in enumerate(place_types):
-        if index == 0 and intent_pool is not None:
-            candidates = intent_pool
-        else:
-            candidates = await _search_with_expansion(service, req.location, place_type)
-        candidates = _usable(candidates)
-        pools[place_type] = candidates
-        if not candidates:
-            logger.info(
-                "No places at any radius for type=%s — trying next fallback",
-                place_type,
-            )
-            continue
-        fitting = _fitting(candidates)
-        if not fitting:
-            continue
-        if (
-            not searched_on_foot
-            and prev_lat is not None
-            and prev_lng is not None
-            and _needs_a_walkable_one(fitting, place_type)
-        ):
-            searched_on_foot = True
-            nearby = _usable(
-                await _search_on_foot(
-                    service,
-                    tmpl,
-                    req,
-                    place_type,
-                    prev_lat,
-                    prev_lng,
-                    by_intent=index == 0 and intent_pool is not None,
-                )
-            )
-            known = {p.provider_id for p in candidates}
-            candidates = candidates + [p for p in nearby if p.provider_id not in known]
-            pools[place_type] = candidates
+    async def _sweep(in_area: bool) -> _CandidatePick | None:
+        nonlocal searched_on_foot
+        for index, place_type in enumerate(place_types):
+            if index == 0 and intent_pool is not None:
+                candidates = intent_pool
+            elif in_area:
+                candidates = await _search_in_area(service, req.location, place_type)
+            else:
+                candidates = await _search_with_expansion(service, req.location, place_type)
+            candidates = _usable(candidates)
+            if in_area:
+                candidates = [p for p in candidates if p.distance_meters <= _AREA_REACH_M]
+            else:
+                pools[place_type] = candidates
+                if not candidates:
+                    logger.info(
+                        "No places at any radius for type=%s — trying next fallback",
+                        place_type,
+                    )
+            if not candidates:
+                continue
             fitting = _fitting(candidates)
-        picked = await _pick_from(fitting, place_type, strict=True)
+            if not fitting:
+                continue
+            if (
+                not searched_on_foot
+                and prev_lat is not None
+                and prev_lng is not None
+                and _needs_a_walkable_one(fitting, place_type)
+            ):
+                searched_on_foot = True
+                on_foot[place_type] = _usable(
+                    await _search_on_foot(
+                        service,
+                        tmpl,
+                        req,
+                        place_type,
+                        prev_lat,
+                        prev_lng,
+                        by_intent=index == 0 and intent_pool is not None,
+                    )
+                )
+            if on_foot.get(place_type):
+                known = {p.provider_id for p in candidates}
+                candidates = candidates + [
+                    p for p in on_foot[place_type] if p.provider_id not in known
+                ]
+                if not in_area:
+                    pools[place_type] = candidates
+                fitting = _fitting(candidates)
+            picked = await _pick_from(fitting, place_type, strict=True)
+            if picked is not None:
+                if not in_area and picked.place.distance_meters > _AREA_REACH_M:
+                    logger.info(
+                        "quest_stop_out_of_area role=%s type=%s metres=%d",
+                        tmpl.role, place_type, picked.place.distance_meters,
+                    )
+                return picked
+        return None
+
+    for in_area in (True, False):
+        picked = await _sweep(in_area)
         if picked is not None:
             return picked
 
@@ -1620,6 +1748,25 @@ async def _search_tier(
         )
         return None
     return result.places
+
+
+async def _search_in_area(
+    service: NearbyPlacesService,
+    location: str,
+    place_type: str,
+) -> list[PlaceItem]:
+    """Strong places of one type inside the area that was asked for.
+
+    One search, the first tier, which _search_with_expansion asks for again
+    and gets from the service's cache. A sparse type is read from its widest
+    tier instead, the one search that function makes for it first.
+    """
+    radius = _RADIUS_TIERS_M[-1] if place_type in _SPARSE_PLACE_TYPES else _RADIUS_TIERS_M[0]
+    places = await _search_tier(service, location, place_type, radius)
+    return [
+        p for p in places or []
+        if _is_strong(p) and p.distance_meters <= _AREA_REACH_M
+    ]
 
 
 async def _search_with_expansion(

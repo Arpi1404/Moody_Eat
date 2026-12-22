@@ -234,7 +234,9 @@ _CHAIN_RE = re.compile(
     r"faasos|behrouz|biryani by kilo|nandos|wingstop|sagar ratna|haldirams|"
     r"bikanervala|baskin robbins|keventers|naturals? ice cream|theobroma|"
     r"mad over donuts|krispy kreme|belgian waffle|frozen bottle|giani|haagen dazs|"
-    r"cold stone)\b",
+    r"cold stone|nothing before coffee|chai sutta bar|mba chai wala|tea post|"
+    r"chocolate room|cream stone|ibaco|havmor|go 69 pizza|oven story|"
+    r"burger farm|chicago pizza)\b",
 )
 
 
@@ -260,6 +262,13 @@ def for_small_children(name: str, types: list[str] | None) -> bool:
     return bool(tags & {"indoor_playground", "childrens_camp"}) and "bowling_alley" not in tags
 
 
+# A hall that is hired for weddings, or a kitchen that only delivers, is
+# tagged `restaurant` too. Passed over while a place with tables exists.
+_NOT_A_TABLE_RE = re.compile(
+    r"\bbanquets?\b|\bcaterers?\b|\bcatering\b|\bcloud\s+kitchen\b",
+    re.IGNORECASE,
+)
+
 MEAL = TemplateStop(
     category=StopCategory.restaurant,
     # No "meal_takeaway" here: the quality filter deny-lists that type, so
@@ -267,12 +276,14 @@ MEAL = TemplateStop(
     places_types=("restaurant", "cafe"),
     role="meal",
     family=MEAL_FAMILY,
+    avoid_names=_NOT_A_TABLE_RE,
 )
 DINNER = TemplateStop(
     category=StopCategory.restaurant,
     places_types=("restaurant", "cafe"),
     role="meal",
     family=DINNER_FAMILY,
+    avoid_names=_NOT_A_TABLE_RE,
 )
 CAFE = TemplateStop(
     category=StopCategory.cafe,
@@ -422,7 +433,7 @@ OPEN_AIR_TYPES = frozenset({"park"})
 OPEN_AIR_PRIMARY_TYPES = frozenset({
     "park", "city_park", "national_park", "state_park", "garden",
     "botanical_garden", "hiking_area", "picnic_ground", "playground",
-    "dog_park",
+    "dog_park", "beach",
 })
 
 # Roles that involve eating or drinking. A plan has at most one "meal", and

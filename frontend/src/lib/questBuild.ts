@@ -150,6 +150,7 @@ const DISTANCE_NOTES = [
   'just a short walk away',
   'an easy walk from the previous stop',
   'a quick ride from the previous stop',
+  'a longer ride from the previous stop',
 ]
 
 function withoutDistanceNote(stop: Stop): Stop {

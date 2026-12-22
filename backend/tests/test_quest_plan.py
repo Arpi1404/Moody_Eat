@@ -1139,7 +1139,9 @@ def test_opening_stop_stays_near_the_searched_spot(fake_narrative) -> None:
 
 def test_first_stop_fit_is_flat_nearby_and_falls_away_beyond() -> None:
     assert _first_stop_fit(0.0) == _first_stop_fit(_FIRST_STOP_NEAR_M) == 0.66
-    assert _first_stop_fit(3_000.0) == pytest.approx(0.33)
+    # A ride away is worth less than a walk away, and half as much by 2.3 km.
+    assert _first_stop_fit(1_500.0) < 0.66
+    assert _first_stop_fit(_FIRST_STOP_NEAR_M + 1_500.0) == pytest.approx(0.33)
     assert _first_stop_fit(10_000.0) < _first_stop_fit(6_000.0) < _first_stop_fit(3_000.0)
 
 

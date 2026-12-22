@@ -87,6 +87,9 @@ _TYPE_DENYLIST = frozenset(
         "hair_care",
         "gym",
         "pharmacy",
+        # A bakery that sells by the tray to other shops (one was a family
+        # plan's dessert stop in Sion, 22 Dec 2026).
+        "wholesaler",
     }
 )
 _STORE_FOOD_CULTURE_TYPES = frozenset(
@@ -131,7 +134,19 @@ _NOISY_TYPE_THRESHOLDS = {
     "book_store": (4.3, 300),
     "tourist_attraction": (4.3, 300),
     "amusement_center": (4.0, 150),
+    # Shops that sell pet fish take this tag ("Sai Fish Aquarium", Shop No 13,
+    # 206 reviews, was a family's afternoon out). A public aquarium has its
+    # reviews in the thousands.
+    "aquarium": (4.0, 1_000),
 }
+# A garden kept by a housing society for the people who live there is not a
+# public park, whatever its tag ("Kakatiya Hills Residents Welfare Park").
+_PRIVATE_PARK_NAME_RE = re.compile(
+    r"\b(?:residents?|rwa|apartments?|township)\b"
+    r"|\bwelfare\s+(?:association|society|park)\b"
+    r"|\bhousing\s+society\b|\bowners?\s+association\b",
+    re.IGNORECASE,
+)
 # Search by name (build-your-own). The caller named the place they want, so
 # there is no rating or review-count bar here.
 _NAME_SEARCH_MAX_RESULTS = 8
@@ -708,6 +723,10 @@ class NearbyPlacesService:
                 "book_store" in place_types
                 and _BOOK_STORE_NAME_DENYLIST_RE.search(place.name)
             ):
+                drop_counts["name_denylist"] += 1
+                continue
+
+            if requested_place_type == "park" and _PRIVATE_PARK_NAME_RE.search(place.name):
                 drop_counts["name_denylist"] += 1
                 continue
 

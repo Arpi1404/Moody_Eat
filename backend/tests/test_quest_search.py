@@ -242,7 +242,7 @@ class RadiusRecordingProvider:
         if threshold is None or radius_meters < threshold:
             return []
         return [
-            RawPlace(f"{place_type}{i}", f"Big {place_type} {i}", "Road", 0.01 * i, 0.0, 4.6, [place_type], 800)
+            RawPlace(f"{place_type}{i}", f"Big {place_type} {i}", "Road", 0.01 * i, 0.0, 4.6, [place_type], 1_800)
             for i in range(1, 4)
         ]
 

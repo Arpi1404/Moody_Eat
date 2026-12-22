@@ -997,6 +997,48 @@ Also merged during this period (by the owner, not this engagement):
 **`51645a2`** — dark editorial share-card redesign PR + `/api/quest-og`
 crawler preview function.
 
+34. **Plans a local would make: a test on the live site (22 Dec 2026).**
+    24 plans were built on the live API (Delhi, Mumbai, Bangalore, Chennai,
+    Hyderabad, Kolkata, Pune, Jaipur, Indore, Goa, Varanasi, Noida, Brooklyn,
+    Dubai) and read the way a new user would. What was wrong, and the change:
+    - *Plans left the area asked for* (7 of 24). Colaba went 8 km to a
+      bowling alley in Worli and back; Lower Parel went to Sion; Sector 62
+      was all in Gaur City; Hauz Khas Village never entered the village.
+      `_fill_stop` now sweeps the stop's kinds of place **inside the area
+      first** (`_AREA_REACH_M`, 3 km, `_search_in_area`) and only then goes
+      wider, so a later kind in the area beats an earlier kind far away. A
+      stop after the first is never both outside the area and more than
+      `_MAX_HOP_OUT_M` (5 km) from the stop before it: it is left out for a
+      spare (`too_far`). The first stop counts "near" as a walk
+      (`_FIRST_STOP_NEAR_M` 1.5 km → 800 m, falling off over
+      `_FIRST_STOP_FALLOFF_M`). No extra search where the area has the place.
+    - *Junk places.* A pet-fish shop as an aquarium (`aquarium` now needs
+      4.0★ and 1,000 reviews), a residents' welfare park
+      (`_PRIVATE_PARK_NAME_RE`), a wholesale bakery (`wholesaler` on the type
+      denylist), a banquet hall for dinner (`_NOT_A_TABLE_RE` on MEAL and
+      DINNER).
+    - *Stop lengths.* `_dwell_for`: a museum, zoo or planetarium is 60 min,
+      a gallery or monument 45 (was 30), a meal at an expensive or
+      fine-dining place 90 (was 60).
+    - *The sea.* A `park` search asks for `beach` in the same request
+      (`_ALSO_SEARCHED_WITH` in `services/google_places.py`); open ground
+      with no listed hours counts as open (`_NO_GATE_PRIMARY_TYPES`); a beach
+      keeps out of the midday heat like a park.
+    - *Reasons.* More than 3 km is "a longer ride", not "a quick ride"
+      (mirrored in `DISTANCE_NOTES`, `questBuild.ts`); a place with 5,000+
+      reviews and under 4.3★ says it is one of the best-known around.
+    - More chains known (Nothing Before Coffee was the dessert stop in three
+      cities).
+    Tests: `tests/test_plan_area.py` (35). **Tried and taken back:** a
+    smaller park lingering only 30 min before a held meal. It broke two
+    promises the plan makes on purpose (lunch not before 12:00, a date's
+    dinner at 19:00). **Not changed, owner's call:** a start from 18:30 opens
+    with dinner (`_PLAN_PART_FROM`); two hours in one park before lunch
+    (`_LINGER_MAX_MIN_OUTING`); the intro's occasional slip ("a walk for
+    Campal Gardens"). **Not yet seen on real Google data:** the beach in a
+    park search. After the next deploy, build Juhu, Besant Nagar and Marine
+    Drive again and check the walk.
+
 ### Analytics events added
 `quest_generated` (occasion, budget, day_part, stops_requested, stop_count),
 `quest_reshuffled`, `quest_feedback` (quest_id, rating, occasion, budget;
