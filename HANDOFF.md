@@ -1068,10 +1068,14 @@ crawler preview function.
     village has none (a walkable area would do better without it); a film
     after dinner ends past midnight with the bar still to come.
 
-35. **A trial: a text model in the plan builder (22 Dec 2026).** On branch
-    `feature/ai-local-knowledge` (pushed), with the second beach fix of item
-    34. **Not on `main`, and no visitor sees it:** it runs on two private
-    copies of the server (below). **Three rounds. Round one (22 Dec): it
+35. **A trial: a text model in the plan builder (22 Dec 2026).** Built on
+    branch `feature/ai-local-knowledge`, with the second beach fix of item
+    34. **Merged into `main` on 23 Dec 2026 (`25dfd08`) and live since
+    then with the two plain rules ON and the text model's part OFF**
+    (server revision `moodyeat-api-00050-zim`, `PLAN_NEAR_AND_EARLY=true`).
+    The second beach fix and the burger-counter fix went live with it; they
+    are not behind a setting and had been in every test build. **Three
+    rounds. Round one (22 Dec): it
     fixed 6 faulty plans of 30 and broke 6 good ones, and a plan took 16 s,
     not 6. Round two (23 Dec), after the review was tightened: fixed 5,
     broke none, 8 s against 7. Round three (23 Dec): the review's two real
@@ -1172,8 +1176,25 @@ crawler preview function.
       added, how often the model's answer was unusable, how many names
       Google confirmed, and how many review changes made the plan worse.
       Then the owners read the two plans side by side for areas they know.
-    - **What runs on the server (as of 23 Dec 2026, commit `3472dc5`).**
-      Three private copies of the branch, none with any visitor traffic:
+    - **What runs on the server (as of 23 Dec 2026).** Visitors are on
+      `moodyeat-api-00050-zim`, built from `main` at `25dfd08`: rules on,
+      model off. It was deployed with `--no-traffic --tag next`, six real
+      plans were built on it, and then
+      `gcloud run services update-traffic moodyeat-api --region asia-south1
+      --to-latest` moved every visitor to it. **Traffic follows the latest
+      deploy again**, so an ordinary `gcloud run deploy` goes live by
+      itself. To go back: `gcloud run services update-traffic moodyeat-api
+      --region asia-south1 --to-revisions moodyeat-api-00031-h2b=100`
+      (the version before the rules), or redeploy with
+      `--update-env-vars PLAN_NEAR_AND_EARLY=false`. The service's settings
+      now carry `PLAN_NEAR_AND_EARLY=true`, `PLAN_AI_KNOWN_FOR=false`,
+      `PLAN_AI_REVIEW=false`, `PLAN_AI_TIMEOUT_SECONDS=8`, and the next
+      deploy inherits them. **A deploy with `--no-traffic` pins traffic to
+      the current version by name** (this is what happened on 22 Dec):
+      after one, an ordinary deploy does not go live until `--to-latest` is
+      run again.
+      Still there from the trial (commit `3472dc5`), each with no visitor
+      traffic and its own settings:
       `trial` (`moodyeat-api-00047-joj`: rules on, known-for on, review
       off, timeout 8 s) at
       `https://trial---moodyeat-api-tm4cqfantq-el.a.run.app`, `rules`
@@ -1181,18 +1202,12 @@ crawler preview function.
       `https://rules---moodyeat-api-tm4cqfantq-el.a.run.app`, and `base`
       (`moodyeat-api-00049-qay`, everything off) at
       `https://base---moodyeat-api-tm4cqfantq-el.a.run.app`. A page at
-      moodyeat.in may call any of them. Deploy `base` last, so the
-      service's own settings end with everything off. Made with
+      moodyeat.in may call any of them. When redeploying them, deploy the
+      copy whose settings should stay on the service last. Made with
       `gcloud run deploy moodyeat-api --source backend --region asia-south1
       --no-traffic --tag trial --update-env-vars PLAN_AI_KNOWN_FOR=true,...`.
-      **Two things this leaves behind.** Visitor traffic is now pinned to
-      `moodyeat-api-00031-h2b` by name, so the next ordinary deploy does
-      **not** go live by itself: follow it with
-      `gcloud run services update-traffic moodyeat-api --region asia-south1
-      --to-latest`. And the service's settings now carry
-      `PLAN_NEAR_AND_EARLY=false`, `PLAN_AI_KNOWN_FOR=false`,
-      `PLAN_AI_REVIEW=false`, `PLAN_AI_TIMEOUT_SECONDS=8`; the next deploy
-      inherits them, which is the safe way round (off).
+      (Between 22 and 23 Dec visitor traffic was pinned to
+      `moodyeat-api-00031-h2b` by name; the go-live above ended that.)
     - **Round one (22 Dec), on 30 requests built twice** (same code, AI off
       and on; 8 rebuilt with the AI off came out identical, but that was
       the 10-minute search cache: a day later the rules' own plans differed
@@ -1287,15 +1302,18 @@ crawler preview function.
         Plans are not affected. The trial's calls are the likely cause.
         **Known-for makes every plan ask the model twice**, so it should
         not go to visitors on a free allowance.
-    - **Where this leaves it (Claude's view, not yet agreed with the
-      owner).** The two rules are ready for visitors: 60 plans on real
-      data, none worse, no error, no model, no slower. Going live means
-      merging this branch (the model code comes with it, switched off) and
-      deploying with `PLAN_NEAR_AND_EARLY=true`. Known-for should wait: its
-      last fix is unchecked, it adds seconds to some plans, and it needs a
-      text model that does not run out. Before any more trial builds,
-      check that the live intro is being written again. Nothing here is on
-      `main`.
+    - **Where this leaves it.** The owner said yes to the rules on 23 Dec
+      and they are live (above): 60 plans on real data before the switch,
+      none worse, no error, no model, no slower; 9 more built on the new
+      version around the switch, all as expected. **Known-for is on `main`
+      but switched off, and should stay off until three things are done:**
+      (1) the live intro is being written again (the model's allowance);
+      (2) one more build of the 30 on the `trial` copy shows the 600 m
+      limit undoing the three worse plans; (3) the text model is on a plan
+      that does not run out, since known-for asks it twice per plan. Then
+      it is one setting (`PLAN_AI_KNOWN_FOR=true`), no new code. The
+      model's plan check (`PLAN_AI_REVIEW`) has no reason to come back:
+      the rules do its useful part.
 
 35. **A Christmas look (Dec 2026).** The first screen of the home page turns
     gingerbread brown: snow, a moon, a forest, a reindeer behind the plan
