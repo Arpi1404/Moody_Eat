@@ -166,6 +166,11 @@ export function PrivacyPage() {
         quest inside the address instead.
       </p>
       <p>
+        When you wrap a plan as a gift, the names and the note travel inside
+        the link itself. They are never sent to our server. The plan inside is
+        stored like any shared quest, and anyone who has the link can open it.
+      </p>
+      <p>
         Changing a quest on your device does not change a link you have already
         sent; sharing again makes a new one. We keep shared quests until they
         are removed. To report one, tap "Report this quest" at the bottom of it.

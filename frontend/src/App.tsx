@@ -8,11 +8,13 @@ import {
   useNavigationType,
 } from 'react-router-dom'
 import { startsAtTop } from './lib/backMode'
+import { isGiftPath } from './lib/gift'
 import { pageShown } from './lib/panelHistory'
 import Landing from './pages/Landing'
 import { HomePage } from './pages/HomePage'
 import { CreateQuestPage } from './pages/CreateQuestPage'
 import { CreatorPage } from './pages/CreatorPage'
+import { GiftPage } from './pages/GiftPage'
 import { ManagePage } from './pages/ManagePage'
 import { PlanPage } from './pages/PlanPage'
 import { QuestPage } from './pages/QuestPage'
@@ -81,21 +83,24 @@ function ScrollToTop() {
 
 function TopNavGate() {
   const { pathname } = useLocation()
-  const hide = HIDE_TOPNAV_PREFIXES.some((p) => pathname.startsWith(p))
+  const hide =
+    isGiftPath(pathname) || HIDE_TOPNAV_PREFIXES.some((p) => pathname.startsWith(p))
   if (hide) return null
   return <TopNav />
 }
 
 function BottomNavGate() {
   const { pathname } = useLocation()
-  const hide = HIDE_BOTTOMNAV_PREFIXES.some((p) => pathname.startsWith(p))
+  const hide =
+    isGiftPath(pathname) || HIDE_BOTTOMNAV_PREFIXES.some((p) => pathname.startsWith(p))
   if (hide) return null
   return <BottomNav />
 }
 
 function FooterGate() {
   const { pathname } = useLocation()
-  const hide = HIDE_FOOTER_PREFIXES.some((p) => pathname.startsWith(p))
+  const hide =
+    isGiftPath(pathname) || HIDE_FOOTER_PREFIXES.some((p) => pathname.startsWith(p))
   if (hide) return null
   return <Footer />
 }
@@ -119,6 +124,9 @@ function App() {
         <Route path="/quest/:id" element={<QuestPage />} />
         {/* Short share links — quest fetched from the server-side store. */}
         <Route path="/q/:shortId" element={<QuestPage />} />
+        {/* A plan wrapped as a present, and the one anyone can unwrap. */}
+        <Route path="/g/:shortId" element={<GiftPage />} />
+        <Route path="/gift" element={<GiftPage />} />
         {/* Creator pages: the public list, and the owner's view of it. */}
         <Route path="/by/:handle" element={<CreatorPage />} />
         <Route path="/manage" element={<ManagePage />} />

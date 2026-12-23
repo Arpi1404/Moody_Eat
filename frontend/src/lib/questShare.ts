@@ -1,7 +1,9 @@
 import type { Quest } from '../types/quest'
 import { OCCASION_LABELS } from './occasions'
 import { storeQuestForShare } from '../api'
+import { base64UrlToBytes, bytesToBase64Url } from './base64url'
 import { durationText } from './catalogue'
+import { type GiftWrap, encodeWrap } from './gift'
 
 // Share links are short server-stored URLs (/q/<shortId>): the backend keeps
 // the quest in SQLite, counts views, and gives crawlers real OG previews.
@@ -10,23 +12,6 @@ import { durationText } from './catalogue'
 // old fragment links keep decoding forever.
 
 const FRAGMENT_PREFIX = '#q='
-
-function bytesToBase64Url(bytes: Uint8Array): string {
-  let binary = ''
-  const chunk = 0x8000
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
-  }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
-
-function base64UrlToBytes(text: string): Uint8Array {
-  const base64 = text.replace(/-/g, '+').replace(/_/g, '/')
-  const binary = atob(base64)
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
-  return bytes
-}
 
 async function pipeBytes(
   bytes: Uint8Array,
@@ -109,5 +94,18 @@ export async function makeQuestShareUrl(quest: Quest): Promise<string> {
     return `${window.location.origin}/q/${shortId}`
   } catch {
     return makeFragmentShareUrl(quest)
+  }
+}
+
+/** The link to a plan wrapped as a present. The names and the note go after
+ * the "#", which a browser never sends to any server: keep them there. The
+ * plan itself travels in the link too when the store cannot be reached. */
+export async function makeGiftUrl(quest: Quest, wrap: GiftWrap): Promise<string> {
+  const origin = window.location.origin
+  const tag = `#w=${encodeWrap(wrap)}`
+  try {
+    return `${origin}/g/${await storeQuestForShare(quest)}${tag}`
+  } catch {
+    return `${origin}/g/x${tag}&q=${await encodeQuestForUrl(quest)}`
   }
 }

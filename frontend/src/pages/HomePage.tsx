@@ -24,6 +24,7 @@ import {
   StopsField,
   WhenField,
 } from '../components/PlanFields'
+import { GiftBand } from '../components/gift/GiftStrip'
 import { SheetClose, SheetHandle } from '../components/SheetControls'
 import { NewYearsEveBand } from '../components/NewYearsEve'
 import { EmptyState, ErrorState, LoadingState } from '../components/states'
@@ -33,6 +34,8 @@ import { track } from '../lib/analytics'
 import { heroQuests } from '../lib/catalogue'
 import { MAX_STOPS, type Start, maxStopsFor } from '../lib/startTime'
 import { closedTodayLast, indiaWeekday } from '../lib/closedDays'
+import { homeStrip } from '../lib/gift'
+import { showsNewYearsEveBand } from '../lib/newYearsEve'
 import { CONTACT_EMAIL, CONTACT_HANDLE, CONTACT_MAILTO, CONTACT_URL } from '../lib/contact'
 import { OCCASIONS, type OccasionKey } from '../lib/occasions'
 import {
@@ -717,7 +720,12 @@ export function HomePage() {
           </Link>
         </section>
 
-        <NewYearsEveBand />
+        {/* One of the two at a time, and the night that is nearly here first. */}
+        {showsNewYearsEveBand(arrivedAt) ? (
+          <NewYearsEveBand />
+        ) : (
+          <GiftBand {...homeStrip(arrivedAt)} onClick={() => track('gift_band_tapped')} />
+        )}
 
         <section
           className="curated-quests-section fade-up"

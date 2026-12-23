@@ -40,6 +40,7 @@
 
 .nye-text {
   display: block;
+  text-wrap: balance;
   max-width: 300px;
   margin: 11px auto 0;
   font-size: 17px;
@@ -130,9 +131,10 @@
   pointer-events: none;
   animation: nye-burst 9s cubic-bezier(0.1, 0.7, 0.3, 1) infinite;
 }
-.nye-burst--1 { left: -34px; bottom: 150px; color: #ff9b7d; }
-.nye-burst--2 { right: -30px; bottom: 176px; color: #ffe7ad; animation-delay: 0.18s; }
-.nye-burst--3 { right: 40px; top: -30px; color: #9db8ff; width: 92px; height: 92px; animation-delay: 0.34s; }
+/* Off the edges on a phone, clear of the words between them. */
+.nye-burst--1 { left: -66px; bottom: 150px; color: #ff9b7d; }
+.nye-burst--2 { right: -66px; bottom: 176px; color: #ffe7ad; animation-delay: 0.18s; }
+.nye-burst--3 { right: 18px; top: -46px; color: #9db8ff; width: 92px; height: 92px; animation-delay: 0.34s; }
 
 @media (prefers-reduced-motion: reduce) {
   .nye-minute, .nye-hour, .nye-rays, .nye-burst { animation: none; }
@@ -176,7 +178,7 @@
 .nye--page .nye-clock { width: min(112vw, 560px); left: 50%; transform: translateX(-50%); margin: 0; }
 .nye--page .nye-burst--1 { bottom: 210px; }
 .nye--page .nye-burst--2 { bottom: 230px; }
-.nye--page .nye-burst--3 { top: 40px; right: 14px; }
+.nye--page .nye-burst--3 { top: 6px; right: -18px; }
 
 @media (min-width: 720px) {
   .nye { padding: 56px 48% 56px 72px; min-height: 300px; border-radius: 24px; text-align: left; }

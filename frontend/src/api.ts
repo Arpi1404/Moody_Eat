@@ -74,11 +74,13 @@ export async function fetchStoredQuest(shortId: string): Promise<Quest> {
     `${getApiBase()}/api/quest/stored/${encodeURIComponent(shortId)}`,
   )
   if (!res.ok) {
-    throw new Error(
+    const message =
       res.status === 404
         ? 'This shared quest link does not exist — check for typos.'
-        : 'Could not load the shared quest.',
-    )
+        : 'Could not load the shared quest.'
+    // The status too: a gift page says different things for a plan that is
+    // gone and a server that is having a bad moment.
+    throw Object.assign(new Error(message), { status: res.status })
   }
   return res.json()
 }
