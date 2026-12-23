@@ -78,10 +78,29 @@ export interface InboxEntry {
   places: InboxPlace[]
 }
 
+/** One report of a shared quest or a creator page. */
+export interface InboxReport {
+  reportId: string
+  kind: 'quest' | 'page'
+  /** The quest's short code, or the page's handle. */
+  target: string
+  reason: string
+  message: string
+  createdAt: string
+  /** Set once the team has taken the quest or page down. */
+  takenDownAt: string | null
+  /** False when the quest or page is already gone. */
+  targetExists: boolean
+}
+
 export interface Inbox {
   entries: InboxEntry[]
   /** True when there is more feedback than the newest 500 shown. */
   more: boolean
+  /** Newest first. Empty from an older server that has none. */
+  reports: InboxReport[]
+  /** True when there are more reports than the newest 200 shown. */
+  reportsMore: boolean
 }
 
 const str = (value: unknown): string | null =>
@@ -127,6 +146,28 @@ export function parseEntry(raw: unknown): InboxEntry | null {
   }
 }
 
+/** One report from the server, read defensively. Null when it cannot be
+ * shown (no id, no target, or a kind that is not a quest or a page). */
+export function parseReport(raw: unknown): InboxReport | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const r = raw as Record<string, unknown>
+  const reportId = str(r.report_id)
+  const target = str(r.target)
+  if (!reportId || !target || (r.kind !== 'quest' && r.kind !== 'page')) {
+    return null
+  }
+  return {
+    reportId,
+    kind: r.kind,
+    target,
+    reason: str(r.reason) ?? 'other',
+    message: typeof r.message === 'string' ? r.message : '',
+    createdAt: str(r.created_at) ?? '',
+    takenDownAt: str(r.taken_down_at),
+    targetExists: r.target_exists !== false,
+  }
+}
+
 export function parseInbox(raw: unknown): Inbox {
   const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<
     string,
@@ -135,7 +176,15 @@ export function parseInbox(raw: unknown): Inbox {
   const entries = (Array.isArray(r.entries) ? r.entries : [])
     .map(parseEntry)
     .filter((entry): entry is InboxEntry => entry !== null)
-  return { entries, more: r.more === true }
+  const reports = (Array.isArray(r.reports) ? r.reports : [])
+    .map(parseReport)
+    .filter((report): report is InboxReport => report !== null)
+  return {
+    entries,
+    more: r.more === true,
+    reports,
+    reportsMore: r.reports_more === true,
+  }
 }
 
 /** One request to the inbox routes: the reply when it is a success, otherwise
@@ -144,7 +193,7 @@ export async function inboxRequest(
   base: string,
   path: string,
   key: string,
-  method: 'GET' | 'DELETE',
+  method: 'GET' | 'DELETE' | 'POST',
 ): Promise<Response> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), INBOX_TIMEOUT_MS)
@@ -182,4 +231,33 @@ export async function deleteEntry(
     key,
     'DELETE',
   )
+}
+
+/** Deletes one report for good. Resolves also when it was already gone. */
+export async function deleteReport(
+  key: string,
+  reportId: string,
+): Promise<void> {
+  await inboxRequest(
+    getApiBase(),
+    `/api/feedback/inbox/reports/${encodeURIComponent(reportId)}`,
+    key,
+    'DELETE',
+  )
+}
+
+/** Takes the reported quest or page down for good. Resolves true when it was
+ * taken down now, false when it was already gone. */
+export async function takeDownReport(
+  key: string,
+  reportId: string,
+): Promise<boolean> {
+  const res = await inboxRequest(
+    getApiBase(),
+    `/api/feedback/inbox/reports/${encodeURIComponent(reportId)}/take-down`,
+    key,
+    'POST',
+  )
+  const body: unknown = await res.json().catch(() => null)
+  return (body as { taken_down?: unknown } | null)?.taken_down === true
 }

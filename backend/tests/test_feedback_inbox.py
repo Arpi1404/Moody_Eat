@@ -285,6 +285,8 @@ def test_an_empty_inbox(client, key):
         "visited": 0,
         "more": False,
         "entries": [],
+        "reports": [],
+        "reports_more": False,
     }
 
 

@@ -9731,3 +9731,239 @@ a.explore-edit-filters {
     aspect-ratio: 18 / 5;
   }
 }
+
+/* ── Reporting a shared quest or a creator page ────────────────────────── */
+
+/* A plain text button where the paragraph used to link out. */
+.qp-report-button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: none;
+  background: none;
+  color: var(--accent-ink);
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .qp-report-button:hover {
+    color: var(--accent);
+  }
+}
+
+/* The panel sits inside the page, so it would take that part's alignment:
+   centred on a quest, left on a creator page. Same as the Share panel. */
+.report-sheet {
+  text-align: left;
+}
+
+/* A link to the rules lands a little below the top, not flush with it. */
+#sharing-rules {
+  scroll-margin-top: 24px;
+}
+
+.report-sheet:focus {
+  outline: none;
+}
+
+.report-head {
+  margin-bottom: 16px;
+  padding-right: 40px;
+}
+
+.report-eyebrow {
+  margin: 0 0 6px;
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+}
+
+.report-title {
+  margin: 0 0 6px;
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-h);
+}
+
+.report-sub {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.report-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* A big row to tap. The real radio sits invisibly over the whole row. */
+.report-choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text-h);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.report-choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.report-choice-dot {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.report-choice--on {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+
+.report-choice--on .report-choice-dot {
+  border-color: var(--accent);
+  background: radial-gradient(circle, var(--accent) 0 45%, var(--surface) 50%);
+}
+
+.report-choice:has(input:focus-visible) {
+  box-shadow: 0 0 0 3px var(--accent-bg);
+  border-color: var(--accent);
+}
+
+@media (hover: hover) {
+  .report-choice:hover {
+    border-color: var(--accent);
+  }
+}
+
+.report-words label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.report-words textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--sans);
+  /* 16px or iOS zooms the page when the box takes focus. */
+  font-size: 16px;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+.report-words textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.report-words-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.report-count {
+  flex: 0 0 auto;
+}
+
+.report-pick {
+  margin: 0;
+  text-align: center;
+}
+
+.report-sheet .sheet-error {
+  font-size: 13px;
+}
+
+.report-sheet .sheet-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 8px;
+}
+
+@media (max-width: 767px) {
+  .report-head {
+    padding-right: 44px;
+    margin-bottom: 12px;
+  }
+
+  .report-choice {
+    min-height: 48px;
+  }
+}
+
+/* Under the Share panel's choices, and by the buttons on /manage. */
+.qp-share-rules,
+.cm-card p.cm-rules {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text);
+  text-align: center;
+}
+
+.qp-share-rules a,
+.cm-rules a {
+  color: var(--accent-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cm-card p.cm-rules {
+  text-align: left;
+  margin: 0;
+}
+
+/* The team's inbox: what is done to a report already. */
+.ib-status {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.ib-report .ib-quest a {
+  overflow-wrap: anywhere;
+}

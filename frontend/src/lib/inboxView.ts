@@ -1,7 +1,7 @@
 // What the inbox page works out from its entries: the summary, the filter, a
 // line of context and the date. Pure, so each is tested without a browser.
 
-import type { InboxEntry } from './inboxApi'
+import type { InboxEntry, InboxReport } from './inboxApi'
 import { occasionLabel } from './occasions'
 import { googleMapsPlaceUrl } from './placeLinks'
 
@@ -146,4 +146,32 @@ export function questPreviewPath(questId: string | null): string | null {
   return questId && /^[0-9a-f-]{36}$/i.test(questId)
     ? `/quest/preview/${questId}`
     : null
+}
+
+/** The reports left after one is deleted. */
+export function withoutReport(
+  reports: InboxReport[],
+  reportId: string,
+): InboxReport[] {
+  return reports.filter((report) => report.reportId !== reportId)
+}
+
+/** The reports after one is taken down. The server marks it taken down
+ * whether or not the thing was still there, so this does too. Every other
+ * report of the same quest or page is now about something that is gone. */
+export function reportsAfterTakeDown(
+  reports: InboxReport[],
+  reportId: string,
+  now: string,
+): InboxReport[] {
+  const done = reports.find((report) => report.reportId === reportId)
+  if (!done) return reports
+  return reports.map((report) => {
+    if (report.reportId === reportId) {
+      return { ...report, takenDownAt: report.takenDownAt ?? now, targetExists: false }
+    }
+    return report.kind === done.kind && report.target === done.target
+      ? { ...report, targetExists: false }
+      : report
+  })
 }
