@@ -100,7 +100,9 @@ export function usualStart(now: Date, occasion: OccasionKey, offset: number): St
     const night = startForDayPart(now, offset, 'night')
     if (night.offset === offset) return night
   }
-  return startForDayPart(now, offset, DAY_PART_DEFAULT_BY_OCCASION[occasion])
+  const usual = startForDayPart(now, offset, DAY_PART_DEFAULT_BY_OCCASION[occasion])
+  // Over for that day, so it is the next day's: on the 30th that is eight too.
+  return usual.offset === offset ? usual : usualStart(now, occasion, usual.offset)
 }
 
 /** The start on show for a choice: as chosen, or the occasion's usual one, and

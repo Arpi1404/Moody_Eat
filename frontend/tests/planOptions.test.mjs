@@ -73,6 +73,16 @@ test('between other days, and for other company, the time on show stays', () => 
   }
 })
 
+test('on the evening before, too late for a date that night, it is offered eight as well', () => {
+  const at = (hour, minute) => startOnShow(new Date(2026, 11, 30, hour, minute), 'date', null)
+  assert.deepEqual(at(12, 0), { offset: 0, time: '17:30' })
+  for (const [hour, minute] of [[19, 40], [22, 30]]) {
+    assert.deepEqual(at(hour, minute), { offset: 1, time: '20:00' })
+  }
+  // Any other night, tomorrow is the usual half past five.
+  assert.deepEqual(startOnShow(new Date(2026, 11, 29, 22, 30), 'date', null), { offset: 1, time: '17:30' })
+})
+
 test("on New Year's Eve itself a date is offered eight, then what is left of the night", () => {
   const at = (hour, minute) => startOnShow(new Date(2026, 11, 31, hour, minute), 'date', null)
   assert.deepEqual(at(11, 0), { offset: 0, time: '20:00' })
