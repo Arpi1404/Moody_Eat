@@ -67,8 +67,9 @@ export function PrivacyPage() {
         </li>
         <li>
           <strong>Search by name.</strong> When you search for a place by name
-          while building your own quest, what you typed and the area you chose
-          are sent to our server, and on to Google, to find matching places.
+          while building your own quest, or when you swap or add a stop, what
+          you typed and the area to look in are sent to our server, and on to
+          Google, to find matching places.
           We do not store what you typed or link it to you.
         </li>
         <li>
