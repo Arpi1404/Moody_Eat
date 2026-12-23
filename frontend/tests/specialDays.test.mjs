@@ -33,6 +33,22 @@ test("New Year's Eve says to expect tickets, and the countdown when they are the
   assert.equal(specialDayNote({ outing_date: '2026-12-31', stops: [] }, now), TICKETS)
 })
 
+test('a night out that ends before midnight says so', () => {
+  const dinner = stop('20:00:00', '21:00:00')
+  const note = (occasion, start, end) =>
+    specialDayNote({ ...quest('2026-12-31', dinner, stop(start, end)), occasion }, now)
+  for (const occasion of ['date', 'friends']) {
+    assert.match(note(occasion, '21:05:00', '21:50:00'), /ask how late they stay open: this plan ends before midnight\.$/)
+    assert.equal(note(occasion, '21:05:00', '00:15:00'), COUNTDOWN + TICKETS)
+    // Lunch is not a night out, and a stop after midnight is not too soon.
+    assert.equal(note(occasion, '13:05:00', '13:50:00'), TICKETS)
+    assert.equal(note(occasion, '00:10:00', '00:55:00'), TICKETS)
+  }
+  // Nobody promised the family, or someone on their own, a countdown.
+  assert.equal(note('family', '20:05:00', '20:50:00'), TICKETS)
+  assert.equal(note('solo', '20:05:00', '20:50:00'), TICKETS)
+})
+
 test('Christmas and New Year\'s Day each have their own line', () => {
   assert.equal(
     specialDayNote(quest('2026-12-24'), now),

@@ -131,9 +131,9 @@
   pointer-events: none;
   animation: nye-burst 9s cubic-bezier(0.1, 0.7, 0.3, 1) infinite;
 }
-/* Off the edges on a phone, clear of the words between them. */
-.nye-burst--1 { left: -66px; bottom: 150px; color: #ff9b7d; }
-.nye-burst--2 { right: -66px; bottom: 176px; color: #ffe7ad; animation-delay: 0.18s; }
+/* Half off the screen on a phone, beside the clock and under the buttons. */
+.nye-burst--1 { left: -66px; bottom: 74px; color: #ff9b7d; }
+.nye-burst--2 { right: -66px; bottom: 92px; color: #ffe7ad; animation-delay: 0.18s; }
 .nye-burst--3 { right: 18px; top: -46px; color: #9db8ff; width: 92px; height: 92px; animation-delay: 0.34s; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -176,8 +176,8 @@
 .nye--page .nye-row { width: 100%; margin-top: 11px; }
 .nye-fine { margin: 14px 0 0; font-size: 15px; color: #b9c3e6; position: relative; z-index: 1; }
 .nye--page .nye-clock { width: min(112vw, 560px); left: 50%; transform: translateX(-50%); margin: 0; }
-.nye--page .nye-burst--1 { bottom: 210px; }
-.nye--page .nye-burst--2 { bottom: 230px; }
+.nye--page .nye-burst--1 { bottom: 116px; }
+.nye--page .nye-burst--2 { bottom: 136px; }
 .nye--page .nye-burst--3 { top: 6px; right: -18px; }
 
 @media (min-width: 720px) {
@@ -206,4 +206,10 @@
   .nye--band .nye-row { max-width: 288px; }
   .nye--band .nye-clock { width: 380px; right: -30px; }
   .nye--band .nye-burst--1 { display: none; }
+}
+
+/* A phone on its side: the words fill the screen. */
+@media (min-width: 720px) and (max-height: 480px) {
+  .nye--page .nye-burst--1,
+  .nye--page .nye-burst--2 { display: none; }
 }

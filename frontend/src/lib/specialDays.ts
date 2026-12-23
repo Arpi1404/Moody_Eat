@@ -19,11 +19,23 @@ function lastStopSeesMidnight(stops: Quest['stops']): boolean {
   return toMinutes(last.time_block_end) < toMinutes(last.time_block_start)
 }
 
+/** A night out for two or for friends that is over too soon: nowhere near is
+ * listed as open at midnight, or the plan starts too early to last. */
+function stopsShortOfMidnight({ occasion, stops }: Pick<Quest, 'occasion' | 'stops'>): boolean {
+  const last = stops[stops.length - 1]
+  return (
+    (occasion === 'date' || occasion === 'friends') &&
+    last !== undefined &&
+    toMinutes(last.time_block_start) >= 18 * 60 &&
+    !lastStopSeesMidnight(stops)
+  )
+}
+
 /** What to know before going out on one of these days, or null on any other
  * day and once the day is over. We have a place's usual weekly hours and not
  * what it does on a holiday, so it says to call. */
 export function specialDayNote(
-  quest: Pick<Quest, 'outing_date' | 'stops'>,
+  quest: Pick<Quest, 'occasion' | 'outing_date' | 'stops'>,
   now: Date,
 ): string | null {
   const iso = quest.outing_date
@@ -34,7 +46,10 @@ export function specialDayNote(
     const countdown = lastStopSeesMidnight(quest.stops)
       ? "Your last stop runs until midnight or later, so you're there for the countdown. "
       : ''
-    return `${countdown}${name}: expect entry tickets, set menus and full tables. Call each place before you go.`
+    const tooSoon = stopsShortOfMidnight(quest)
+      ? ', and ask how late they stay open: this plan ends before midnight'
+      : ''
+    return `${countdown}${name}: expect entry tickets, set menus and full tables. Call each place before you go${tooSoon}.`
   }
   if (name === "New Year's Day") {
     return `${name}: some places open late. Call before you go.`
