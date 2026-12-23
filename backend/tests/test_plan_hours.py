@@ -14,6 +14,7 @@ import pytest
 from models import CostEstimate, DayPart, Occasion, QuestGenerationRequest, StopCategory
 from quest_generator import _swap_kind, assemble_quest
 from quest_templates import (
+    AREA_ONLY_TYPES,
     CAFE,
     DESSERT,
     MAX_STOPS,
@@ -46,7 +47,7 @@ TYPICAL_HOURS = {
     "night_club": (20 * 60, 26 * 60),
 }
 # Daylight kinds: none of these may be asked for once dinner is over.
-DAYLIGHT_TYPES = {"park", "tourist_attraction", "museum", "art_gallery", "zoo",
+DAYLIGHT_TYPES = {"park", "beach", "tourist_attraction", "museum", "art_gallery", "zoo",
                   "aquarium", "amusement_park", "library"}
 
 
@@ -107,7 +108,8 @@ ALL_SHAPES = [
 @pytest.mark.parametrize("occasion, day_part, count", ALL_SHAPES)
 def test_every_stop_is_planned_when_its_kind_of_place_is_open(occasion, day_part, count) -> None:
     for tmpl, stop in _schedule(occasion, day_part, count):
-        main_type = tmpl.places_types[0]
+        # A beach, tried first by the sea, has no gate; the park inland does.
+        main_type = next(t for t in tmpl.places_types if t not in AREA_ONLY_TYPES)
         opens, closes = TYPICAL_HOURS[main_type]
         start, end = _span(stop)
         assert opens <= start and end <= closes, (
@@ -133,7 +135,8 @@ def test_solo_night_is_dinner_a_film_and_somewhere_open_late() -> None:
     plan = PLANS[Occasion.solo][DayPart.night]
     assert [t.role for t in plan.stops(1)] == ["dessert"]
     assert [t.role for t in plan.stops(2)] == ["meal", "dessert"]
-    assert [t.places_types[0] for t in plan.stops(3)] == ["restaurant", "movie_theater", "bakery"]
+    # The film last: it runs two and a half hours, past most dessert places.
+    assert [t.places_types[0] for t in plan.stops(3)] == ["restaurant", "bakery", "movie_theater"]
 
 
 def test_only_a_family_night_is_shorter() -> None:

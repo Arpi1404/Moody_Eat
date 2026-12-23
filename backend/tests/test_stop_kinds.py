@@ -701,10 +701,10 @@ def test_frontend_knows_every_distance_note_the_engine_writes() -> None:
     # 700 m reads as an easy walk whether the walking limit is 800 m or more.
     notes = {
         _why(PlaceItem(**place_kwargs), CostEstimate.mid, dist).rstrip(".").lower()
-        for dist in (100.0, 700.0, 5000.0)
+        for dist in (100.0, 700.0, 2000.0, 5000.0)
     }
     source = (FRONTEND_SRC / "lib" / "questBuild.ts").read_text().lower()
 
-    assert len(notes) == 3
+    assert len(notes) == 4
     for note in notes:
         assert f"'{note}'" in source

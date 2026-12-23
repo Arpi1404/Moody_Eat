@@ -79,6 +79,8 @@ ALLOWED_NEARBY_TYPES = frozenset(
         # Attractions / outdoors
         "tourist_attraction",
         "park",
+        # Found by a phrase, like courts: Nearby Search returns no beaches.
+        "beach",
         "museum",
         "art_gallery",
         "zoo",
@@ -172,6 +174,16 @@ _WEBSITE_RE = re.compile(r"https?://[^\s<>\"']+\Z", re.IGNORECASE)
 _WEBSITE_MAX_CHARS = 500
 
 
+class LocalPriceRange(BaseModel):
+    """What Google says a visit costs per person, in the place's own money."""
+
+    # ISO 4217, "USD". Three capitals only: the site formats with it.
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+    start: int = Field(ge=0)
+    # None for a range with no upper end ("more than $100").
+    end: Optional[int] = Field(default=None, ge=0)
+
+
 class PlaceItem(BaseModel):
     name: str
     address: str
@@ -186,6 +198,16 @@ class PlaceItem(BaseModel):
     # Per-person price range in INR from Places API (New). None when unknown.
     price_range_start_inr: Optional[int] = Field(default=None, ge=0)
     price_range_end_inr: Optional[int] = Field(default=None, ge=0)
+    # The same range for a place that does not charge in rupees. Separate from
+    # the two above because quests already saved and shared, and any older copy
+    # of the site, read those as rupees. Absent from the JSON when unset.
+    price_range_local: Optional[LocalPriceRange] = Field(
+        default=None, exclude_if=_unset_marker
+    )
+    # The country the place is in, as Google gives it ("IN", "US"). The site
+    # picks the currency marks, and miles or kilometres, by it. Absent from the
+    # JSON when unset: always on quests made before it was asked for.
+    country: Optional[str] = Field(default=None, exclude_if=_unset_marker)
     business_status: Optional[str] = None
     types: Optional[list[str]] = None
     # What Google says the place mainly is ("pizza_restaurant"). `types` lists
@@ -219,6 +241,19 @@ class PlaceItem(BaseModel):
     # two into links for everyone who opens it. Anything that is not plainly a
     # phone number or a web address is dropped rather than refused, so one bad
     # value never costs a whole quest.
+    @field_validator("country", mode="before")
+    @classmethod
+    def _plain_country(cls, v: object) -> Optional[str]:
+        return v if isinstance(v, str) and re.fullmatch(r"[A-Z]{2}", v) else None
+
+    @field_validator("price_range_local", mode="before")
+    @classmethod
+    def _usable_local_range(cls, v: object) -> object:
+        try:
+            return LocalPriceRange.model_validate(v) if v is not None else None
+        except ValueError:
+            return None
+
     @field_validator("phone", mode="before")
     @classmethod
     def _plain_phone(cls, v: object) -> Optional[str]:
@@ -449,7 +484,8 @@ class Stop(BaseModel):
     # automatic lines, and on links stored before the field existed.
     note_by_creator: Optional[bool] = Field(default=None, exclude_if=_unset_marker)
     # Estimated per-person spend at this stop in INR. None when no price signal
-    # exists (e.g. parks, attractions). Where the estimate comes from is in
+    # exists (e.g. parks, attractions), and always for a place that does not
+    # charge in rupees: its price is place.price_range_local. Where the estimate comes from is in
     # price_source: google_price_range | google_price_level | heuristic.
     est_cost_per_person_min_inr: Optional[int] = None
     est_cost_per_person_max_inr: Optional[int] = None
@@ -491,7 +527,7 @@ class Quest(BaseModel):
     total_duration_minutes: int
     total_cost_estimate: CostEstimate
     # Sum of per-stop estimates (stops without a price signal contribute 0).
-    # None when no stop had any price signal.
+    # None when no stop had any price signal, or a stop is not in rupees.
     est_total_per_person_min_inr: Optional[int] = None
     est_total_per_person_max_inr: Optional[int] = None
     # Present when the rain forecast changed how the quest was planned.
@@ -504,6 +540,11 @@ class Quest(BaseModel):
     # Present when the chosen start had already passed at the place and the
     # plan was moved later; says to what and why. Absent when unset.
     start_note: Optional[str] = Field(default=None, max_length=200, exclude_if=_unset_marker)
+    # The trial of a text model in the plan builder (plan_ai.py): what it
+    # named, what Google confirmed and what its review changed, for whoever
+    # is judging the trial. Absent unless a PLAN_AI_ setting is on. The site
+    # does not show it.
+    ai_notes: Optional[list[str]] = Field(default=None, exclude_if=_unset_marker)
     # True when `narrative` is an intro the quest's creator typed. Absent on
     # automatic text, and on links stored before the field existed.
     narrative_by_creator: Optional[bool] = Field(

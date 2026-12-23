@@ -24,9 +24,10 @@ function formatTotalDuration(minutes: number | undefined): string | null {
   return durationText(minutes)
 }
 
-function costLabel(cost: SavedQuest['total_cost_estimate']): string | null {
+function costLabel(quest: SavedQuest): string | null {
+  const cost = quest.total_cost_estimate
   if (cost === 'cheap' || cost === 'mid' || cost === 'splurge') {
-    return budgetLabel(cost)
+    return budgetLabel(quest)
   }
   return null
 }
@@ -144,7 +145,7 @@ export function SavedQuestsPage() {
             const occasionLabel = OCCASION_LABELS[quest.occasion] ?? 'Quest'
             const isPending = pendingDelete === quest.id
             const duration = formatTotalDuration(quest.total_duration_minutes)
-            const cost = costLabel(quest.total_cost_estimate)
+            const cost = costLabel(quest)
             return (
               <li key={quest.id} className="saved-card-wrap">
                 <button

@@ -260,42 +260,6 @@
           "stops": [
             {
               "place": {
-                "name": "Birla Mandir",
-                "address": "Naubat Pahad, Khairtabad, Hyderabad 500004",
-                "lat": 17.4062,
-                "lng": 78.4691,
-                "distance_meters": 0.0,
-                "rating": 4.7,
-                "user_ratings_total": 57837,
-                "price_level": null,
-                "price_range_start_inr": null,
-                "price_range_end_inr": null,
-                "business_status": "OPERATIONAL",
-                "types": [
-                  "hindu_temple",
-                  "place_of_worship",
-                  "tourist_attraction"
-                ],
-                "primary_type": null,
-                "provider_id": "ChIJBcAk0V2XyzsRjing1vqfQ1k",
-                "opens_today": null,
-                "closes_today": null,
-                "open_24h_today": false,
-                "phone": null,
-                "website": null
-              },
-              "category": "attraction",
-              "time_block_start": "08:00:00",
-              "time_block_end": "09:00:00",
-              "travel_to_next_minutes": 15,
-              "travel_mode": "driving",
-              "why_this_place": "A white marble temple above the lake. Shoes come off at the entrance and phones go into the free lockers, so it is an hour of actually looking. Go early, before the stone warms up underfoot.",
-              "est_cost_per_person_min_inr": null,
-              "est_cost_per_person_max_inr": null,
-              "price_source": null
-            },
-            {
-              "place": {
                 "name": "Minerva Coffee Shop",
                 "address": "3-6-199/1, Himayatnagar, Hyderabad 500029",
                 "lat": 17.4012,
@@ -367,14 +331,14 @@
               "price_source": null
             }
           ],
-          "total_duration_minutes": 255,
+          "total_duration_minutes": 180,
           "total_cost_estimate": "cheap",
           "est_total_per_person_min_inr": null,
           "est_total_per_person_max_inr": null,
           "weather_note": null,
           "closed_days": [
             {
-              "stop_index": 2,
+              "stop_index": 1,
               "place_id": "ChIJu9dj4oeXyzsRQaBpm0uTOzU",
               "day": "friday"
             }
@@ -382,7 +346,7 @@
           "audience_line": "For a date that starts early and is done soon after noon.",
           "created_by": null,
           "origin": "curated",
-          "narrative": "A date that's done soon after noon. Start early at Birla Mandir, white marble on a hill, and look out over Hussain Sagar before the day heats up. Come down to Himayatnagar for dosas and coffee at Minerva, long enough to sit and talk. Then Salar Jung, which opens at ten: wander the galleries without trying to see them all, but be at the musical clock before noon, when a little figure comes out to strike the hour and the whole hall stops to watch.",
+          "narrative": "A date that's done soon after noon. Start with dosas and coffee at Minerva in Himayatnagar, long enough to sit and talk. Then Salar Jung, which opens at ten: find the Veiled Rebecca, a veil carved out of white marble, and wander the galleries without trying to see them all, but be at the musical clock before noon, when a little figure comes out to strike the hour and the whole hall stops to watch.",
           "created_at": "2026-05-05T18:00:00"
         },
         {
@@ -1716,45 +1680,9 @@
         },
         {
           "id": "30000000-0000-4000-8000-000000000006",
-          "title": "Basavanagudi: Bull Temple to Butter Dosa",
+          "title": "Basavanagudi: Bugle Rock to Butter Dosa",
           "occasion": "family",
           "stops": [
-            {
-              "place": {
-                "name": "Bull Temple (Dodda Basavana Gudi)",
-                "address": "Bull Temple Road, Basavanagudi, Bengaluru 560004",
-                "lat": 12.942,
-                "lng": 77.5681,
-                "distance_meters": 0.0,
-                "rating": 4.7,
-                "user_ratings_total": 4668,
-                "price_level": null,
-                "price_range_start_inr": null,
-                "price_range_end_inr": null,
-                "business_status": "OPERATIONAL",
-                "types": [
-                  "hindu_temple",
-                  "place_of_worship",
-                  "tourist_attraction"
-                ],
-                "primary_type": null,
-                "provider_id": "ChIJX9XqWswVrjsRRH3ymQ8yCDQ",
-                "opens_today": null,
-                "closes_today": null,
-                "open_24h_today": false,
-                "phone": null,
-                "website": null
-              },
-              "category": "attraction",
-              "time_block_start": "07:45:00",
-              "time_block_end": "08:25:00",
-              "travel_to_next_minutes": 3,
-              "travel_mode": "walking",
-              "why_this_place": "One of the largest Nandi statues anywhere, in a temple small enough that children don't get restless. The Dodda Ganapathi shrine is right beside it — do both in one visit.",
-              "est_cost_per_person_min_inr": null,
-              "est_cost_per_person_max_inr": null,
-              "price_source": null
-            },
             {
               "place": {
                 "name": "Bugle Rock Park",
@@ -1781,7 +1709,7 @@
                 "website": null
               },
               "category": "attraction",
-              "time_block_start": "08:28:00",
+              "time_block_start": "08:30:00",
               "time_block_end": "09:15:00",
               "travel_to_next_minutes": 6,
               "travel_mode": "walking",
@@ -1827,14 +1755,14 @@
               "price_source": null
             }
           ],
-          "total_duration_minutes": 165,
+          "total_duration_minutes": 120,
           "total_cost_estimate": "cheap",
           "est_total_per_person_min_inr": null,
           "est_total_per_person_max_inr": null,
           "weather_note": null,
           "closed_days": [
             {
-              "stop_index": 2,
+              "stop_index": 1,
               "place_id": "ChIJNdCK6PIVrjsR3I4feeftf-0",
               "day": "friday"
             }
@@ -1842,7 +1770,7 @@
           "audience_line": "For families up early who'd rather walk than drive.",
           "created_by": null,
           "origin": "curated",
-          "narrative": "Old Bangalore in one easy morning, and nobody has to get in a car between stops. Start at the Bull Temple, where the Nandi is carved from a single enormous boulder and the kids will want to walk all the way around it. Bugle Rock is next door — ancient rock, big trees, room to run — and it shuts at ten, so go before breakfast, not after. Then walk down to Gandhi Bazaar for the reason half the city crosses town: Vidyarthi Bhavan's thick, crisp masala dosa, delivered by waiters carrying a stack of plates up one arm.",
+          "narrative": "Old Bangalore in one easy morning, and nobody has to get in a car between stops. Start at Bugle Rock: ancient rock, big trees, an old watchtower and room to run. Its morning hours end at ten, so go before breakfast, not after. Then walk down to Gandhi Bazaar for the reason half the city crosses town: Vidyarthi Bhavan's thick, crisp masala dosa, delivered by waiters carrying a stack of plates up one arm.",
           "created_at": "2026-05-05T18:00:00"
         }
       ]

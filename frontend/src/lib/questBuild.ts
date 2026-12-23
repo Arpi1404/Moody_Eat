@@ -3,6 +3,7 @@
 // client-side recomputes match what the generator would have produced.
 
 import type { PlaceItem } from '../api'
+import { chargesInRupees } from './country'
 import { tidyText } from './creatorText'
 import type {
   CostEstimate,
@@ -149,6 +150,7 @@ const DISTANCE_NOTES = [
   'just a short walk away',
   'an easy walk from the previous stop',
   'a quick ride from the previous stop',
+  'a longer ride from the previous stop',
 ]
 
 function withoutDistanceNote(stop: Stop): Stop {
@@ -188,6 +190,8 @@ function editedTotals(
 ): { min: number | null; max: number | null } {
   const priced = stops.filter((s) => s.est_cost_per_person_min_inr != null)
   const hadTotal = before.est_total_per_person_min_inr != null
+  // Rupees only: abroad, the page adds up the stops' own prices.
+  if (!stops.every((s) => chargesInRupees(s.place))) return { min: null, max: null }
   if (priced.length === 0 || (!hadTotal && priced.length < stops.length)) {
     return { min: null, max: null }
   }
@@ -404,6 +408,7 @@ const LEVEL_BANDS_INR: Record<number, [number, number]> = {
 }
 
 function estBand(place: PlaceItem): { min: number; max: number; source: string } | null {
+  if (!chargesInRupees(place)) return null
   if (place.price_range_start_inr != null || place.price_range_end_inr != null) {
     const lo = place.price_range_start_inr ?? place.price_range_end_inr!
     const hi = place.price_range_end_inr ?? place.price_range_start_inr!
@@ -438,6 +443,16 @@ function costTierFromTotal(midTotal: number | null): CostEstimate {
   if (midTotal <= 700) return 'cheap'
   if (midTotal <= 2000) return 'mid'
   return 'splurge'
+}
+
+/** Abroad there is no rupee total to go by, so the budget is the middle of the
+ * places' price levels. */
+function costTierFromLevels(places: PlaceItem[]): CostEstimate {
+  const levels = places.flatMap((place) => place.price_level ?? [])
+  if (levels.length === 0) return 'mid'
+  const middle = levels.reduce((sum, level) => sum + level, 0) / levels.length
+  if (middle < 1.5) return 'cheap'
+  return middle < 2.5 ? 'mid' : 'splurge'
 }
 
 export function buildCustomQuest(opts: {
@@ -486,7 +501,10 @@ export function buildCustomQuest(opts: {
   })
   const stops = rescheduleStops(initial)
 
-  const priced = stops.filter((s) => s.est_cost_per_person_min_inr != null)
+  const inRupees = places.every(chargesInRupees)
+  const priced = inRupees
+    ? stops.filter((s) => s.est_cost_per_person_min_inr != null)
+    : []
   const totalMin = priced.length
     ? priced.reduce((sum, s) => sum + (s.est_cost_per_person_min_inr ?? 0), 0)
     : null
@@ -517,7 +535,9 @@ export function buildCustomQuest(opts: {
     created_by: creator,
     origin: 'custom',
     total_duration_minutes: questDuration(stops),
-    total_cost_estimate: costTierFromTotal(midTotal),
+    total_cost_estimate: inRupees
+      ? costTierFromTotal(midTotal)
+      : costTierFromLevels(places),
     est_total_per_person_min_inr: totalMin,
     est_total_per_person_max_inr: totalMax,
     narrative:

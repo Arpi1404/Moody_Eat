@@ -1,0 +1,692 @@
+/* The Christmas look: a deep backdrop behind the home page's hero, with cream
+   and gold type over it. Switched in src/lib/season.ts. Screen only, so print
+   is as before; with the look off nothing here applies. */
+
+/* Shown only once SeasonDecor has found a hero to sit behind. */
+.season-scene {
+  display: none;
+}
+
+@media screen {
+  /* ── Tones ────────────────────────────────────────────────────────────── */
+
+  :root[data-season='christmas'][data-season-tone='pine'] {
+    --season-sky-1: #08281C;
+    --season-sky-2: #1D5139;
+    --season-ink: #FBF7F2;
+    --season-ink-soft: rgba(251, 247, 242, 0.82);
+    --season-gold: #F2C66D;
+    --season-cta: #CE3B2E;
+    --season-cta-hover: #B63226;
+    --season-cta-ink: #FFFFFF;
+    --season-glow-a: 242, 198, 109;
+    --season-glow-b: 206, 59, 46;
+    --season-forest: #0A2F21;
+  }
+
+  :root[data-season='christmas'][data-season-tone='berry'] {
+    --season-sky-1: #36090F;
+    --season-sky-2: #701A27;
+    --season-ink: #FBF7F2;
+    --season-ink-soft: rgba(251, 247, 242, 0.84);
+    --season-gold: #F5CE7B;
+    --season-cta: #F7EBD3;
+    --season-cta-hover: #FFFFFF;
+    --season-cta-ink: #4A0E17;
+    --season-glow-a: 245, 206, 123;
+    --season-glow-b: 255, 150, 120;
+    --season-forest: #3F0C15;
+  }
+
+  :root[data-season='christmas'][data-season-tone='cocoa'] {
+    --season-sky-1: #22110A;
+    --season-sky-2: #5E3421;
+    --season-ink: #FBF7F2;
+    --season-ink-soft: rgba(251, 247, 242, 0.84);
+    --season-gold: #F5CE7B;
+    --season-cta: #D23B2C;
+    --season-cta-hover: #B93024;
+    --season-cta-ink: #FFFFFF;
+    --season-glow-a: 245, 206, 123;
+    --season-glow-b: 255, 150, 90;
+    --season-forest: #361B10;
+  }
+
+  /* ── The scene ────────────────────────────────────────────────────────── */
+
+  /* z-index -1: above the cream of <html>, behind everything on the page. No
+     existing element gets a stacking context of its own, so sheets and bars
+     keep their order. */
+  :root[data-season='christmas'][data-season-scene='on'] .season-scene {
+    --season-edge: 40px;
+    --season-height: calc(var(--season-hero-bottom, max(100svh, 820px)) + var(--season-edge));
+    --season-fall: calc(var(--season-height) + 12px);
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: var(--season-height);
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    background: linear-gradient(180deg, var(--season-sky-1), var(--season-sky-2));
+  }
+
+  /* Block backgrounds would paint over the scene. <html> has the same cream. */
+  :root[data-season='christmas'][data-season-scene='on'] body,
+  :root[data-season='christmas'][data-season-scene='on'] .home-page {
+    background: transparent;
+  }
+
+  /* ── The hero's colours ───────────────────────────────────────────────── */
+
+  :root[data-season='christmas'][data-season-scene='on'] .home-hero {
+    --text-h: var(--season-ink);
+    --text: var(--season-ink-soft);
+    --accent: var(--season-gold);
+    --accent-ink: var(--season-gold);
+    --border: rgba(255, 255, 255, 0.28);
+  }
+
+  /* The white cards keep the site's own colours. */
+  :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-plan,
+  :root[data-season='christmas'][data-season-scene='on'] .home-hero .tour-nudge {
+    --text: #6B5D4F;
+    --text-h: #1F1A14;
+    --accent: #C7522A;
+    --accent-ink: #A8411D;
+    --border: #E8DFD3;
+    --surface: #FFFFFF;
+  }
+
+  :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-plan {
+    border-color: transparent;
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.32), 0 2px 6px rgba(0, 0, 0, 0.18);
+  }
+
+  @media (hover: hover) {
+    :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-plan--frame:hover {
+      box-shadow: 0 24px 54px rgba(0, 0, 0, 0.42), 0 3px 8px rgba(0, 0, 0, 0.22);
+    }
+  }
+
+  :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-plan--frame:has(.hero-plan-card:focus-visible) {
+    outline-color: var(--season-gold);
+  }
+
+  :root[data-season='christmas'][data-season-scene='on'] .home-hero .home-cta-primary {
+    background: var(--season-cta);
+    border-color: var(--season-cta);
+    color: var(--season-cta-ink);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+  }
+
+  @media (hover: hover) {
+    :root[data-season='christmas'][data-season-scene='on'] .home-hero .home-cta-primary:hover {
+      background: var(--season-cta-hover);
+      border-color: var(--season-cta-hover);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34);
+    }
+  }
+
+  :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-ctrl {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.3);
+    color: var(--season-ink);
+  }
+
+  @media (hover: hover) {
+    :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-ctrl:hover {
+      border-color: var(--season-gold);
+      color: var(--season-gold);
+    }
+  }
+
+  :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-dot-mark {
+    background: rgba(255, 255, 255, 0.34);
+  }
+
+  /* The top bar, only while the page is at the top. Scrolled, it is as always. */
+  :root[data-season='christmas'][data-season-scene='on'] .topnav:not(.topnav--scrolled) {
+    background: transparent;
+  }
+
+  :root[data-season='christmas'][data-season-scene='on'] .topnav:not(.topnav--scrolled) .topnav-logo-word {
+    color: var(--season-ink);
+  }
+
+  :root[data-season='christmas'][data-season-scene='on'] .topnav:not(.topnav--scrolled) .topnav-logo-word span {
+    color: var(--season-gold);
+  }
+
+  :root[data-season='christmas'][data-season-scene='on'] .topnav:not(.topnav--scrolled) .topnav-link {
+    color: var(--season-ink-soft);
+  }
+
+  :root[data-season='christmas'][data-season-scene='on'] .topnav:not(.topnav--scrolled) .topnav-link.active {
+    color: var(--season-ink);
+  }
+
+  @media (hover: hover) {
+    :root[data-season='christmas'][data-season-scene='on'] .topnav:not(.topnav--scrolled) .topnav-link:hover {
+      color: var(--season-ink);
+    }
+  }
+
+  :root[data-season='christmas'][data-season-scene='on'] .topnav:not(.topnav--scrolled) .topnav-link.active::after {
+    background: var(--season-gold);
+  }
+
+  /* The browser's own blue ring is faint on the dark sky. */
+  :root[data-season='christmas'][data-season-scene='on'] .topnav:not(.topnav--scrolled) a:focus-visible {
+    outline: 2px solid var(--season-gold);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+
+  /* ── Glow from above ──────────────────────────────────────────────────── */
+
+  :root[data-season='christmas'] .season-glow {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(70% 420px at 50% -80px, rgba(var(--season-glow-a), 0.3), transparent 70%),
+      radial-gradient(40% 300px at 8% -40px, rgba(var(--season-glow-b), 0.16), transparent 70%),
+      radial-gradient(40% 300px at 94% -60px, rgba(var(--season-glow-b), 0.14), transparent 70%),
+      radial-gradient(60% 380px at 30% 150px, rgba(255, 255, 255, 0.07), transparent 70%);
+  }
+
+  /* ── Moon, forest and sleigh ──────────────────────────────────────────── */
+
+  :root[data-season='christmas'] .season-moon {
+    position: absolute;
+    top: -8px;
+    right: -3px;
+    width: 96px;
+    height: 96px;
+    background: url('./assets/season/moon.svg?no-inline') center / contain no-repeat;
+  }
+
+  /* The art is only a shape: the tone gives it its colour. */
+  :root[data-season='christmas'] .season-forest {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 12px;
+    height: 74px;
+    opacity: 0.75;
+    background: var(--season-forest);
+    -webkit-mask: url('./assets/season/forest.svg?no-inline') center bottom / auto 100% repeat-x;
+    mask: url('./assets/season/forest.svg?no-inline') center bottom / auto 100% repeat-x;
+  }
+
+  :root[data-season='christmas'] .season-sleigh {
+    position: absolute;
+    left: 0;
+    top: 18px;
+    width: 112px;
+    aspect-ratio: 270 / 74;
+    opacity: 0.6;
+    background: url('./assets/season/sleigh.svg?no-inline') center / contain no-repeat;
+    animation: season-sleigh 26s linear 2s infinite both;
+  }
+
+  /* Across in the first third, then a long wait off screen. */
+  @keyframes season-sleigh {
+    0% { transform: translate3d(-260px, 46px, 0) rotate(-5deg); }
+    18% { transform: translate3d(48vw, 0, 0) rotate(-2deg); }
+    36%, 100% { transform: translate3d(calc(100vw + 40px), -34px, 0) rotate(-7deg); }
+  }
+
+  /* ── The tree: only where there is a column free beside the hero ─────── */
+
+  :root[data-season='christmas'] .season-tree {
+    display: none;
+  }
+
+  /* ── Fairy lights ─────────────────────────────────────────────────────── */
+
+  :root[data-season='christmas'] .season-lights {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 22px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 22'%3E%3Cpath d='M0 4Q20 16 40 4Q60 16 80 4Q100 16 120 4Q140 16 160 4' fill='none' stroke='%23FBF7F2' stroke-opacity='.22' stroke-width='1'/%3E%3C/svg%3E")
+      center top / 160px 22px repeat-x;
+  }
+
+  /* Two sets of lights, so neighbours twinkle in turn. */
+  :root[data-season='christmas'] .season-lights::before,
+  :root[data-season='christmas'] .season-lights::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-position: center top;
+    background-size: 160px 22px;
+    background-repeat: repeat-x;
+    animation: season-twinkle 4s ease-in-out infinite;
+  }
+
+  :root[data-season='christmas'] .season-lights::before {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 22'%3E%3Ccircle cx='20' cy='10' r='8.5' fill='%23F2C66D' fill-opacity='.18'/%3E%3Ccircle cx='20' cy='10' r='4.2' fill='%23F7D98F' fill-opacity='.55'/%3E%3Ccircle cx='20' cy='10' r='1.9' fill='%23FFF6DC'/%3E%3Ccircle cx='100' cy='10' r='8.5' fill='%23F2C66D' fill-opacity='.18'/%3E%3Ccircle cx='100' cy='10' r='4.2' fill='%23F7D98F' fill-opacity='.55'/%3E%3Ccircle cx='100' cy='10' r='1.9' fill='%23FFF6DC'/%3E%3C/svg%3E");
+  }
+
+  :root[data-season='christmas'] .season-lights::after {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 22'%3E%3Ccircle cx='60' cy='10' r='8.5' fill='%23F2C66D' fill-opacity='.18'/%3E%3Ccircle cx='60' cy='10' r='4.2' fill='%23F7D98F' fill-opacity='.55'/%3E%3Ccircle cx='60' cy='10' r='1.9' fill='%23FFF6DC'/%3E%3Ccircle cx='140' cy='10' r='8.5' fill='%23F2C66D' fill-opacity='.18'/%3E%3Ccircle cx='140' cy='10' r='4.2' fill='%23F7D98F' fill-opacity='.55'/%3E%3Ccircle cx='140' cy='10' r='1.9' fill='%23FFF6DC'/%3E%3C/svg%3E");
+    animation-delay: -2s;
+  }
+
+  @keyframes season-twinkle {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+  }
+
+  /* ── Snow ─────────────────────────────────────────────────────────────── */
+
+  :root[data-season='christmas'] .season-snow {
+    position: absolute;
+    inset: 0;
+  }
+
+  :root[data-season='christmas'] .season-flake {
+    position: absolute;
+    top: 0;
+    border-radius: 50%;
+    background: #fff;
+    opacity: var(--season-o, 0.7);
+    animation-name: season-fall;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+  }
+
+  :root[data-season='christmas'] .season-flake--near {
+    background: radial-gradient(circle, #fff 30%, rgba(255, 255, 255, 0) 70%);
+  }
+
+  @keyframes season-fall {
+    0% { transform: translate3d(0, -12px, 0); }
+    50% { transform: translate3d(var(--season-sway), calc(var(--season-fall, 120svh) / 2 - 6px), 0); }
+    100% { transform: translate3d(0, var(--season-fall, 120svh), 0); }
+  }
+
+  /* ── Snowdrift where the colour ends ──────────────────────────────────── */
+
+  :root[data-season='christmas'] .season-drift {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 34px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 100' preserveAspectRatio='none'%3E%3Cpath d='M0 37C80 35 140 7 235 7C355 7 425 57 530 57C635 57 690 40 780 40C860 40 890 56 955 56C1020 56 1042 18 1108 18C1155 18 1180 25 1200 30V100H0Z' fill='%23FFFFFF' fill-opacity='.92'/%3E%3Cpath d='M0 52C80 52 140 22 250 22C360 22 420 74 540 74C640 74 685 56 775 56C855 56 885 72 950 72C1020 72 1050 34 1120 34C1160 34 1180 42 1200 46V100H0Z' fill='%23FBF7F2'/%3E%3C/svg%3E")
+      center / 100% 100% no-repeat;
+  }
+
+  @media (min-width: 768px) {
+    :root[data-season='christmas'][data-season-scene='on'] .season-scene {
+      --season-edge: 60px;
+    }
+
+    /* Under the 64px top bar. */
+    :root[data-season='christmas'] .season-lights {
+      top: 64px;
+      height: 30px;
+      background-size: 200px 27.5px;
+    }
+
+    :root[data-season='christmas'] .season-lights::before,
+    :root[data-season='christmas'] .season-lights::after {
+      background-size: 200px 27.5px;
+    }
+
+    :root[data-season='christmas'] .season-drift {
+      height: 58px;
+    }
+  }
+
+  /* ── On the plan card ─────────────────────────────────────────────────── */
+
+  /* No z-index here: the reindeer's -1 has to reach past the carousel to sit
+     behind the white card and still in front of the scene. */
+  :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-carousel {
+    position: relative;
+  }
+
+  /* Settled snow along the top edge: two ends, and a middle that repeats and
+     overlaps each by 1px so there is no seam. */
+  :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-carousel::after {
+    content: '';
+    position: absolute;
+    top: -14px;
+    left: 6px;
+    right: 6px;
+    height: 26px;
+    z-index: 1;
+    padding: 0 39px;
+    box-sizing: border-box;
+    pointer-events: none;
+    background-size: 40px 26px, 40px 26px, 160px 26px;
+    background-image: url('./assets/season/snow-left.svg?no-inline'), url('./assets/season/snow-right.svg?no-inline'), url('./assets/season/snow-middle.svg?no-inline');
+    background-position: left top, right top, left top;
+    background-repeat: no-repeat, no-repeat, round no-repeat;
+    background-origin: border-box, border-box, content-box;
+    background-clip: border-box, border-box, content-box;
+    filter: drop-shadow(0 2px 2px rgba(20, 30, 40, 0.16));
+  }
+
+  /* The card lifts 2px under a pointer; its snow goes with it. */
+  @media (hover: hover) {
+    :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-carousel::after {
+      transition: transform 0.22s ease;
+    }
+
+    :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-carousel:has(.hero-plan--frame:hover)::after {
+      transform: translateY(-2px);
+    }
+  }
+
+  /* ── On the main button ───────────────────────────────────────────────── */
+
+  :root[data-season='christmas'][data-season-scene='on'] .home-hero .home-cta-primary {
+    position: relative;
+  }
+
+  :root[data-season='christmas'][data-season-scene='on'] .home-hero .home-cta-primary::before {
+    content: '';
+    position: absolute;
+    top: -8px;
+    left: 16px;
+    right: 16px;
+    height: 17px;
+    padding: 0 25px;
+    box-sizing: border-box;
+    pointer-events: none;
+    background-size: 26px 17px, 26px 17px, 104px 17px;
+    background-image: url('./assets/season/snow-left.svg?no-inline'), url('./assets/season/snow-right.svg?no-inline'), url('./assets/season/snow-middle.svg?no-inline');
+    background-position: left top, right top, left top;
+    background-repeat: no-repeat, no-repeat, round no-repeat;
+    background-origin: border-box, border-box, content-box;
+    background-clip: border-box, border-box, content-box;
+    filter: drop-shadow(0 2px 2px rgba(20, 30, 40, 0.16));
+  }
+
+  /* ── Santa caps, on every page ────────────────────────────────────────── */
+
+  :root[data-season='christmas'] .topnav-logo-mark,
+  :root[data-season='christmas'] .bottom-nav-fab {
+    position: relative;
+  }
+
+  :root[data-season='christmas'] .topnav-logo-mark::after,
+  :root[data-season='christmas'] .bottom-nav-fab::after {
+    content: '';
+    position: absolute;
+    aspect-ratio: 100 / 80;
+    background: url('./assets/season/santa-cap.svg?no-inline') center / contain no-repeat;
+    pointer-events: none;
+  }
+
+  :root[data-season='christmas'] .topnav-logo-mark::after {
+    top: -15px;
+    left: 5px;
+    width: 32px;
+    transform: rotate(16deg);
+  }
+
+  :root[data-season='christmas'] .bottom-nav-fab::after {
+    top: -9px;
+    left: 29px;
+    width: 34px;
+    transform: rotate(30deg);
+  }
+
+  /* ── Small touches ────────────────────────────────────────────────────── */
+
+  /* The carousel's timer as a candy cane. It slides in rather than stretching,
+     so the stripes keep their slant; the clock itself is as it was. */
+  :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-dot-fill {
+    background: repeating-linear-gradient(-45deg, #FFFFFF 0 4px, #DB3A30 4px 8px);
+  }
+
+  :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-dot-fill:not(.hero-dot-fill--full) {
+    animation-name: season-candy;
+  }
+
+  @keyframes season-candy {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(0); }
+  }
+
+  /* A ribbon across the corner: each occasion card is a wrapped present. The
+     tile clips it to its rounded corner. */
+  :root[data-season='christmas'] .occasion-tile::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 72px;
+    height: 72px;
+    z-index: 2;
+    background: url('./assets/season/bow.svg?no-inline') center / contain no-repeat;
+    pointer-events: none;
+  }
+
+  @media (min-width: 768px) {
+    :root[data-season='christmas'] .season-moon {
+      top: 44px;
+      right: 4px;
+      width: 170px;
+      height: 170px;
+    }
+
+    :root[data-season='christmas'] .season-forest {
+      height: 124px;
+    }
+
+    :root[data-season='christmas'] .season-sleigh {
+      top: 104px;
+      width: 210px;
+      opacity: 0.95;
+    }
+
+    /* The reindeer peeks over the card from behind it. */
+    :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-carousel::before {
+      content: '';
+      position: absolute;
+      right: 14px;
+      top: -104px;
+      width: 128px;
+      aspect-ratio: 150 / 140;
+      z-index: -1;
+      pointer-events: none;
+      background: url('./assets/season/reindeer.svg?no-inline') center / contain no-repeat;
+      animation: season-peek 18s ease-in-out 1.2s infinite both;
+    }
+  }
+
+  @keyframes season-peek {
+    0% { transform: translateY(112px); }
+    5% { transform: translateY(-4px); }
+    7% { transform: translateY(0); }
+    40% { transform: translateY(0) rotate(0); }
+    44% { transform: rotate(-5deg); }
+    50% { transform: rotate(4deg); }
+    55% { transform: rotate(0); }
+    88% { transform: translateY(0); }
+    94%, 100% { transform: translateY(112px); }
+  }
+
+  @keyframes season-moonride {
+    0% { transform: translate3d(-54px, 26px, 0); }
+    40%, 100% { transform: translate3d(58px, 8px, 0); }
+  }
+
+  @media (min-width: 1080px) {
+    /* Right of the 760px card, in the column it leaves empty. */
+    :root[data-season='christmas'] .season-moon {
+      left: calc(50% + 213px);
+      right: auto;
+      top: 45px;
+      width: 240px;
+      height: 240px;
+    }
+
+    :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-carousel::before {
+      right: 58px;
+    }
+
+    :root[data-season='christmas'] .season-tree {
+      display: block;
+      position: absolute;
+      left: calc(50% + 268px);
+      right: 0;
+      max-width: 560px;
+      bottom: 6px;
+      height: 600px;
+    }
+
+    :root[data-season='christmas'] .season-tree,
+    :root[data-season='christmas'] .season-tree::before,
+    :root[data-season='christmas'] .season-tree::after {
+      background-position: center bottom;
+      background-size: min(370px, 100%) auto;
+      background-repeat: no-repeat;
+    }
+
+    :root[data-season='christmas'] .season-tree {
+      background-image: url('./assets/season/tree.svg?no-inline');
+    }
+
+    :root[data-season='christmas'] .season-tree::before,
+    :root[data-season='christmas'] .season-tree::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      animation: season-twinkle 3.2s ease-in-out infinite;
+    }
+
+    :root[data-season='christmas'] .season-tree::before {
+      background-image: url('./assets/season/tree-lights-1.svg?no-inline');
+    }
+
+    :root[data-season='christmas'] .season-tree::after {
+      background-image: url('./assets/season/tree-lights-2.svg?no-inline');
+      animation-delay: -1.6s;
+    }
+  }
+
+  /* On a phone there is no room behind the card: a cap hangs on its corner. */
+  @media (max-width: 767px) {
+    :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-carousel::before {
+      content: '';
+      position: absolute;
+      top: -20px;
+      right: -18px;
+      width: 40px;
+      aspect-ratio: 100 / 80;
+      z-index: 2;
+      transform: rotate(12deg);
+      pointer-events: none;
+      background: url('./assets/season/santa-cap.svg?no-inline') center / contain no-repeat;
+    }
+
+    :root[data-season='christmas'] .occasion-tile::after {
+      width: 60px;
+      height: 60px;
+    }
+
+    /* Behind the headline the sleigh read as a smudge: on a phone a small dark
+       one crosses the moon instead. */
+    :root[data-season='christmas'] .season-sleigh {
+      display: none;
+    }
+
+    :root[data-season='christmas'] .season-moon-ride {
+      position: absolute;
+      inset: 24%;
+      border-radius: 50%;
+      overflow: hidden;
+    }
+
+    :root[data-season='christmas'] .season-moon-ride::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 46px;
+      height: 13px;
+      background: #5A3A1C;
+      -webkit-mask: url('./assets/season/sleigh.svg?no-inline') center / contain no-repeat;
+      mask: url('./assets/season/sleigh.svg?no-inline') center / contain no-repeat;
+      animation: season-moonride 14s linear 2s infinite both;
+    }
+
+    :root[data-season='christmas'] .season-flake:nth-child(n + 35) {
+      display: none;
+    }
+  }
+
+  /* The smallest phones: clear of the headline. */
+  @media (max-width: 349px) {
+    :root[data-season='christmas'] .season-moon {
+      width: 68px;
+      height: 68px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root[data-season='christmas'] .season-snow,
+    :root[data-season='christmas'] .season-sleigh {
+      display: none;
+    }
+
+    :root[data-season='christmas'] .season-lights::before,
+    :root[data-season='christmas'] .season-lights::after,
+    :root[data-season='christmas'] .season-tree::before,
+    :root[data-season='christmas'] .season-tree::after {
+      animation: none;
+    }
+  }
+
+  @media (max-width: 767px) and (prefers-reduced-motion: reduce) {
+    :root[data-season='christmas'] .season-moon-ride {
+      display: none;
+    }
+  }
+
+  /* The reindeer stays up and still. From 768px only: below that the same
+     pseudo-element is the cap, which keeps its tilt. */
+  @media (min-width: 768px) and (prefers-reduced-motion: reduce) {
+    :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-carousel::before {
+      animation: none;
+      transform: none;
+    }
+  }
+
+  /* Nobody is looking: scrolled past, or a panel is open over the page. The
+     second list is on its own, for browsers without :has(). */
+  :root[data-season='christmas'][data-season-rest] .season-scene *,
+  :root[data-season='christmas'][data-season-rest] .season-scene *::before,
+  :root[data-season='christmas'][data-season-rest] .season-scene *::after,
+  :root[data-season='christmas'][data-season-rest][data-season-scene='on'] .home-hero .hero-carousel::before {
+    animation-play-state: paused;
+  }
+
+  :root[data-season='christmas']:has(.sheet-overlay, .swap-sheet-overlay) .season-scene *,
+  :root[data-season='christmas']:has(.sheet-overlay, .swap-sheet-overlay) .season-scene *::before,
+  :root[data-season='christmas']:has(.sheet-overlay, .swap-sheet-overlay) .season-scene *::after,
+  :root[data-season='christmas'][data-season-scene='on']:has(.sheet-overlay, .swap-sheet-overlay) .home-hero .hero-carousel::before {
+    animation-play-state: paused;
+  }
+
+  /* High contrast brings its own two colours: no scenery behind the words. */
+  @media (forced-colors: active) {
+    :root[data-season='christmas'][data-season-scene='on'] .season-scene,
+    :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-carousel::before,
+    :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-carousel::after,
+    :root[data-season='christmas'][data-season-scene='on'] .home-hero .home-cta-primary::before {
+      display: none;
+    }
+  }
+}

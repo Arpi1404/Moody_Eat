@@ -40,7 +40,7 @@ import { QuestFeedback } from '../components/QuestFeedback'
 import { ErrorState, LoadingState } from '../components/states'
 import { track } from '../lib/analytics'
 import { backMode, backTarget } from '../lib/backMode'
-import { budgetLabel, formatInrEstimate } from '../lib/budget'
+import { budgetLabel, questPriceLabel } from '../lib/budget'
 import { drawCard } from '../lib/cardPicture'
 import { durationText } from '../lib/catalogue'
 import { closedNotice, indiaWeekday } from '../lib/closedDays'
@@ -303,7 +303,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   // Carried along when this entry is replaced by another quest, because the
   // entry before it is still the page the visitor came from.
   const cameFrom = { direct, from: state?.from, fromLabel: state?.fromLabel }
-  const { saveQuest, removeQuest, isQuestSaved } = useSavedQuests()
+  const { saveQuest, removeQuest, replaceSavedQuest, isQuestSaved } = useSavedQuests()
   const { addEntry } = useJournal()
   const [quest, setQuest] = useState<Quest | null>(null)
   const [title, setTitle] = useState('')
@@ -670,10 +670,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
     )
   }
 
-  const totalEstimateLabel = formatInrEstimate(
-    quest.est_total_per_person_min_inr,
-    quest.est_total_per_person_max_inr,
-  )
+  const totalEstimateLabel = questPriceLabel(quest)
 
   const daysNotice = closedNotice(quest, indiaWeekday())
 
@@ -798,6 +795,10 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       recordQuestPlaces(nextQuest)
       localStorage.setItem(`quest_${nextQuest.id}`, JSON.stringify(nextQuest))
       const handEdited = readEditedQuest(quest.id)
+      // A saved plan stays saved as what is on screen, so Saved (and a link
+      // shared from there) never opens the plan this one replaced.
+      const wasSaved = replaceSavedQuest(quest.id, nextQuest)
+      if (wasSaved) track('saved_quest_redrawn', { source: 'shuffle' })
       // Under an open panel the new plan takes the place of the panel's step,
       // and the last plan, not the page they came from, is one step back.
       const came = { ...cameFrom, direct: direct && !onPanelStep() }
@@ -807,7 +808,19 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       })
       // A new plan replaces this one on screen. Someone who had changed this
       // one by hand needs a way back to it.
-      if (handEdited) {
+      if (wasSaved) {
+        showToast('New plan drawn. Saved has this one now.', {
+          actionLabel: 'Undo',
+          onAction: () => {
+            replaceSavedQuest(nextQuest.id, wasSaved)
+            navigate(`/quest/${wasSaved.id}`, {
+              state: { quest: wasSaved, request: generationRequest, ...came },
+              replace: true,
+            })
+          },
+          durationMs: 8000,
+        })
+      } else if (handEdited) {
         showToast('New plan drawn.', {
           actionLabel: 'Back to my edit',
           onAction: () =>
@@ -876,6 +889,9 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       })
       recordQuestPlaces(nextQuest)
       localStorage.setItem(`quest_${nextQuest.id}`, JSON.stringify(nextQuest))
+      // As for a shuffle: Saved keeps up with the plan on screen.
+      const wasSaved = replaceSavedQuest(quest.id, nextQuest)
+      if (wasSaved) track('saved_quest_redrawn', { source: 'plan_change' })
       setChangePlanOpen(false)
       navigate(`/quest/${nextQuest.id}`, {
         state: {
@@ -891,16 +907,17 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
         },
         replace: onPanelStep(),
       })
-      showToast(
-        changed.includes('occasion')
-          ? `Here's your ${OCCASION_LABELS[nextRequest.occasion]} plan.`
-          : "Here's your new plan.",
-        {
-          actionLabel: 'Back to the last one',
-          onAction: () => navigate(onPanelStep() ? -2 : -1),
-          durationMs: 8000,
+      const fresh = changed.includes('occasion')
+        ? `Here's your ${OCCASION_LABELS[nextRequest.occasion]} plan.`
+        : "Here's your new plan."
+      showToast(wasSaved ? `${fresh} Saved has this one now.` : fresh, {
+        actionLabel: 'Back to the last one',
+        onAction: () => {
+          if (wasSaved) replaceSavedQuest(nextQuest.id, wasSaved)
+          navigate(onPanelStep() ? -2 : -1)
         },
-      )
+        durationMs: 8000,
+      })
     } catch (err) {
       if (run !== redrawRun.current) return
       // The server's own words when it gave any: at the limit it says how
@@ -1434,7 +1451,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
               <span
                 className={`qp-chip${totalEstimateLabel ? ' qp-chip--tier' : ''}`}
               >
-                {budgetLabel(quest.total_cost_estimate)}
+                {budgetLabel(quest)}
               </span>
               {totalEstimateLabel && (
                 <span className="qp-chip" title="Estimated spend per person">

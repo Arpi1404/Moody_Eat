@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { getApiBase } from '../api'
-import { budgetLabel, formatInrEstimate } from '../lib/budget'
+import { budgetLabel, questPriceLabel } from '../lib/budget'
 import { durationText } from '../lib/catalogue'
 import { OCCASION_LABELS as SHARED_OCCASION_LABELS } from '../lib/occasions'
 import { pictureDayLine } from '../lib/startTime'
@@ -169,11 +169,7 @@ export const ShareableQuestCard = forwardRef<HTMLDivElement, { quest: Quest }>(
       }
     }, [quest, dense])
     const denseClass = dense ? ' share-card--dense' : ''
-    const budget =
-      formatInrEstimate(
-        quest.est_total_per_person_min_inr,
-        quest.est_total_per_person_max_inr,
-      ) ?? budgetLabel(quest.total_cost_estimate)
+    const budget = questPriceLabel(quest) ?? budgetLabel(quest)
 
     return (
       <div ref={ref} className={`share-card${occasionClass}${denseClass}`} aria-hidden>

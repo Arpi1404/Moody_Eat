@@ -130,6 +130,7 @@ async def test_text_search_request_leans_to_the_area_and_asks_for_no_costlier_fi
         "places.internationalPhoneNumber",
         "places.websiteUri",
         # Pro.
+        "places.postalAddress.regionCode",
         "places.utcOffsetMinutes",
     }
     assert [(p.provider_id, p.name) for p in found] == [("ChIJabc", "Toit")]

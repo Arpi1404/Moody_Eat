@@ -64,6 +64,8 @@ _SEARCH_EXTRA_FIELDS: tuple[str, ...] = (
     "places.utcOffsetMinutes",
     "places.internationalPhoneNumber",
     "places.websiteUri",
+    # Pro, so no dearer either. Only its country code is read.
+    "places.postalAddress.regionCode",
 )
 _NEARBY_FIELD_MASK_NEW = ",".join(
     (
@@ -566,17 +568,32 @@ class GooglePlacesProvider(PlacesProvider):
         return _hours_for_weekday(_new_periods_to_legacy(periods), weekday)
 
     @staticmethod
-    def _inr_units(money: dict[str, Any] | None) -> int | None:
-        """Extract whole-rupee units from a google.type.Money object."""
+    def _money(money: dict[str, Any] | None) -> tuple[str, int] | None:
+        """(currency code, whole units) from a google.type.Money object."""
         if not money:
             return None
-        if str(money.get("currencyCode") or "") != "INR":
-            return None
+        currency = str(money.get("currencyCode") or "")
         units = money.get("units")
         try:
-            return int(units) if units is not None else None
+            return (currency, int(units)) if currency and units is not None else None
         except (TypeError, ValueError):
             return None
+
+    @classmethod
+    def _inr_units(cls, money: dict[str, Any] | None) -> int | None:
+        """Whole rupees, or None for a price in any other currency."""
+        found = cls._money(money)
+        return found[1] if found is not None and found[0] == "INR" else None
+
+    @classmethod
+    def _local_range(cls, price_range: dict[str, Any]) -> tuple[str, int, int | None] | None:
+        """The range of a place that does not charge in rupees."""
+        start = cls._money(price_range.get("startPrice"))
+        end = cls._money(price_range.get("endPrice"))
+        currency = (start or end or ("INR", 0))[0]
+        if currency == "INR" or (start and end and start[0] != end[0]):
+            return None
+        return currency, start[1] if start else 0, end[1] if end else None
 
     @classmethod
     def _raw_from_new_place(cls, item: dict[str, Any]) -> RawPlace:
@@ -591,6 +608,7 @@ class GooglePlacesProvider(PlacesProvider):
         price_range = item.get("priceRange") or {}
         start_inr = cls._inr_units(price_range.get("startPrice"))
         end_inr = cls._inr_units(price_range.get("endPrice"))
+        country = str((item.get("postalAddress") or {}).get("regionCode") or "")
         # Every search on this API asks for regularOpeningHours, so a place
         # without it is one Google lists no hours for: an empty tuple, not
         # None, and no separate lookup (Place Details reads the same record).
@@ -612,6 +630,8 @@ class GooglePlacesProvider(PlacesProvider):
             price_level=p_level,
             price_range_start_inr=start_inr,
             price_range_end_inr=end_inr,
+            price_range_local=cls._local_range(price_range),
+            country=country or None,
             primary_type=str(primary_type) if primary_type else None,
             opening_periods=periods,
             utc_offset_minutes=int(offset) if isinstance(offset, (int, float)) else None,

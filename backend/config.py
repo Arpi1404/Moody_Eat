@@ -23,6 +23,23 @@ class Settings(BaseSettings):
         default="", validation_alias="TEXT_MODEL_API_KEY", repr=False
     )
 
+    # A trial (HANDOFF item 35): the same text model is asked two things while
+    # a plan is built. Both are off unless set, and a slow or unusable answer
+    # leaves the plan as the rules made it.
+    # What the area is known for, by name; each name is confirmed on Google.
+    plan_ai_known_for: bool = Field(default=False, validation_alias="PLAN_AI_KNOWN_FOR")
+    # A read of the finished plan: keep, swap or drop each stop.
+    plan_ai_review: bool = Field(default=False, validation_alias="PLAN_AI_REVIEW")
+    # The most either question may add to the wait for a plan, in seconds.
+    plan_ai_timeout_seconds: float = Field(
+        default=4.0, ge=1.0, le=15.0, validation_alias="PLAN_AI_TIMEOUT_SECONDS"
+    )
+    # Two plain rules the trial's review showed were worth having, with no
+    # model in them (HANDOFF item 35): no film that would end after 23:00, and
+    # no stop more than 2 km from the one before it while a nearer place will
+    # do. Off unless set, so the plans stay as they were until it is.
+    plan_near_and_early: bool = Field(default=False, validation_alias="PLAN_NEAR_AND_EARLY")
+
     # Places API (New) carries priceLevel + priceRange (INR) which the legacy
     # Nearby Search almost never returns for Indian places. Set to false to
     # fall back to the legacy endpoint without a deploy (e.g. if the key does

@@ -98,10 +98,13 @@ def test_a_date_dinner_comes_from_the_intent_search_instead_of_the_type_search()
     assert "restaurant" not in provider.nearby
 
 
-def test_a_date_quest_makes_one_text_search_at_most() -> None:
+def test_a_date_quest_makes_one_text_search_for_its_meal_at_most() -> None:
     provider = IntentProvider(DATE_PLACES)
     _quest(provider, stops=4)
-    assert len(provider.texts) == 1
+    texts = [search["text"] for search in provider.texts]
+    assert len([text for text in texts if text != "beach"]) == 1
+    # And one for the beach, outside the cities that are far from any sea.
+    assert texts.count("beach") <= 1
 
 
 def test_too_few_usable_places_fall_back_to_the_type_search() -> None:

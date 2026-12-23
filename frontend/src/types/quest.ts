@@ -28,7 +28,9 @@ export interface Stop {
   why_this_place: string
   /** True when why_this_place is a note the quest's creator typed. */
   note_by_creator?: boolean | null
-  /** Estimated per-person spend at this stop in INR. null when no price signal. */
+  /** Estimated per-person spend at this stop in INR. null when no price signal.
+   * Quests abroad made before December 2026 carry one too, and it is wrong:
+   * show prices with stopPriceLabel (lib/budget.ts), which leaves it out. */
   est_cost_per_person_min_inr?: number | null
   est_cost_per_person_max_inr?: number | null
   /** 'google_price_range' | 'google_price_level' | 'heuristic'. null when unknown. */
@@ -91,7 +93,8 @@ export interface Quest {
   stops: Stop[]
   total_duration_minutes: number
   total_cost_estimate: CostEstimate
-  /** Sum of per-stop INR estimates. null when no stop had a price signal. */
+  /** Sum of per-stop INR estimates. null when no stop had a price signal, and
+   * abroad. Show it with questPriceLabel (lib/budget.ts). */
   est_total_per_person_min_inr?: number | null
   est_total_per_person_max_inr?: number | null
   /** Present when the rain forecast changed how the quest was planned. */

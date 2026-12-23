@@ -161,37 +161,20 @@ QUESTS: list[Quest] = [
         title="White Marble to Noon Clock",
         audience_line="For a date that starts early and is done soon after noon.",
         occasion=Occasion.date,
-        total_duration_minutes=255,
+        total_duration_minutes=180,
         total_cost_estimate=CostEstimate.cheap,
         narrative=(
-            "A date that's done soon after noon. Start early at Birla Mandir, white marble on a hill, and "
-            "look out over Hussain Sagar before the day heats up. Come down to Himayatnagar for dosas and "
-            "coffee at Minerva, long enough to sit and talk. Then Salar Jung, which opens at ten: wander "
-            "the galleries without trying to see them all, but be at the musical clock before noon, when "
-            "a little figure comes out to strike the hour and the whole hall stops to watch."
+            "A date that's done soon after noon. Start with dosas and coffee at Minerva in "
+            "Himayatnagar, long enough to sit and talk. Then Salar Jung, which opens at ten: find the "
+            "Veiled Rebecca, a veil carved out of white marble, and wander the galleries without "
+            "trying to see them all, but be at the musical clock before noon, when a little figure "
+            "comes out to strike the hour and the whole hall stops to watch."
         ),
         closed_days=[
-            ClosedDay(day="friday", stop_index=2),
+            ClosedDay(day="friday", stop_index=1),
         ],
         created_at=CREATED_AT,
         stops=[
-            stop(
-                place(
-                    "ChIJBcAk0V2XyzsRjing1vqfQ1k",
-                    "Birla Mandir",
-                    "Naubat Pahad, Khairtabad, Hyderabad 500004",
-                    17.4062,
-                    78.4691,
-                    4.7,
-                    ["hindu_temple", "place_of_worship", "tourist_attraction"],
-                    user_ratings_total=57837,
-                ),
-                StopCategory.attraction,
-                time(8, 0),
-                time(9, 0),
-                "A white marble temple above the lake. Shoes come off at the entrance and phones go into the free lockers, so it is an hour of actually looking. Go early, before the stone warms up underfoot.",
-                travel_to_next_minutes=15,
-            ),
             stop(
                 place(
                     "ChIJybdPGt2ZyzsRhnkXr9gvKcM",

@@ -206,7 +206,7 @@ CLOSED_DAYS = {
         ("monday", "Cubbon Park"),
         ("monday", "Champaca Bookstore"),
     ],
-    "Basavanagudi: Bull Temple to Butter Dosa": [("friday", "Vidyarthi Bhavan")],
+    "Basavanagudi: Bugle Rock to Butter Dosa": [("friday", "Vidyarthi Bhavan")],
     "Aravali Trails, Then Cameras": [("monday", "Museo Camera")],
     "White Marble to Noon Clock": [("friday", "Salar Jung Museum")],
     "Modern Art, Then a Long Lunch": [("monday", "National Gallery of Modern Art")],

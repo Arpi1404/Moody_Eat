@@ -45,9 +45,11 @@ from swap_log import record_swap
 from price_inference import CostBand, estimate_cost_band
 from quest_generator import (
     _DWELL,
+    _FILM_NOTE,
     _add_min,
     _popularity_cap,
     _score,
+    _split_near,
     _swap_kind,
     _travel_time,
     _why,
@@ -65,6 +67,7 @@ from quest_templates import (
     STROLL,
     TemplateStop,
     for_small_children,
+    is_place_of_worship,
 )
 from services.google_places import GooglePlacesProvider
 from services.nearby_places_service import NearbyPlacesService, map_provider_error
@@ -120,6 +123,8 @@ _BOOK_A_COURT = "call ahead to book a court"
 
 
 def _booking_note(places_type: str) -> str | None:
+    if places_type == "movie_theater":
+        return _FILM_NOTE
     return _BOOK_A_COURT if places_type == "sports_complex" else None
 
 
@@ -144,7 +149,9 @@ async def _search_around(
 
 
 def _not_in_quest(places: list[PlaceItem], quest: Quest) -> list[PlaceItem]:
-    """Places the quest does not already visit, matched by id or name and address."""
+    """Places the quest does not already visit, matched by id or name and
+    address. Never a place of worship, as in a generated plan: someone who
+    wants one adds it by name."""
     used_provider_ids = {s.place.provider_id for s in quest.stops if s.place.provider_id}
     used_place_keys = {(s.place.name.strip().casefold(), s.place.address.strip().casefold()) for s in quest.stops}
     return [
@@ -152,6 +159,7 @@ def _not_in_quest(places: list[PlaceItem], quest: Quest) -> list[PlaceItem]:
         for place in places
         if place.provider_id not in used_provider_ids
         and (place.name.strip().casefold(), place.address.strip().casefold()) not in used_place_keys
+        and not is_place_of_worship(place.name, place.primary_type, place.types)
     ]
 
 
@@ -177,7 +185,8 @@ def _best_first(
     places_type: str,
     wanted: TemplateStop | None,
 ) -> None:
-    """Sort places for one stop: the wanted kind first, then by score.
+    """Sort places for one stop: the wanted kind first, then the good ones
+    near `anchor`, walkable if any are, then by score.
 
     A search for `bar` also returns the restaurants that carry the tag, and
     "Dessert" searches bakeries, many of which only take cake orders. Nothing
@@ -198,6 +207,23 @@ def _best_first(
             place.distance_meters,
         )
     )
+    # Near ones first, but only among places of the same standing: a near place
+    # of the wrong kind still comes after every place of the right one.
+    right = [
+        p for p in places
+        if wanted is None or wanted.suits(p.name, p.primary_type, p.types)
+    ]
+    ordered: list[PlaceItem] = []
+    for group in (right, places[len(right):]):
+        near, far = _split_near(
+            group,
+            quest.total_cost_estimate,
+            anchor.lat,
+            anchor.lng,
+            popularity_cap=popularity_cap,
+        )
+        ordered += near + far
+    places[:] = ordered
 
 
 def _is_film(stop: Stop) -> bool:
@@ -733,7 +759,9 @@ async def search_places_by_name(
 
 @router.get("/api/places/photo")
 async def place_photo(
-    place_id: str = Query(min_length=1),
+    # It ends up in an address asked of Google with our key: see
+    # _PLACE_ID_PATTERN.
+    place_id: str = Query(pattern=_PLACE_ID_PATTERN),
     max_width: int = Query(default=800, ge=100, le=1600),
 ) -> Response:
     result = await fetch_place_photo(place_id, max_width)
@@ -743,7 +771,10 @@ async def place_photo(
     return Response(
         content=data,
         media_type=content_type,
-        headers={"Cache-Control": "public, max-age=3600"},
+        headers={
+            "Cache-Control": "public, max-age=3600",
+            "X-Content-Type-Options": "nosniff",
+        },
     )
 
 

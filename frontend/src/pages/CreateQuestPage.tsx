@@ -9,7 +9,8 @@ import {
 import { LocationInput } from '../components/LocationInput'
 import { PlaceLink } from '../components/PlaceLink'
 import { track } from '../lib/analytics'
-import { formatInrEstimate } from '../lib/budget'
+import { placePriceLabel } from '../lib/budget'
+import { distanceText } from '../lib/country'
 import { CREATOR_INTRO_MAX, CREATOR_NOTE_MAX, tidyText } from '../lib/creatorText'
 import {
   areaKey,
@@ -90,11 +91,6 @@ const SEARCH_CATEGORIES: { type: string; label: string }[] = [
   { type: 'sports_complex', label: 'Sports' },
 ]
 
-function distanceLabel(meters: number): string {
-  if (meters < 1000) return `${Math.round(meters)}m`
-  return `${(meters / 1000).toFixed(1)}km`
-}
-
 /** One search result with its Add button, from either kind of search. */
 function ResultCard({
   place,
@@ -110,10 +106,7 @@ function ResultCard({
   questFull: boolean
   onAdd: (place: PlaceItem) => void
 }) {
-  const priceLabel = formatInrEstimate(
-    place.price_range_start_inr,
-    place.price_range_end_inr,
-  )
+  const priceLabel = placePriceLabel(place)
   const spoken = address ? `${place.name}, ${address}` : place.name
   return (
     <li className="cq-result-card">
@@ -131,7 +124,7 @@ function ResultCard({
               {' · '}
             </>
           )}
-          {distanceLabel(place.distance_meters)}
+          {distanceText(place.distance_meters, place)}
           {priceLabel && <> · {priceLabel}</>}
         </p>
       </div>

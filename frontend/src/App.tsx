@@ -45,6 +45,7 @@ const MarketingCardsPage = import.meta.env.DEV
   : null
 import { BottomNav } from './components/BottomNav'
 import { Footer } from './components/Footer'
+import { SeasonDecor } from './components/SeasonDecor'
 import { TopNav } from './components/TopNav'
 import './App.css'
 
@@ -103,6 +104,7 @@ function App() {
     <BrowserRouter>
       <ScrollToTop />
       <TopNavGate />
+      <SeasonDecor />
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/create" element={<CreateQuestPage />} />

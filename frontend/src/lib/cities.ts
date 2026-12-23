@@ -48,15 +48,30 @@ function distanceKm(a: Coords, b: Coords): number {
   return 2 * 6371 * Math.asin(Math.sqrt(h))
 }
 
-/** The curated city this position is in or around, or null when it is
- * somewhere else. */
-export function nearestCity(pos: Coords): CityKey | null {
+// Within this, a visitor from another town is shown the closest city's quests
+// rather than the default: Jaipur and Chandigarh see Gurgaon, Chennai sees
+// Bangalore. Farther (abroad, say) it is the default.
+const SAME_REGION_KM = 1500
+
+function closestWithin(pos: Coords, maxKm: number): CityKey | null {
   let best: { key: CityKey; km: number } | null = null
   for (const city of CURATED_CITIES) {
     const km = distanceKm(pos, city)
-    if (km <= NEAR_KM && (!best || km < best.km)) best = { key: city.key, km }
+    if (km <= maxKm && (!best || km < best.km)) best = { key: city.key, km }
   }
   return best?.key ?? null
+}
+
+/** The curated city this position is in or around, or null when it is
+ * somewhere else. */
+export function nearestCity(pos: Coords): CityKey | null {
+  return closestWithin(pos, NEAR_KM)
+}
+
+/** The city to open on for a visitor at this position: the one they are in,
+ * else the closest in the same part of the world, else null. */
+export function cityToShowFirst(pos: Coords): CityKey | null {
+  return closestWithin(pos, SAME_REGION_KM)
 }
 
 // ── The visitor's own pick ────────────────────────────────────────────────────

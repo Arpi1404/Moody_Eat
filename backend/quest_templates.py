@@ -14,6 +14,7 @@ All values in places_types must be in ALLOWED_NEARBY_TYPES (models.py).
 """
 
 import re
+import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
@@ -196,6 +197,59 @@ _FOR_CHILDREN_RE = re.compile(
 )
 
 
+# ── Places a plan never suggests ──────────────────────────────────────────────
+# Temples, mosques, churches, gurdwaras and dargahs are not stops we pick for
+# anyone: religion is personal, and an outing planned by a machine is the wrong
+# place to bring it in. A person can still add one by name on the create page.
+_WORSHIP_TAGS = _WORSHIP | frozenset({"place_of_worship"})
+_WORSHIP_NAME_RE = re.compile(
+    r"\b(?:temple|mandir|masjid|mosque|church|cathedral|basilica|chapel|gurudwara|"
+    r"gurdwara|sahib|dargah|synagogue|monastery|iskcon|akshardham|devasthanam)\b",
+    re.IGNORECASE,
+)
+# A restaurant may carry such a word in its name ("Temple Street Cafe"), and is
+# not a place of worship for it.
+_FOOD_TAGS = frozenset({
+    "restaurant", "cafe", "bar", "bakery", "food", "meal_takeaway", "meal_delivery",
+    "coffee_shop", "pub", "night_club",
+})
+
+
+def is_place_of_worship(name: str, primary_type: str | None, types: Iterable[str] | None) -> bool:
+    """A temple, mosque, church or the like, by Google's tags or its name."""
+    tags = {t.casefold() for t in types or []} | {(primary_type or "").casefold()}
+    if tags & _WORSHIP_TAGS:
+        return True
+    return not tags & _FOOD_TAGS and bool(_WORSHIP_NAME_RE.search(name or ""))
+
+
+# National and international coffee, fast-food and dessert chains. They are
+# ranked a little lower than an independent place of the same standing, not
+# left out: in a thin area the chain is still the plan. One outlet of a chain looks like any
+# other, and a plan that reads like a list of them looks like a filter.
+_CHAIN_RE = re.compile(
+    r"^(?:the\s+)?(?:starbucks|cafe coffee day|ccd|costa coffee|tim hortons|barista|"
+    r"chaayos|chai point|dunkin|mccafe|mcdonalds|kfc|burger king|dominos|pizza hut|"
+    r"subway|taco bell|wendys|popeyes|wow momo|burger singh|la pinoz|wat a burger|"
+    r"faasos|behrouz|biryani by kilo|nandos|wingstop|sagar ratna|haldirams|"
+    r"bikanervala|baskin robbins|keventers|naturals? ice cream|theobroma|"
+    r"mad over donuts|krispy kreme|belgian waffle|frozen bottle|giani|haagen dazs|"
+    r"cold stone|nothing before coffee|chai sutta bar|mba chai wala|tea post|"
+    r"chocolate room|cream stone|ibaco|havmor|go 69 pizza|oven story|"
+    r"burger farm|chicago pizza)\b",
+)
+
+
+def is_big_chain(name: str) -> bool:
+    """Whether a name is one outlet of a national or international chain:
+    "Tim Hortons - Hauz Khas", "Café Coffee Day", "McDonald's"."""
+    plain = unicodedata.normalize("NFKD", (name or "").casefold())
+    plain = "".join(c for c in plain if not unicodedata.combining(c))
+    plain = re.sub(r"['’.!]", "", plain)
+    plain = re.sub(r"[^\w\s]", " ", plain)
+    return bool(_CHAIN_RE.match(" ".join(plain.split())))
+
+
 def for_small_children(name: str, types: list[str] | None) -> bool:
     """A soft play centre or kids' park, by its name or Google's tags.
 
@@ -208,6 +262,20 @@ def for_small_children(name: str, types: list[str] | None) -> bool:
     return bool(tags & {"indoor_playground", "childrens_camp"}) and "bowling_alley" not in tags
 
 
+# A hall that is hired for weddings, or a kitchen that only delivers, is
+# tagged `restaurant` too. Passed over while a place with tables exists.
+# Nor is the meal of a plan a burger counter in a mall: "McDonald's - Shipra
+# Mall" was a friends' dinner in Noida (22 Dec 2026), tagged `restaurant`.
+_NOT_A_TABLE_RE = re.compile(
+    r"\bbanquets?\b|\bcaterers?\b|\bcatering\b|\bcloud\s+kitchen\b"
+    r"|\bmc\s?donald['’]?s?\b|\bkfc\b|\bburger\s+king\b|\bdomino['’]?s\b"
+    r"|\bsubway\b|\bpizza\s+hut\b|\btaco\s+bell\b|\bwendy['’]?s\b|\bpopeyes\b"
+    r"|\bwow!?\s+momo\b|\bburger\s+singh\b|\bla\s+pino['’]?z\b"
+    r"|\bwat[\s-]a[\s-]burger\b|\bfaasos\b|\bbehrouz\b|\boven\s+story\b"
+    r"|\bburger\s+farm\b|\bgo\s+69\s+pizza\b",
+    re.IGNORECASE,
+)
+
 MEAL = TemplateStop(
     category=StopCategory.restaurant,
     # No "meal_takeaway" here: the quality filter deny-lists that type, so
@@ -215,12 +283,14 @@ MEAL = TemplateStop(
     places_types=("restaurant", "cafe"),
     role="meal",
     family=MEAL_FAMILY,
+    avoid_names=_NOT_A_TABLE_RE,
 )
 DINNER = TemplateStop(
     category=StopCategory.restaurant,
     places_types=("restaurant", "cafe"),
     role="meal",
     family=DINNER_FAMILY,
+    avoid_names=_NOT_A_TABLE_RE,
 )
 CAFE = TemplateStop(
     category=StopCategory.cafe,
@@ -256,24 +326,26 @@ NIGHTCAP = TemplateStop(
     role="drinks",
     family=NIGHTCAP_FAMILY,
 )
-# Outdoors when there is any; a sight or a gallery when there is not.
+# Outdoors when there is any; a sight or a gallery when there is not. The
+# beach comes first wherever there is one: in Juhu or Besant Nagar the walk is
+# on the sand, not in the nearest garden. (Inland the search is not made.)
 STROLL = TemplateStop(
     category=StopCategory.attraction,
-    places_types=("park", "tourist_attraction", "art_gallery", "museum"),
+    places_types=("beach", "park", "tourist_attraction", "art_gallery", "museum"),
     role="walk",
     family=SIGHT_FAMILY,
     avoid_names=_FOR_CHILDREN_RE,
 )
 SIGHT = TemplateStop(
     category=StopCategory.attraction,
-    places_types=("tourist_attraction", "park", "art_gallery", "museum"),
+    places_types=("beach", "tourist_attraction", "park", "art_gallery", "museum"),
     role="sight",
     family=SIGHT_FAMILY,
     avoid_names=_FOR_CHILDREN_RE,
 )
 SOLO_SIGHT = TemplateStop(
     category=StopCategory.attraction,
-    places_types=("tourist_attraction", "museum", "park"),
+    places_types=("beach", "tourist_attraction", "museum", "park"),
     role="sight",
     family=SIGHT_FAMILY,
     avoid_names=_FOR_CHILDREN_RE,
@@ -336,6 +408,7 @@ LATE_SHOW = TemplateStop(
 FAMILY_FUN = TemplateStop(
     category=StopCategory.activity,
     places_types=(
+        "beach",
         "park",
         "zoo",
         "aquarium",
@@ -348,7 +421,7 @@ FAMILY_FUN = TemplateStop(
 )
 FAMILY_MORE = TemplateStop(
     category=StopCategory.activity,
-    places_types=("park", "museum", "tourist_attraction", "shopping_mall"),
+    places_types=("beach", "park", "museum", "tourist_attraction", "shopping_mall"),
     role="activity",
     family=FAMILY_FUN_FAMILY,
 )
@@ -361,17 +434,41 @@ SWEET_PRIMARY_TYPES = _SWEET_TYPES | _COUNTER_TYPES
 # after _DAYLIGHT_LAST_START in quest_generator.py. And the open-air one that
 # is also kept out of the midday heat.
 DAYLIGHT_TYPES = frozenset({
-    "park", "tourist_attraction", "museum", "art_gallery", "zoo", "aquarium",
-    "amusement_park", "library",
+    "park", "beach", "tourist_attraction", "museum", "art_gallery", "zoo",
+    "aquarium", "amusement_park", "library",
 })
-OPEN_AIR_TYPES = frozenset({"park"})
+OPEN_AIR_TYPES = frozenset({"park", "beach"})
+# Kinds of place looked for in the area that was asked for and no farther:
+# the beach is the walk when it is here, and not worth a ride when it is not.
+AREA_ONLY_TYPES = frozenset({"beach"})
 # What a place mainly is when it is an open-air park or garden, whichever
 # search found it.
 OPEN_AIR_PRIMARY_TYPES = frozenset({
     "park", "city_park", "national_park", "state_park", "garden",
     "botanical_garden", "hiking_area", "picnic_ground", "playground",
-    "dog_park",
+    "dog_park", "beach",
 })
+
+# The searches a sight is looked for under.
+SIGHT_SEARCHES = frozenset({"tourist_attraction", "museum", "art_gallery"})
+
+
+def searched_under(primary_type: str | None) -> frozenset[str] | None:
+    """The search types that turn up a place of this kind, when it is open
+    ground or a sight; None for any other kind.
+
+    A place that reaches a stop by name, not by a search, is held to this: a
+    stop that is not looking for parks at its hour (after dark, in the heat,
+    in rain) does not take a lake, and one that is not looking for sights does
+    not take a monument.
+    """
+    primary = (primary_type or "").casefold()
+    if primary in _OUTDOORS:
+        return OPEN_AIR_TYPES
+    if primary in _CULTURE:
+        return SIGHT_SEARCHES
+    return None
+
 
 # Roles that involve eating or drinking. A plan has at most one "meal", and
 # the only food after it is dessert or drinks.
@@ -500,10 +597,12 @@ PLANS: dict[Occasion, dict[DayPart, DayPlan]] = {
             STROLL, QUIET, CAFE, DINNER,
             keep=(CAFE, STROLL, QUIET, DINNER),
         ),
-        # A late café or dessert place, dinner, a film, a bar: what is open.
-        # (It was a coffee, then a park, gallery or library at 20:40.)
+        # Dinner, something sweet, then the late show: what is open. The
+        # film comes after dessert because it runs two and a half hours, and
+        # few dessert places are still open when it ends. (It was a coffee,
+        # then a park, gallery or library at 20:40.)
         DayPart.night: _plan(
-            DINNER, LATE_SHOW, DESSERT, NIGHTCAP,
+            DINNER, DESSERT, LATE_SHOW, NIGHTCAP,
             keep=(DESSERT, DINNER, LATE_SHOW, NIGHTCAP),
         ),
     },
