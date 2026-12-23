@@ -9,7 +9,7 @@ const gift = await loadSource('lib/gift.ts')
 const { makeGiftUrl, decodeQuestFromUrl } = await loadSource('lib/questShare.ts')
 
 const {
-  cleanWrap, encodeWrap, decodeWrap, giftFromHash, giftWords, stopKind, noteIdeas,
+  cleanWrap, encodeWrap, decodeWrap, giftFromHash, giftHash, giftWords, stopKind, noteIdeas,
   defaultPaper, homeStrip, nameSize, giftMessage, replyMessage, isGiftPath,
 } = gift
 
@@ -87,6 +87,20 @@ test('the hash carries the wrap, and the plan when it must', () => {
   assert.deepEqual(giftFromHash(`#w=${w}`), { wrap: wrap(), questPayload: null })
   assert.equal(giftFromHash(`#w=${w}&q=dABC`).questPayload, 'dABC')
   assert.equal(giftFromHash('').wrap.to, '')
+})
+
+test('a surprise stays one when its link arrives damaged', () => {
+  const hash = giftHash(wrap({ surprise: true }))
+  assert.match(hash, /^#s=1&w=/)
+  assert.deepEqual(giftFromHash(hash).wrap, wrap({ surprise: true }))
+  // Cut short by a chat, at every length that still has the mark.
+  for (let end = '#s=1'.length; end < hash.length; end++) {
+    assert.equal(giftFromHash(hash.slice(0, end)).wrap.surprise, true, hash.slice(0, end))
+  }
+  // Any other present says nothing of the kind, whole or not.
+  const plain = giftHash(wrap())
+  assert.doesNotMatch(plain, /s=1/)
+  assert.equal(giftFromHash(plain.slice(0, 20)).wrap.surprise, false)
 })
 
 test('the eyebrow goes by the time of the first stop', () => {

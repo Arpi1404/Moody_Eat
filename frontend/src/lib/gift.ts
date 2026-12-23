@@ -87,12 +87,23 @@ export function decodeWrap(payload: string | null | undefined): GiftWrap {
   }
 }
 
-/** `#w=…`, with `&q=…` when the link carries the plan itself. */
+/** What goes after the "#" of a present's link: `w=…`, with `s=1` before it
+ * for a surprise. A chat can cut a long link short. The names are lost then,
+ * but the plan must stay hidden. */
+export function giftHash(wrap: GiftWrap): string {
+  return `#${wrap.surprise ? 's=1&' : ''}w=${encodeWrap(wrap)}`
+}
+
+/** What giftHash wrote, with `&q=…` when the link carries the plan itself. */
 export function giftFromHash(hash: string): { wrap: GiftWrap; questPayload: string | null } {
   const parts = hash.replace(/^#/, '').split('&')
   const value = (name: string) =>
     parts.find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1) || null
-  return { wrap: decodeWrap(value('w')), questPayload: value('q') }
+  const wrap = decodeWrap(value('w'))
+  return {
+    wrap: value('s') === '1' ? { ...wrap, surprise: true } : wrap,
+    questPayload: value('q'),
+  }
 }
 
 /** A place in the queue of things that rise out of the paper (gift.css). */

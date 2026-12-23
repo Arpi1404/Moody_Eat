@@ -1441,7 +1441,14 @@ reads lower than before. `quest_report_tapped` (short_id) and
 `creator_report_tapped` now count opening the report panel (before item 37
 they counted taps on the Instagram link), and `report_sent` (kind, reason;
 item 37) counts reports the server kept, never their words or what they
-point at. Pre-existing funnel
+point at. A present (item 38): `gift_band_tapped`, `gift_demo_unwrapped` and
+`gift_demo_for` (occasion) lead to one; `gift_wrap_opened` (source: plan, share
+or bar), `gift_tried` and `gift_sent` (method, paper, surprise, has_note,
+has_name) are the sender; `gift_unwrapped` (surprise), `gift_reply_tapped`,
+`gift_plan_opened` and `gift_make_own_tapped` are whoever got it. A sent one
+is also a `quest_shared` with share_method `gift_whatsapp` or `gift_copy`.
+`nye_for` (occasion; place: page or band; item 39) is a tap on New Year's Eve.
+Pre-existing funnel
 events unchanged.
 37. **Search for anything in Swap and Add (Dec 2026).** A box above the kinds
     takes a place name or a craving ("ramen"). Frontend only: it calls the
@@ -1460,6 +1467,58 @@ events unchanged.
       it or to Umami (`stop_search`: mode and result count only;
       `stop_swapped` and `stop_added` have kind `search`).
     - On phones the sheet now keeps one height and the kinds one scrolling line.
+38. **A plan as a present (Dec 2026).** Any plan can be wrapped, with a paper,
+    names and a note, and sent. Whoever gets it unwraps it on their phone.
+    `/gift` has one to try, `/g/<code>` is the real thing, and the home page
+    has a strip that leads to `/gift`. Frontend only: `lib/gift.ts`,
+    `components/gift/`, `pages/GiftPage.tsx`, `gift.css`.
+    - **The names and the note are only in the link, after the "#"**
+      (`giftHash`). A browser never sends that part to a server, and the
+      privacy page promises it. Do not move them, log them or put them in an
+      event. The plan is stored like any shared quest; when the store cannot
+      be reached the link is `/g/x` and carries the plan too.
+    - "Keep the places a surprise" hides them, it does not lock them: the
+      same code opens the plan at `/q/<code>`. The mark for it (`s=1`) comes
+      first in the link, so a link cut short by a chat still hides them.
+    - The chat preview gives nothing away and has no `og:url`
+      (`PAGE_PREVIEWS` in `api/quest-og.js`): that address would be the
+      present without its names.
+    - What was typed stays in the tab (`lib/giftStore.ts`), so Back, or
+      WhatsApp taking the page's place, does not lose it.
+    - **Open WhatsApp with `whatsAppFromTap` (`lib/whatsapp.ts`), never with
+      `window.open`.** Instagram and other apps show links in a small browser
+      of their own that may have no second window. Asking for one left a blank
+      page, for the ordinary Share as well. Checked in Safari's engine set up
+      that way, not inside Instagram itself.
+    - The Christmas words end after 25 December by themselves.
+39. **New Year's Eve (Dec 2026).** `/nye` asks who the night is for and opens
+    the planner filled in for 31 December. From 26 December the home page has
+    a band that does the same, in the place of the present's strip. Both end
+    once nothing is left to start that evening and come back next December
+    (`lib/newYearsEve.ts`).
+    - **A date or a friends plan from 18:30 on the 31st ends at a bar that is
+      open at midnight, and stays there until 00:15** (`_is_countdown`,
+      `_held_for_midnight`, `NEW_YEARS_EVE_PLANS`). The bar is filled last,
+      and what comes before it is over by 23:45, so a late start can have
+      fewer stops than were asked for. Family and solo plans are as usual.
+    - Only a place's usual weekly hours are known. So every plan for 24, 25,
+      31 December and 1 January says to call first, and one that ends before
+      midnight says that too (`lib/specialDays.ts`). Never promise more.
+    - Cost: the same searches, as long as a bar in the area is open at
+      midnight. If none is, a friends plan makes one more, for clubs. If there
+      is no bar at all, a two-stop date looks further out for one: 7 searches
+      in a test, and 4 on another night.
+    - A date usually starts at 17:30, which would be over by nine. On the 31st
+      its usual start is 20:00 (`usualStart` in `lib/planOptions.ts`); a time
+      somebody picked stays.
+    - **The planner goes 13 days ahead, not 6**, on every day of the year
+      (`PLAN_AHEAD_DAYS` in `backend/models.py` and `lib/startTime.ts`: change
+      both). Rain more than a week ahead is not used.
+    - The named days are in two places as well: `_NAMED_DAYS` in
+      `quest_generator.py` and `specialDay` in `lib/startTime.ts`.
+    - Any link can open the planner filled in:
+      `/?plan=friends&day=2026-12-31&time=20:00&stops=2` (`lib/planLink.ts`).
+      What it filled in is forgotten when the planner is closed.
 
 ---
 

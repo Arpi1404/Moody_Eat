@@ -140,6 +140,13 @@ const PAGE_PREVIEWS = {
   },
 }
 
+/** The names on a present are after the "#" of its link, which no server ever
+ * sees. A tag with the address would leave them out, and an app that opens
+ * the tag's address and not the link itself would lose them. */
+function dropAddress(html) {
+  return html.replace(/\s*<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/, '')
+}
+
 function injectPageTags(html, { title, description }, { url, image }) {
   const safeTitle = escapeHtml(title)
   const safeDesc = escapeHtml(description)
@@ -188,7 +195,7 @@ export default async function handler(req, res) {
       image: `${origin}/${preview.picture}`,
     })
     if (wrapped) {
-      html = addNoindex(html)
+      html = addNoindex(dropAddress(html))
       res.setHeader('X-Robots-Tag', 'noindex')
     }
     res.statusCode = 200

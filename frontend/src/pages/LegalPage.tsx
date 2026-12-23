@@ -167,7 +167,8 @@ export function PrivacyPage() {
       </p>
       <p>
         When you wrap a plan as a gift, the names and the note travel inside
-        the link itself. They are never sent to our server. The plan inside is
+        the link itself. They are never sent to our server. Your browser
+        remembers what you typed until you close the tab. The plan inside is
         stored like any shared quest, and anyone who has the link can open it.
       </p>
       <p>

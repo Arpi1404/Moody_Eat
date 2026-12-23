@@ -69,6 +69,7 @@ import {
 import { shareCardFontEmbedCss } from '../lib/shareFonts'
 import { onPhoneScreen, onTouchScreen } from '../lib/touch'
 import { narrativeAfterEdit } from '../lib/narrative'
+import { whatsAppFromTap } from '../lib/whatsapp'
 import { JournalSheet } from './JournalSheet'
 import { QuestCard } from './QuestCard'
 import { specialDayNote } from '../lib/specialDays'
@@ -347,7 +348,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   })
   const [sharePreviewUrl, setSharePreviewUrl] = useState<string | null>(null)
   // The way of sharing that is waiting for its link.
-  const [linking, setLinking] = useState<'copy' | 'more' | null>(null)
+  const [linking, setLinking] = useState<'whatsapp' | 'copy' | 'more' | null>(null)
   const shareRun = useRef(0)
   const shareCardRef = useRef<HTMLDivElement | null>(null)
   const gift = useGiftWrap()
@@ -1069,26 +1070,23 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   }
 
   const handleShareWhatsApp = async () => {
-    dropLink()
+    const whatsApp = whatsAppFromTap()
+    const run = ++shareRun.current
+    setLinking('whatsapp')
     const titledQuest = { ...quest, title: title.trim() || quest.title }
-    // Open the window synchronously inside the tap gesture: building the
-    // share URL now involves a network call (short-link store), and Safari
-    // blocks window.open after an await.
-    const popup = window.open('about:blank', '_blank')
-    if (popup) popup.opener = null
     const url = await makeQuestShareUrl(titledQuest)
-    const text = `${withoutLinks(titledQuest.title)} — here's the plan 👇\n${url}`
-    const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`
-    if (popup) {
-      popup.location.href = waUrl
-    } else {
-      window.open(waUrl, '_blank', 'noopener,noreferrer')
-    }
+    // Closed in the meantime: a change of mind. A window that is open already
+    // still gets its message.
+    const wanted = run === shareRun.current
+    if (!wanted && !whatsApp.ownWindow) return
+    if (wanted) setLinking(null)
     track('quest_shared', {
       quest_id: titledQuest.id,
       share_method: 'whatsapp',
     })
-    setShareMenuOpen(false)
+    whatsApp.send(`${withoutLinks(titledQuest.title)} — here's the plan 👇\n${url}`)
+    // Left open when WhatsApp takes the page's place (see lib/whatsapp.ts).
+    if (whatsApp.ownWindow && wanted) setShareMenuOpen(false)
   }
 
   // Making the link can take a few seconds. The row that was tapped says so,
@@ -1813,19 +1811,23 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                     type="button"
                     className="qp-share-option"
                     onClick={handleShareWhatsApp}
-                    disabled={sharing}
+                    disabled={sharing || linking === 'whatsapp'}
+                    aria-busy={linking === 'whatsapp'}
                   >
                     <span className="qp-share-option-icon qp-share-option-icon--wa">
                       <ChatIcon />
                     </span>
                     <span>
                       <span className="qp-share-option-title">
-                        Share on WhatsApp
+                        {linking === 'whatsapp' ? 'Getting the link...' : 'Share on WhatsApp'}
                       </span>
                       <span className="qp-share-option-subtitle">
                         Send the plan straight to the group.
                       </span>
                     </span>
+                    {linking === 'whatsapp' && (
+                      <span className="qp-action-spinner" aria-hidden />
+                    )}
                   </button>
                   <button
                     type="button"
