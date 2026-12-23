@@ -7,6 +7,27 @@ export function getApiBase(): string {
   return import.meta.env.VITE_API_BASE_URL ?? DEFAULT_BASE
 }
 
+// Shown when a request gets no answer. The browser only says "Failed to fetch"
+// (Chrome) or "Load failed" (Safari), and says it when our server is down too,
+// so these words have to be true of both.
+const NO_ANSWER =
+  "Couldn't reach MoodyEat. Check your connection and try again."
+
+/** `fetch`, except that a failed connection is an Error saying NO_ANSWER. A
+ * cancelled request still rejects with its own AbortError. */
+async function request(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    const res = await fetch(url, init)
+    // Wait for the whole reply. A connection lost halfway through it would
+    // otherwise fail later, in json(), in the browser's words again.
+    await res.clone().arrayBuffer()
+    return res
+  } catch (err) {
+    if (err instanceof TypeError) throw new Error(NO_ANSWER, { cause: err })
+    throw err
+  }
+}
+
 export async function generateQuest(payload: {
   /** Typed area, or "lat,lng" when the device's position is used. */
   location: string
@@ -30,7 +51,7 @@ export async function generateQuest(payload: {
   /** "HH:MM", 07:00–22:00, local to the place. Wins over day_part. */
   start_time?: string
 }): Promise<Quest> {
-  const res = await fetch(`${getApiBase()}/api/quest/generate`, {
+  const res = await request(`${getApiBase()}/api/quest/generate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -53,7 +74,7 @@ export async function generateQuest(payload: {
 
 /** Store a quest server-side for short-link sharing. Returns the short id. */
 export async function storeQuestForShare(quest: Quest): Promise<string> {
-  const res = await fetch(`${getApiBase()}/api/quest/store`, {
+  const res = await request(`${getApiBase()}/api/quest/store`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(quest),
@@ -70,7 +91,7 @@ export async function storeQuestForShare(quest: Quest): Promise<string> {
 
 /** Fetch a quest stored behind a /q/<shortId> share link. Counts a view. */
 export async function fetchStoredQuest(shortId: string): Promise<Quest> {
-  const res = await fetch(
+  const res = await request(
     `${getApiBase()}/api/quest/stored/${encodeURIComponent(shortId)}`,
   )
   if (!res.ok) {
@@ -87,7 +108,7 @@ export async function fetchStoredQuest(shortId: string): Promise<Quest> {
 
 export async function fetchCuratedQuests(city: string): Promise<Quest[]> {
   const params = new URLSearchParams({ city })
-  const res = await fetch(`${getApiBase()}/api/quests/curated?${params}`)
+  const res = await request(`${getApiBase()}/api/quests/curated?${params}`)
   if (!res.ok) {
     throw new Error('Could not load curated quests.')
   }
@@ -98,7 +119,7 @@ export async function fetchCuratedQuests(city: string): Promise<Quest[]> {
 /** One curated quest by id — lets a curated link open on a device that has
  * never seen the home page. */
 export async function fetchCuratedQuest(id: string): Promise<Quest> {
-  const res = await fetch(
+  const res = await request(
     `${getApiBase()}/api/quests/curated/${encodeURIComponent(id)}`,
   )
   if (!res.ok) throw new Error('Curated quest not found.')
@@ -118,7 +139,7 @@ async function fetchStopOptions(
   kind: StopKind | null,
 ): Promise<StopAlternative[]> {
   const query = kind ? `?kind=${kind}` : ''
-  const res = await fetch(
+  const res = await request(
     `${getApiBase()}/api/quest/${quest.id}/stop/${stopIndex}/${route}${query}`,
     {
       method: 'POST',
@@ -217,7 +238,7 @@ export async function searchNearbyPlaces(payload: {
   radius_meters: number
   limit: number
 }): Promise<NearbyPlacesResponse> {
-  const res = await fetch(`${getApiBase()}/api/places/nearby`, {
+  const res = await request(`${getApiBase()}/api/places/nearby`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -331,7 +352,7 @@ export async function fetchPlaceBlurbs(payload: {
     types?: string[] | null
   }[]
 }): Promise<Record<string, string>> {
-  const res = await fetch(`${getApiBase()}/api/places/blurbs`, {
+  const res = await request(`${getApiBase()}/api/places/blurbs`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
