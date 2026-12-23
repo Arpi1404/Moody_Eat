@@ -27,7 +27,7 @@ from services.weather_service import _window_max_probability
 # Fixed days, for the calendar arithmetic that is not validated.
 FRIDAY = date(2026, 11, 27)
 SATURDAY = FRIDAY + timedelta(days=1)
-# Days a request may name: within the coming week of whenever this runs.
+# Days a request may name: within the two weeks from whenever this runs.
 TODAY = datetime.utcnow().date()
 
 
@@ -231,7 +231,7 @@ def test_too_late_to_start_today_is_said_plainly(monkeypatch) -> None:
     ({"start_time": "06:30"}, "from 7 am"),
     ({"start_time": "22:30"}, "after 10 pm"),
     ({"start_time": "7pm"}, "pattern"),
-    ({"start_date": (datetime.utcnow() + timedelta(days=12)).date().isoformat()}, "next week"),
+    ({"start_date": (datetime.utcnow() + timedelta(days=20)).date().isoformat()}, "next two weeks"),
 ])
 def test_the_api_refuses_an_impossible_start_in_words(bad, message) -> None:
     body = {"location": "Somewhere", "occasion": "date", "cost_estimate": "mid", **bad}

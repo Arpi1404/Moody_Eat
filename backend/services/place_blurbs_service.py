@@ -575,10 +575,13 @@ def _intro_prompt(
     people: int,
     stops: Sequence[Mapping[str, Any]],
     day_part: str | None,
+    day_name: str | None = None,
 ) -> str:
     facts = [f"Occasion: {occasion}", f"Who is going: {_group(people)}"]
     if day_part:
         facts.append(f"Time of day: {day_part}")
+    if day_name:
+        facts.append(f"The day: {day_name}, which you may name once")
     area = _prompt_area(location)
     if area:
         facts.append(f"Area: {area}")
@@ -786,6 +789,7 @@ async def generate_quest_narrative(
     people: int,
     stop_summaries: Sequence[Mapping[str, Any]],
     day_part: str | None = None,
+    day_name: str | None = None,
 ) -> str:
     """Return the one to three sentences that open a quest.
 
@@ -797,6 +801,7 @@ async def generate_quest_narrative(
     fallback sentence.
     day_part: "morning" | "afternoon" | "evening" | "night" when known, so the
     text does not call a morning plan a night out.
+    day_name: "New Year's Eve" and the like, on the few days that have a name.
     Falls back to a heuristic string when no model is configured or its
     answer cannot be used.
     """
@@ -809,7 +814,9 @@ async def generate_quest_narrative(
     # gets its template sentence.
     status = None
     try:
-        prompt = _intro_prompt(location, occasion, people, stop_summaries, day_part)
+        prompt = _intro_prompt(
+            location, occasion, people, stop_summaries, day_part, day_name
+        )
         reply = await ask_model(
             model, prompt, NARRATIVE_MAX_TOKENS, NARRATIVE_TIMEOUT_SECONDS
         )

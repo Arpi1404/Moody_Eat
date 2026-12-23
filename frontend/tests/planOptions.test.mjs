@@ -118,7 +118,7 @@ test('a quest made on an earlier day starts from today', () => {
   assert.deepEqual(choiceFromRequest(nextDay, dateNight).start, { offset: 0, time: '19:00' })
   // A day further off than the planner offers is brought back inside it.
   const farOff = { ...dateNight, start_date: '2027-03-01' }
-  assert.equal(choiceFromRequest(now, farOff).start.offset, 6)
+  assert.equal(choiceFromRequest(now, farOff).start.offset, 13)
 })
 
 test('a request from before days and times existed still opens', () => {

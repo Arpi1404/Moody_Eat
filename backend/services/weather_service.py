@@ -49,8 +49,14 @@ OUTDOOR_TYPES = frozenset({"park", "beach", "zoo", "amusement_park"})
 _CACHE_TTL_S = 1800.0
 # A failure is asked again much sooner: it may be over in a moment.
 _FAILURE_TTL_S = 120.0
-# Eight days of forecast: today plus the week a quest can be planned for.
-_FORECAST_DAYS = 8
+# Two weeks of forecast: today plus the 13 days a quest can be planned for.
+# Open-Meteo counts up to two weeks at one place as one call, so no further.
+_FORECAST_DAYS = 14
+# How far ahead of the forecast's first day its rain is believed. A chance of
+# rain further out is a guess, and a guess must not move a plan indoors. The
+# temperature is used for every day: it only has to tell a hot midday from a
+# mild one.
+_RAIN_BELIEVED_DAYS = 7
 _cache: dict[tuple[float, float], tuple[float, dict | None]] = {}
 
 
@@ -76,6 +82,19 @@ def _window_max_probability(
         if start_hour <= hour < start_hour + window_hours:
             max_p = int(p) if max_p is None else max(max_p, int(p))
     return max_p
+
+
+def _too_far_ahead_for_rain(hourly: dict, on_date: date | None) -> bool:
+    """Whether `on_date` is further past the forecast's first day than its
+    rain is believed (_RAIN_BELIEVED_DAYS)."""
+    times = hourly.get("time") or []
+    if on_date is None or not times:
+        return False
+    try:
+        first = date.fromisoformat(str(times[0])[:10])
+    except ValueError:
+        return False
+    return (on_date - first).days > _RAIN_BELIEVED_DAYS
 
 
 def _reason(reply: httpx.Response) -> str:
@@ -173,11 +192,14 @@ async def rain_expected(
     """True/False when the forecast is conclusive, None when unknown.
 
     `on_date` is the outing's day in the place's own calendar (today when
-    None)."""
+    None). A day too far ahead for its rain to be believed is unknown."""
     data = await _forecast(lat, lng)
     if data is None:
         return None
-    max_p = _window_max_probability(data.get("hourly") or {}, start_hour, on_date=on_date)
+    hourly = data.get("hourly") or {}
+    if _too_far_ahead_for_rain(hourly, on_date):
+        return None
+    max_p = _window_max_probability(hourly, start_hour, on_date=on_date)
     result = None if max_p is None else max_p >= RAIN_PROB_THRESHOLD
     logger.info(
         "weather_check lat=%.1f lng=%.1f start_hour=%d max_precip_prob=%s rainy=%s",

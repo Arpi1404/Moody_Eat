@@ -61,6 +61,7 @@ import {
 } from '../lib/homeReturn'
 import { hasQuestHistory, markTourSeen, tourSeen } from '../lib/onboarding'
 import { onPanelStep } from '../lib/panelHistory'
+import { PLAN_LINK_PARAMS, readPlanLink } from '../lib/planLink'
 import { getRecentPlaceIds, recordQuestPlaces } from '../lib/questHistory'
 import '../App.css'
 
@@ -108,8 +109,6 @@ function wait(ms: number): Promise<void> {
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
-
-const PLAN_PARAM_KEYS = new Set<OccasionKey>(['date', 'friends', 'solo', 'family'])
 
 export function HomePage() {
   const navigate = useNavigate()
@@ -340,11 +339,14 @@ export function HomePage() {
     }
   }, [])
 
-  // Auto-open the occasion sheet when arriving with ?plan=<occasion>
+  // Auto-open the occasion sheet when arriving with ?plan=<occasion>, and with
+  // the day, time and stops the link gives, if any (see lib/planLink.ts).
   useEffect(() => {
-    const plan = searchParams.get('plan') as OccasionKey | null
-    if (plan && PLAN_PARAM_KEYS.has(plan)) {
-      setActiveOccasion(plan)
+    const link = readPlanLink(searchParams, new Date())
+    if (link) {
+      setActiveOccasion(link.occasion)
+      if (link.start) setStartChoice(link.start)
+      if (link.stopCount) setStopCount(link.stopCount)
       // ✦ on this page replaces the address; anything else came to the page.
       // In a new tab there is nothing before the page for Back to return to.
       setPlannerIsStep(
@@ -352,7 +354,7 @@ export function HomePage() {
       )
       setSubmitError(null)
       const next = new URLSearchParams(searchParams)
-      next.delete('plan')
+      PLAN_LINK_PARAMS.forEach((name) => next.delete(name))
       setSearchParams(next, { replace: true })
     }
   }, [navigationType, searchParams, setSearchParams])

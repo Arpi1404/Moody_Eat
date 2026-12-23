@@ -627,4 +627,15 @@ PLANS: dict[Occasion, dict[DayPart, DayPlan]] = {
     },
 }
 
+# New Year's Eve, from 18:30. The night ends at a bar, where midnight is, so a
+# two-stop date gives up its dessert for one and never its dinner. Every other
+# shape already ends that way: a friends night does at any length.
+NEW_YEARS_EVE_PLANS: dict[Occasion, DayPlan] = {
+    Occasion.date: _plan(
+        DINNER, DESSERT, NIGHT_PLAY, NIGHTCAP,
+        keep=(DINNER, NIGHTCAP, DESSERT, NIGHT_PLAY),
+    ),
+    Occasion.friends: PLANS[Occasion.friends][DayPart.night],
+}
+
 MAX_STOPS = 4

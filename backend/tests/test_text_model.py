@@ -995,3 +995,27 @@ def test_the_check_names_what_is_missing(settings, provider, capsys):
 
 def test_the_settings_do_not_print_the_key(settings):
     assert KEY not in repr(get_settings())
+
+
+# ── A day with a name ────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("day_name", [
+    "Christmas Eve", "Christmas Day", "Christmas Night", "New Year's Eve", "New Year's Day",
+])
+async def test_an_intro_may_name_the_day(settings, provider, day_name):
+    said = f"{GOOD} It is {day_name}."
+    provider.respond = lambda request: _answer(said)
+
+    out = await blurbs.generate_quest_narrative(
+        "Old Town", "friends", "mid", 4, STOPS, day_part="evening", day_name=day_name
+    )
+
+    assert out == said
+    prompt = blurbs._intro_prompt("Old Town", "friends", 4, STOPS, "evening", day_name)
+    assert f"The day: {day_name}, which you may name once" in prompt
+    assert "midnight" not in prompt
+
+
+def test_a_day_with_no_name_is_not_in_the_prompt():
+    assert "The day:" not in blurbs._intro_prompt("Old Town", "friends", 4, STOPS, "evening")

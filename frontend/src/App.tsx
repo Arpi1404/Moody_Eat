@@ -9,6 +9,7 @@ import {
 } from 'react-router-dom'
 import { startsAtTop } from './lib/backMode'
 import { pageShown } from './lib/panelHistory'
+import { newYearsEvePath } from './lib/planLink'
 import Landing from './pages/Landing'
 import { HomePage } from './pages/HomePage'
 import { CreateQuestPage } from './pages/CreateQuestPage'
@@ -78,6 +79,11 @@ function ScrollToTop() {
   return null
 }
 
+// The short address for a story: the planner, filled in for the night.
+function NewYearsEve() {
+  return <Navigate to={newYearsEvePath(new Date())} replace />
+}
+
 function TopNavGate() {
   const { pathname } = useLocation()
   const hide = HIDE_TOPNAV_PREFIXES.some((p) => pathname.startsWith(p))
@@ -131,6 +137,7 @@ function App() {
         />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/terms" element={<TermsPage />} />
+        <Route path="/nye" element={<NewYearsEve />} />
         <Route path="/explore" element={<Navigate to="/plan" replace />} />
         {ShareCardDevPreview && (
           <Route
