@@ -27,6 +27,7 @@ from models import (
     PlaceBlurbsRequest,
     PlaceBlurbsResponse,
     Quest,
+    ContentReport,
     QuestFeedback,
     QuestGenerationRequest,
     Stop,
@@ -41,6 +42,7 @@ from models import (
 )
 from quest_store import fetch_quest, store_quest
 from feedback_store import save_feedback
+from report_store import save_report
 from swap_log import record_swap
 from price_inference import CostBand, estimate_cost_band
 from quest_generator import (
@@ -421,6 +423,40 @@ async def save_quest_feedback(request: Request) -> Response:
         logger.warning("quest_feedback_failed err_type=%s", exc.__class__.__name__)
         raise HTTPException(
             status_code=503, detail={"message": "Could not save your feedback."}
+        ) from None
+    return Response(status_code=204)
+
+
+# A report is ids, a reason and up to 500 characters of text. Same ceiling as
+# feedback.
+_MAX_REPORT_BYTES = 8_000
+
+
+@router.post("/api/report", status_code=204)
+async def report_content(request: Request) -> Response:
+    """Keep a visitor's report of a shared quest or a creator page.
+
+    The page makes the report_id; posting it again replaces that report. The
+    team reads reports in the inbox and can take the quest or page down. See
+    report_store.py for what is stored: nothing about the sender.
+    """
+    body = await request.body()
+    if len(body) > _MAX_REPORT_BYTES:
+        raise HTTPException(status_code=413, detail={"message": "Report is too large."})
+    try:
+        report = ContentReport.model_validate_json(body)
+    except ValidationError:
+        # Not chained into the response or the log: the error text quotes the
+        # input, and the input can hold the visitor's message.
+        raise HTTPException(status_code=422, detail={"message": "Invalid report."}) from None
+
+    try:
+        await run_in_threadpool(save_report, report)
+    except Exception as exc:
+        # Only the class is logged: the message is the visitor's own words.
+        logger.warning("content_report_failed err_type=%s", exc.__class__.__name__)
+        raise HTTPException(
+            status_code=503, detail={"message": "Could not send your report."}
         ) from None
     return Response(status_code=204)
 
