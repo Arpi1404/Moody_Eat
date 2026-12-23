@@ -49,6 +49,8 @@ test('a present gives nothing away, and our server is not asked about it', async
     assert.equal(meta(body, 'og:description'), 'Tap to unwrap it.')
     assert.equal(meta(body, 'og:image'), 'https://site.test/og-gift.jpg')
     assert.equal(meta(body, 'twitter:image'), 'https://site.test/og-gift.jpg')
+    // The names are after the "#", which is not in any address we could name.
+    assert.equal(meta(body, 'og:url'), undefined)
     assert.equal(headers['X-Robots-Tag'], 'noindex')
     assert.match(body, /<meta name="robots" content="noindex" \/>/)
   }
@@ -63,6 +65,7 @@ test('/gift is an offer that search engines may list', async () => {
     'Plan it, wrap it, send it. They unwrap it on their phone.',
   )
   assert.equal(meta(body, 'og:image'), 'https://site.test/og-gift.jpg')
+  assert.equal(meta(body, 'og:url'), 'https://site.test/gift')
   assert.equal(headers['X-Robots-Tag'], undefined)
   assert.doesNotMatch(body, /noindex/)
 })
