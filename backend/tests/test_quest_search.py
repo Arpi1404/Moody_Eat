@@ -308,6 +308,21 @@ def test_common_types_still_expand_near_to_far() -> None:
     assert provider.searches == [("park", 3_000), ("park", 6_000), ("park", 10_000)]
 
 
+@pytest.mark.parametrize(("reach_m", "radii"), [
+    (2_400, [3_000]),
+    (3_000, [3_000]),
+    (3_900, [3_000, 6_000]),
+    (6_500, [3_000, 6_000, 10_000]),
+])
+def test_no_search_is_wider_than_the_place_could_be_away(reach_m, radii) -> None:
+    provider = RadiusRecordingProvider()
+    service = NearbyPlacesService(provider)
+
+    asyncio.run(_search_with_expansion(service, "Somewhere", "park", reach_m))
+
+    assert [radius for _, radius in provider.searches] == radii
+
+
 # ── Geocoding: one paid lookup per distinct query ─────────────────────────────
 
 def test_repeat_searches_for_one_location_geocode_once() -> None:

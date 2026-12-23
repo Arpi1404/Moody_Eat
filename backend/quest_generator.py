@@ -1711,6 +1711,7 @@ async def _fill_stop(
     others_wanted: int = 0,
     intent_memo: _IntentMemo | None = None,
     max_hop_m: float | None = None,
+    reach_m: float | None = None,
     films_end_by_min: int | None = None,
     prefer_open_at_midnight: bool = False,
 ) -> _CandidatePick | None:
@@ -1741,7 +1742,9 @@ async def _fill_stop(
     the sake of the first pass.
 
     After the first stop, a busy area whose search has nothing good within
-    walking distance is searched once more around the previous stop.
+    walking distance is searched once more around the previous stop. `reach_m`
+    is how far from the middle of the area a place can be and still be taken,
+    after the stop before it: no wider search is made than that.
 
     `prefer_open_at_midnight`: wherever a place would be picked, one of the
     same places that is open until midnight goes first. It chooses among what
@@ -1906,7 +1909,9 @@ async def _fill_stop(
             elif in_area:
                 candidates = await _search_in_area(service, req.location, place_type)
             else:
-                candidates = await _search_with_expansion(service, req.location, place_type)
+                candidates = await _search_with_expansion(
+                    service, req.location, place_type, reach_m
+                )
             candidates = _usable(candidates)
             if in_area:
                 candidates = [p for p in candidates if p.distance_meters <= _AREA_REACH_M]
@@ -2136,6 +2141,7 @@ async def _search_with_expansion(
     service: NearbyPlacesService,
     location: str,
     place_type: str,
+    reach_m: float | None = None,
 ) -> list[PlaceItem]:
     """Try increasing radii until we have at least a few strong candidates.
 
@@ -2144,6 +2150,9 @@ async def _search_with_expansion(
     strong-quality floor). If no tier yields a single strong candidate,
     returns []: the template fallback chain will try the next place_type
     rather than admitting weak picks.
+
+    `reach_m`: a place farther than this from the searched spot would not be
+    taken, so once a tier has looked that far the wider ones are not paid for.
     """
     if place_type in _SPARSE_PLACE_TYPES:
         widest = await _search_tier(service, location, place_type, _RADIUS_TIERS_M[-1])
@@ -2155,7 +2164,9 @@ async def _search_with_expansion(
             return []
 
     best_strong: list[PlaceItem] = []
-    for radius in _RADIUS_TIERS_M:
+    for nearer, radius in zip((0, *_RADIUS_TIERS_M), _RADIUS_TIERS_M):
+        if reach_m is not None and nearer >= reach_m:
+            break
         places = await _search_tier(service, location, place_type, radius)
         if not places:
             continue
@@ -2703,6 +2714,11 @@ async def assemble_quest(
         async def _fill(
             types: tuple[str, ...], avoid: frozenset[str], *, any_distance: bool = False
         ) -> _CandidatePick | None:
+            max_hop_m = _DROP_RIDE_M if keep_near and not any_distance else None
+            reach_m: float | None = None
+            if anchor is not None and prev_lat is not None and prev_lng is not None:
+                from_middle_m = haversine_m(anchor.lat, anchor.lng, prev_lat, prev_lng)
+                reach_m = from_middle_m + (max_hop_m or _MAX_HOP_OUT_M)
             return await _fill_stop(
                 tmpl,
                 types,
@@ -2723,7 +2739,8 @@ async def assemble_quest(
                 known=known_spots,
                 others_wanted=others_wanted,
                 intent_memo=intent_memo,
-                max_hop_m=_DROP_RIDE_M if keep_near and not any_distance else None,
+                max_hop_m=max_hop_m,
+                reach_m=reach_m,
                 # On New Year's Eve no film runs into midnight, or into the
                 # bar that comes before it.
                 films_end_by_min=(
