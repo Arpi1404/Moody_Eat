@@ -543,7 +543,16 @@ export function HomePage() {
     })
 
     try {
-      const [quest] = await Promise.all([generateQuest(request), wait(200)])
+      // One that fails at once, as with no signal, would only make the panel
+      // blink: the wait is seen before the form comes back.
+      const seen = wait(900)
+      const [quest] = await Promise.all([
+        generateQuest(request).catch(async (error) => {
+          await seen
+          throw error
+        }),
+        wait(200),
+      ])
       track('quest_generated', {
         occasion: activeOccasion,
         budget,

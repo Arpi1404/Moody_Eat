@@ -1437,6 +1437,8 @@ crawler preview function.
       (`QuestPage.tsx`).
     - **The form stays in the page, hidden.** A plan that fails brings it back
       filled in, at the same scroll place, with the reason above the button.
+      One that fails at once (no signal) is held for 0.9 seconds, or the
+      panel would only blink.
     - **A tap beside the panel does nothing during the wait.** More of the
       page shows then, and a stray tap would throw the plan away. The ✕,
       Back, Escape and pulling down still close it, and a plan that is ready
