@@ -16,7 +16,7 @@ const { code } = await transformWithEsbuild(await readFile(source, 'utf8'), sour
   loader: 'ts',
   format: 'esm',
 })
-const { areaKey, nameSearchAnchor } = await import(
+const { areaKey, areaShown, areaTyped, nameSearchAnchor } = await import(
   `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`
 )
 
@@ -68,4 +68,25 @@ test('a typed area is geocoded once, then sent as coordinates', () => {
   assert.deepEqual(nameSearchAnchor('Park Street, London', null, remembered).send, {
     area: 'Park Street, London',
   })
+})
+
+test('a position found by the 📍 button is shown in words', () => {
+  assert.equal(areaShown('17.41560, 78.43470'), 'Current location')
+  assert.equal(areaShown('Banjara Hills'), 'Banjara Hills')
+  assert.equal(areaShown(''), '')
+})
+
+test('typing over "Current location" starts a new area', () => {
+  const here = '17.41560, 78.43470'
+  assert.equal(areaTyped('Current locationB', here), 'B')
+  assert.equal(areaTyped('Current location b', here), 'b')
+  assert.equal(areaTyped('Current locatio', here), '')
+  assert.equal(areaTyped('', here), '')
+  assert.equal(areaTyped('Current ', here), '')
+  // Everything selected, then the first letter of a city.
+  assert.equal(areaTyped('C', here), 'C')
+  // Everything selected and replaced, or a suggestion picked.
+  assert.equal(areaTyped('Banjara Hills, Hyderabad', here), 'Banjara Hills, Hyderabad')
+  // Ordinary typing is left alone.
+  assert.equal(areaTyped('Current location cafe', 'Current location caf'), 'Current location cafe')
 })

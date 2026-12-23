@@ -51,7 +51,10 @@ test('cost is the rupee range per person when there is one, else the tier', () =
 
 test('durations and start times read plainly', () => {
   assert.equal(durationText(240), '4h')
-  assert.equal(durationText(210), '3.5h')
+  assert.equal(durationText(210), '3h 30m')
+  assert.equal(durationText(45), '45m')
+  // Times are whole minutes by the time they are read.
+  assert.equal(durationText(119.6), '2h')
   assert.equal(startText(quest('a', '18:00')), '6 pm')
   assert.equal(startText(quest('a', '16:30')), '4:30 pm')
   assert.equal(startText(quest('a', '07:05')), '7:05 am')
@@ -92,11 +95,11 @@ test('a card is read out in the order it is seen', () => {
   assert.equal(
     cardLabel(q, 'tuesday'),
     'Quest a. Date quest. For a date that wants a plan, not a queue. ' +
-      'Stops in order: Lake, then MTR. 3.5h, ₹ Cheap. Not on Mondays.',
+      'Stops in order: Lake, then MTR. 3h 30m, ₹ Cheap. Not on Mondays.',
   )
   assert.equal(
     cardLabel(q, 'monday', { withAudience: false, withStart: true }),
-    'Quest a. Date quest. Stops in order: Lake, then MTR. Starts 6 pm. 3.5h, ₹ Cheap. ' +
+    'Quest a. Date quest. Stops in order: Lake, then MTR. Starts 6 pm. 3h 30m, ₹ Cheap. ' +
       'MTR (Mavalli Tiffin Rooms) is closed today. Not on Mondays.',
   )
 })

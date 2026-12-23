@@ -137,9 +137,9 @@ export function PrivacyPage() {
 
       <h2>Sharing</h2>
       <p>
-        When you share a quest (on WhatsApp, by copying its link, or from the
-        story-card option), we may store a copy of it on our server and give it
-        a short link. The copy holds what the quest shows: its title, places,
+        When you share a quest (on WhatsApp, from your phone's share menu, by
+        copying its link, or from the story-card option), we may store a copy
+        of it on our server and give it a short link. The copy holds what the quest shows: its title, places,
         times and cost estimates, and anything you typed, including your "Made
         by" name, your intro and your notes on stops. We also keep how many
         times the link has been opened and when it was last opened. That count

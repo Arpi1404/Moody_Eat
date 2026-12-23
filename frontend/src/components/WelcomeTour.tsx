@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { SheetHandle } from './SheetControls'
 
 /** The small "New here?" card a first-time visitor sees on the home page.
  * It never blocks the page: the explainer only opens if they ask for it.
@@ -77,7 +78,10 @@ export function TourSheet({
         aria-modal="true"
         aria-labelledby="tour-title"
       >
-        <div className="swap-sheet-handle" aria-hidden />
+        <SheetHandle
+          className="swap-sheet-handle"
+          onClose={() => onClose(false)}
+        />
         <p className="swap-sheet-eyebrow">How it works</p>
         <div className="tour-step">
           <h2 id="tour-title" className="tour-step-title">

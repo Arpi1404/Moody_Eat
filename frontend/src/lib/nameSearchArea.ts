@@ -5,6 +5,23 @@
 /** What the 📍 button puts in the location field. */
 export const COORDINATES_RE = /^(-?\d+\.\d+),\s*(-?\d+\.\d+)$/
 
+const HERE = 'Current location'
+
+/** The field's words. The position itself is kept as the area, since that is
+ * what gets searched, but nobody reads their area as numbers. */
+export const areaShown = (area: string): string =>
+  COORDINATES_RE.test(area) ? HERE : area
+
+/** The area after typing. The first key over "Current location" starts a new
+ * one: nobody should have to clear our words first. */
+export function areaTyped(text: string, before: string): string {
+  if (!COORDINATES_RE.test(before)) return text
+  if (text.startsWith(HERE)) return text.slice(HERE.length).trimStart()
+  // Part of our words is left: some were deleted. One letter is not a rest of
+  // them but a new area begun over the top, like the C of a city.
+  return text.length > 1 && HERE.startsWith(text) ? '' : text
+}
+
 /** The server's answer for an area it geocoded. */
 export type ResolvedArea = { lat: number; lng: number; name: string }
 

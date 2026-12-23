@@ -24,6 +24,7 @@ import {
   StopsField,
   WhenField,
 } from '../components/PlanFields'
+import { SheetClose, SheetHandle } from '../components/SheetControls'
 import { EmptyState, ErrorState, LoadingState } from '../components/states'
 import { TourSheet, WelcomeNudge } from '../components/WelcomeTour'
 import { useBackCloses } from '../hooks/useBackCloses'
@@ -62,6 +63,7 @@ import {
 import { hasQuestHistory, markTourSeen, tourSeen } from '../lib/onboarding'
 import { onPanelStep } from '../lib/panelHistory'
 import { getRecentPlaceIds, recordQuestPlaces } from '../lib/questHistory'
+import { onTouchScreen } from '../lib/touch'
 import '../App.css'
 
 // ── Static data ───────────────────────────────────────────────────────────────
@@ -327,7 +329,7 @@ export function HomePage() {
       },
       () => {
         setGeoLoading(false)
-        setGeoError('Location access denied — type a city instead')
+        setGeoError("We can't see where you are. Type an area or city.")
       },
       { timeout: 8_000 },
     )
@@ -425,8 +427,15 @@ export function HomePage() {
       setPlannerIsStep(true)
       setSubmitError(null)
       if (!location) tryGeolocation()
-      // Focus the location input after the sheet animates in
-      setTimeout(() => locationInputRef.current?.focus(), 320)
+      // Once the sheet is in, the keyboard starts in the location box. On a
+      // phone that would pull the on-screen keyboard up over the form, so
+      // there only the sheet takes focus.
+      setTimeout(() => {
+        // A quick tap may already be in one of its boxes.
+        if (sheetRef.current?.contains(document.activeElement)) return
+        if (onTouchScreen()) sheetRef.current?.focus({ preventScroll: true })
+        else locationInputRef.current?.focus()
+      }, 320)
     },
     [location, tryGeolocation],
   )
@@ -839,24 +848,11 @@ export function HomePage() {
             role="dialog"
             aria-modal="true"
             aria-label={`Plan a quest: ${activeData.label}`}
-            className="sheet"
+            className="sheet sheet--foot"
+            tabIndex={-1}
           >
-            <div className="sheet-handle" aria-hidden />
-            <button
-              type="button"
-              className="sheet-close"
-              aria-label="Close"
-              onClick={closeSheet}
-            >
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
-                <path
-                  d="M3 3l8 8M11 3l-8 8"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </button>
+            <SheetHandle className="sheet-handle" onClose={closeSheet} />
+            <SheetClose onClose={closeSheet} />
 
             <div
               className="sheet-occasion-badge"
@@ -886,9 +882,9 @@ export function HomePage() {
                     onChange={(text) => {
                       setLocation(text)
                       setGeoCoords(null)
-                      // "Location access denied — type a city instead" has
-                      // done its job once they start typing.
+                      // Both were about the last try, or about not typing.
                       setGeoError(null)
+                      setSubmitError(null)
                     }}
                     onResolve={({ lat, lng }) =>
                       setGeoCoords({ lat, lng, source: 'picked' })
@@ -917,8 +913,9 @@ export function HomePage() {
                     )}
                   </button>
                 </div>
+                {/* Not an error: saying no to the location prompt is fine. */}
                 {geoError && (
-                  <p className="sheet-geo-status sheet-geo-status--error">
+                  <p className="sheet-geo-status" role="status">
                     {geoError}
                   </p>
                 )}
@@ -939,36 +936,34 @@ export function HomePage() {
                 onChange={setStopCount}
               />
 
-              {/* Submit */}
-              <button
-                type="submit"
-                className="sheet-submit"
-                disabled={submitting || !location.trim()}
-              >
-                {submitting ? (
-                  'Finding spots…'
-                ) : (
-                  <>
-                    Build my quest <span aria-hidden>✦</span>
-                  </>
+              {/* What happened, right above the button that tries again. On a
+                  phone this part stays on screen while the form scrolls. */}
+              <div className="sheet-foot">
+                {submitting && submitSlow && (
+                  <LoadingState message="Finding good spots near you..." />
                 )}
-              </button>
 
-              {submitting && submitSlow && (
-                <LoadingState message="Finding good spots near you..." />
-              )}
+                {submitError && (
+                  <ErrorState
+                    title="Could not plan that quest"
+                    description={submitError}
+                  />
+                )}
 
-              {submitError && (
-                <ErrorState
-                  title="Could not plan that quest"
-                  description={submitError}
-                  retryLabel="Try again"
-                  onRetry={() => {
-                    setSubmitError(null)
-                    sheetRef.current?.querySelector('form')?.requestSubmit()
-                  }}
-                />
-              )}
+                <button
+                  type="submit"
+                  className="sheet-submit"
+                  disabled={submitting || !location.trim()}
+                >
+                  {submitting ? (
+                    'Finding spots…'
+                  ) : (
+                    <>
+                      Build my quest <span aria-hidden>✦</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </form>
           </div>
         </>
