@@ -44,3 +44,13 @@ export function MoreIcon() {
     </svg>
   )
 }
+
+export function GiftIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden {...stroke}>
+      <rect x="4" y="11" width="16" height="9" rx="1.5" />
+      <path d="M3 7.5h18V11H3zM12 7.5V20" />
+      <path d="M12 7.5C10 3.5 6.5 4 7 6c.4 1.4 3 1.5 5 1.5Zm0 0c2-4 5.5-3.5 5-1.5-.4 1.4-3 1.5-5 1.5Z" />
+    </svg>
+  )
+}

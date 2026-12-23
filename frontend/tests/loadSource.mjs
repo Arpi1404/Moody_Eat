@@ -13,7 +13,8 @@ async function dataUrl(file) {
     const { code } = await transformWithEsbuild(
       await readFile(file, 'utf8'),
       fileURLToPath(file),
-      { loader: 'ts', format: 'esm' },
+      // No build settings under `node --test`: code sees an empty set of them.
+      { loader: 'ts', format: 'esm', define: { 'import.meta.env': '{}' } },
     )
     let linked = code
     for (const [statement, path] of code.matchAll(/from\s*["'](\.\.?\/[^"']+)["']/g)) {

@@ -1,8 +1,9 @@
-// Serves /quest/* and /q/* to link-preview crawlers (see vercel.json
+// Serves /quest/*, /q/*, /g/* and /gift to link-preview crawlers (see vercel.json
 // rewrites) with per-quest og tags injected into the static index.html.
 // Humans keep hitting the static SPA directly; only bot user agents land here.
 //
-// Two link generations:
+// Gift pages get fixed words and a picture (see GIFT_PREVIEWS). Two quest link
+// generations:
 //   /q/<shortId>  — quest lives in the backend store; fetch it (without
 //                   counting a view) and render title + stop names.
 //   /quest/<id>   — legacy fragment links; the quest never reaches the
@@ -118,6 +119,45 @@ export function addNoindex(html) {
   )
 }
 
+// A present must not give itself away in the chat it was sent in, so its
+// preview says nothing about the plan and asks our server nothing.
+const GIFT_PREVIEWS = {
+  wrapped: {
+    title: 'Someone wrapped you an evening',
+    description: 'Tap to unwrap it.',
+  },
+  offer: {
+    title: 'Forgot a present? Give them an evening.',
+    description: 'Plan it, wrap it, send it. They unwrap it on their phone.',
+  },
+}
+
+/** The names on a present are after the "#" of its link, which no server ever
+ * sees. A tag with the address would leave them out, and an app that opens
+ * the tag's address and not the link itself would lose them. */
+function dropAddress(html) {
+  return html.replace(/\s*<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/, '')
+}
+
+function injectGiftTags(html, { title, description }, { url, image }) {
+  const safeTitle = escapeHtml(title)
+  const safeDesc = escapeHtml(description)
+  html = html.replace(/<title>[^<]*<\/title>/, () => `<title>${safeTitle}</title>`)
+  for (const [attr, name, value] of [
+    ['property', 'og:title', safeTitle],
+    ['name', 'twitter:title', safeTitle],
+    ['name', 'description', safeDesc],
+    ['property', 'og:description', safeDesc],
+    ['name', 'twitter:description', safeDesc],
+    ['property', 'og:url', escapeHtml(url)],
+    ['property', 'og:image', escapeHtml(image)],
+    ['name', 'twitter:image', escapeHtml(image)],
+  ]) {
+    html = setMeta(html, attr, name, value)
+  }
+  return html
+}
+
 export default async function handler(req, res) {
   const proto = req.headers['x-forwarded-proto'] ?? 'https'
   const host = req.headers['x-forwarded-host'] ?? req.headers.host
@@ -138,7 +178,24 @@ export default async function handler(req, res) {
 
   const url = new URL(req.url, origin)
 
-  // Every page served from here is a quest preview.
+  const wrapped = url.pathname.startsWith('/g/')
+  if (wrapped || /^\/gift\/?$/.test(url.pathname)) {
+    html = injectGiftTags(html, GIFT_PREVIEWS[wrapped ? 'wrapped' : 'offer'], {
+      url: origin + url.pathname,
+      image: `${origin}/og-gift.jpg`,
+    })
+    if (wrapped) {
+      html = addNoindex(dropAddress(html))
+      res.setHeader('X-Robots-Tag', 'noindex')
+    }
+    res.statusCode = 200
+    res.setHeader('Content-Type', 'text/html; charset=utf-8')
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=86400')
+    res.end(html)
+    return
+  }
+
+  // Every other page served from here is a quest preview.
   html = addNoindex(html)
   res.setHeader('X-Robots-Tag', 'noindex')
   const isShortLink = url.pathname.startsWith('/q/')
