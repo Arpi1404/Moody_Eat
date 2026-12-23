@@ -49,9 +49,12 @@ from quest_generator import (
     _DWELL,
     _FILM_NOTE,
     _add_min,
+    _Calendar,
+    _minutes,
     _popularity_cap,
     _score,
     _split_near,
+    _stay_at_bar,
     _swap_kind,
     _travel_time,
     _why,
@@ -508,6 +511,9 @@ async def stop_alternatives(
     if original_dwell <= 0:
         original_dwell = _DWELL.get(original.category, 30)
     dwell = _swap_dwell(original, original_dwell, chosen_kind, category)
+    # A friends night, or New Year's Eve, stays on at the bar it ends at.
+    last_bar = next_stop is None and places_type == "bar"
+    calendar = _Calendar(payload.outing_date, _minutes(payload.stops[0].time_block_start))
 
     original_incoming_dist = (
         haversine_m(previous_stop.place.lat, previous_stop.place.lng, original.place.lat, original.place.lng)
@@ -539,7 +545,8 @@ async def stop_alternatives(
             if previous_stop is not None
             else original.time_block_start
         )
-        candidate_end = _add_min(candidate_start, dwell)
+        stay = _stay_at_bar(place, calendar, candidate_start, dwell) if last_bar else dwell
+        candidate_end = _add_min(candidate_start, stay)
 
         candidate_outgoing_dist = (
             haversine_m(place.lat, place.lng, next_stop.place.lat, next_stop.place.lng)
@@ -578,7 +585,7 @@ async def stop_alternatives(
                 delta=StopSwapDelta(
                     cost_change=cost_change,
                     time_change_minutes=round(
-                        (candidate_incoming_minutes + candidate_outgoing_minutes + dwell)
+                        (candidate_incoming_minutes + candidate_outgoing_minutes + stay)
                         - (original_incoming_minutes + original_outgoing_minutes + original_dwell)
                     ),
                     distance_change_meters=round(

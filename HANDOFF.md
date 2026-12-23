@@ -1519,6 +1519,57 @@ events unchanged.
     - Any link can open the planner filled in:
       `/?plan=friends&day=2026-12-31&time=20:00&stops=2` (`lib/planLink.ts`).
       What it filled in is forgotten when the planner is closed.
+42. **Fuller evenings (Dec 2026).** On 23 December the live site gave a
+    friends night that was over at 22:18, a park that was there only to pass
+    the time until dinner, after dark, and a splurge at ₹400 to ₹1,600 a
+    head. The changes are for a start from 17:00 on, or the evening and night
+    parts of the day. An earlier start gives the plan it gave before, stop for
+    stop. Tests: `backend/tests/test_full_evenings.py`.
+    - **Friends stay at their last bar for up to two hours, until 23:30 at
+      the latest**, and never past its closing time (`_held_late`). Of the
+      bars a search found, one that is open that late goes before one that is
+      not, so this costs no search. As on New Year's Eve the bar is filled
+      last, and a stop that makes up the number goes in before it, unless that
+      would make it too late for the bar. It is not held when its hours are
+      unknown, when it is a plain restaurant standing in for a bar, or when a
+      length in hours was asked for. A bar swapped in for it is stayed at as
+      long, or until that one shuts (`_stay_at_bar`, used in `routes.py`).
+    - **No park once it is dark**, for a date and for a family
+      (`DARK_EVENINGS`, `_openings_after_dark`). It is dark from 20 minutes
+      after sunset. When that would catch more than the last fifth of the
+      usual walk or park, a date begins with a coffee at 18:00, and a family
+      with games under a roof or, with none in the area, with dinner at 19:00.
+      In Delhi that is from late September to early March. The plan says why
+      it starts later than asked (`start_note`). A beach still comes first
+      while there is half an hour of light left and no rain. Sunset is worked
+      out from the day and the place (`_sunset_min`), not looked up. When the
+      forecast fails the place's clock is unknown, and the evening is as it was
+      before. So it is where too little is open to make an evening without the
+      park.
+    - **A splurge dinner is looked for by phrase, whoever it is for**
+      (`_SPLURGE_DINNER_QUERIES`; a date's always was), in place of the search
+      by type: the dear places of an area are not its busiest. A table is a
+      splurge when the middle of its price range is ₹1,300 a head or more
+      (`_is_splurge_table`; "expensive" where only a level is known, "fine
+      dining" where there is no price). A well rated one within 2 km goes
+      first, then one within 3, and one from a recent plan after those. A
+      shuffle draws from all of them. With none, the plan says so in front of
+      its intro, and its title, budget and reasons are not those of a splurge
+      (`_true_cost`).
+    - **No search is wider than a stop may go** (`reach_m`). A later stop has
+      to be within 2 km of the one before, or 5 when the plan would be short,
+      so looking 10 km out for it was paid for and thrown away. This holds at
+      any hour, and changes only what a shuffle has to draw from.
+    - Cost: on saved places an evening takes 9% fewer searches than before.
+      About one plan in 25 takes one more, or a few.
+    - Still to do: a solo evening begins in a dark park as before; where
+      nobody serves drinks, the friends' stop for drinks is a second
+      restaurant; and when the time chosen is already past, a plan before
+      17:00 can say that it starts at the next quarter hour and start later,
+      at lunch.
+    - `backend/.data/full-evenings-2026-12-24/` (outside git, on the owner's
+      Mac) compares two versions of the plan builder on 49,248 requests in a
+      minute, with no paid search.
 
 ---
 

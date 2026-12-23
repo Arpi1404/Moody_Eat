@@ -608,14 +608,14 @@ def test_a_stop_that_is_a_long_ride_gets_a_nearer_place_when_there_is_one(monkey
 
 def test_the_spare_stop_makes_up_for_one_with_nothing_nearer(monkeypatch, review_only) -> None:
     """Three stops were asked for. With no game nearer, the evening is
-    dinner, a drink and the coffee a longer evening would have had."""
+    dinner, the coffee a longer evening would have had, and a drink."""
     city = _night_out(far_bowling=True)
     city.pools["cafe"] = [FIRST_CAFE]
     _use(monkeypatch, Model(drop={"Pin Lane": "a long ride for a game"}))
 
     quest = _run(city, stops=3, start="19:00", occasion=Occasion.friends)
 
-    assert _names(quest) == ["Sea Kitchen", "Low Light", "Counter Coffee"]
+    assert _names(quest) == ["Sea Kitchen", "Counter Coffee", "Low Light"]
 
     # The same when the next game by the rules is a long ride too.
     city.pools["bowling_alley"].append(
@@ -623,7 +623,7 @@ def test_the_spare_stop_makes_up_for_one_with_nothing_nearer(monkeypatch, review
     )
     quest = _run(city, stops=3, start="19:00", occasion=Occasion.friends)
 
-    assert _names(quest) == ["Sea Kitchen", "Low Light", "Counter Coffee"]
+    assert _names(quest) == ["Sea Kitchen", "Counter Coffee", "Low Light"]
     assert quest.ai_notes == [
         "Review: left out Pin Lane (a long ride for a game). Nothing nearer could take its place.",
     ]
