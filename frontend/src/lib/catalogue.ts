@@ -11,6 +11,7 @@ import {
   notOnLine,
 } from './closedDays'
 import { OCCASION_LABELS } from './occasions'
+import { shownTimes, timeLabel, toMinutes } from './startTime'
 
 // ── Text ──────────────────────────────────────────────────────────────────────
 
@@ -21,6 +22,16 @@ export function durationText(minutes: number): string {
   const rest = total % 60
   if (hours === 0) return `${rest}m`
   return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`
+}
+
+/** How long a quest takes, by the times its stops show: "3h 25m". The stored
+ * length only when those cannot be read. */
+export function lengthText({ stops, total_duration_minutes: stored }: Quest): string {
+  const day = 24 * 60
+  const shown = stops.length
+    ? toMinutes(shownTimes(stops[stops.length - 1]).end) - toMinutes(shownTimes(stops[0]).start)
+    : 0
+  return durationText((shown + day) % day || Math.floor(stored / 5) * 5)
 }
 
 /** The price range per person when the quest has one, else its budget tier. */
@@ -42,12 +53,7 @@ export function stopNames(quest: Quest): string[] {
 
 /** "6 pm", "4:30 pm", or null when the quest has no readable start. */
 export function startText(quest: Quest): string | null {
-  const minutes = startMinute(quest)
-  if (minutes === null) return null
-  const hour = Math.floor(minutes / 60)
-  const rest = minutes % 60
-  const clock = `${hour % 12 || 12}${rest ? `:${String(rest).padStart(2, '0')}` : ''}`
-  return `${clock} ${hour < 12 ? 'am' : 'pm'}`
+  return startMinute(quest) === null ? null : timeLabel(shownTimes(quest.stops[0]).start)
 }
 
 /** The stop whose photo leads the quest: the one it names, else the first. */
@@ -80,7 +86,7 @@ export function cardLabel(
     withAudience ? quest.audience_line : null,
     `Stops in order: ${stopNames(quest).join(', then ')}`,
     when,
-    `${durationText(quest.total_duration_minutes)}, ${costText(quest)}`,
+    `${lengthText(quest)}, ${costText(quest)}`,
     shutToday,
     notOnLine(quest),
   ]

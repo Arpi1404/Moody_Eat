@@ -1,9 +1,9 @@
 import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { getApiBase } from '../api'
 import { budgetLabel, questPriceLabel } from '../lib/budget'
-import { durationText } from '../lib/catalogue'
+import { lengthText } from '../lib/catalogue'
 import { OCCASION_LABELS as SHARED_OCCASION_LABELS } from '../lib/occasions'
-import { pictureDayLine } from '../lib/startTime'
+import { pictureDayLine, shownTimes } from '../lib/startTime'
 import type { Quest, Stop, StopCategory } from '../types/quest'
 
 const OCCASION_LABELS: Record<string, string> = SHARED_OCCASION_LABELS
@@ -213,7 +213,7 @@ export const ShareableQuestCard = forwardRef<HTMLDivElement, { quest: Quest }>(
         <ol ref={routeRef} className="share-route">
           {quest.stops.map((stop, index) => {
             const last = index === quest.stops.length - 1
-            const clock = formatClock(stop.time_block_start)
+            const clock = formatClock(shownTimes(stop).start)
             const travel = travelLabel(stop)
             return (
               <li
@@ -247,9 +247,7 @@ export const ShareableQuestCard = forwardRef<HTMLDivElement, { quest: Quest }>(
           <div className="share-stats">
             <div className="share-stat">
               <span className="share-stat-label">Duration</span>
-              <span className="share-stat-value">
-                {durationText(quest.total_duration_minutes)}
-              </span>
+              <span className="share-stat-value">{lengthText(quest)}</span>
             </div>
             <span className="share-stat-divider" />
             <div className="share-stat">

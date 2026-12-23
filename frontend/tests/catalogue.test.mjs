@@ -12,12 +12,14 @@ const {
   durationText,
   heroQuests,
   leadStop,
+  lengthText,
   readyLine,
   shortStopName,
   startText,
   stopNames,
 } = await loadSource('lib/catalogue.ts')
 const { closedTodayLine, indiaWeekday } = await loadSource('lib/closedDays.ts')
+const { shownTimes } = await loadSource('lib/startTime.ts')
 
 // The real catalogue, as the API serves it.
 const snapshot = JSON.parse(
@@ -66,6 +68,23 @@ test('durations and start times read plainly', () => {
   assert.equal(startText(quest('a', '07:05')), '7:05 am')
   assert.equal(startText(quest('a', '12:00')), '12 pm')
   assert.equal(startText({ ...quest('a', '12:00'), stops: [] }), null)
+})
+
+test('the length is the one the times on show add up to', () => {
+  const planned = (...blocks) => ({
+    ...quest('a', '18:00'),
+    total_duration_minutes: 999,
+    stops: blocks.map(([start, end]) => ({ time_block_start: start, time_block_end: end })),
+  })
+  assert.equal(lengthText(planned(['17:30:00', '18:57:00'], ['19:00:00', '20:57:00'])), '3h 25m')
+  assert.equal(lengthText(planned(['17:32:00', '20:57:00'])), '3h 20m')
+  assert.equal(lengthText(planned(['21:00:00', '23:10:00'], ['23:20:00', '00:33:00'])), '3h 30m')
+  // Without readable times it is the stored length, in fives as well.
+  assert.equal(lengthText({ ...quest('a', '18:00'), total_duration_minutes: 207 }), '3h 25m')
+  assert.equal(lengthText({ ...quest('a', '18:00'), stops: [], total_duration_minutes: 60 }), '1h')
+  for (const q of snapshot.cities.flatMap((c) => c.quests)) {
+    assert.equal(lengthText(q), durationText(Math.floor(q.total_duration_minutes / 5) * 5), q.title)
+  }
 })
 
 test('a stop list drops a bracket that repeats the name, and nothing else', () => {
@@ -251,6 +270,10 @@ test('every real quest has what its card shows', () => {
   for (const q of snapshot.cities.flatMap((c) => c.quests)) {
     assert.ok(q.audience_line, q.title)
     assert.ok(startText(q), q.title)
+    // In fives, and each stop after the one before it.
+    const times = q.stops.flatMap((s) => Object.values(shownTimes(s)))
+    assert.ok(times.every((t) => /[05]$/.test(t)), q.title)
+    assert.deepEqual(times, [...times].sort(), q.title)
     assert.ok(leadStop(q), q.title)
     assert.ok(stopNames(q).length >= 2 && stopNames(q).length <= 4, q.title)
   }

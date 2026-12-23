@@ -2,7 +2,7 @@ import type { Quest } from '../types/quest'
 import { OCCASION_LABELS } from './occasions'
 import { storeQuestForShare } from '../api'
 import { base64UrlToBytes, bytesToBase64Url } from './base64url'
-import { durationText } from './catalogue'
+import { lengthText } from './catalogue'
 import { type GiftWrap, giftHash } from './gift'
 
 // Share links are short server-stored URLs (/q/<shortId>): the backend keeps
@@ -65,9 +65,8 @@ export async function readQuestFromLocationHash(): Promise<Quest | null> {
 const OCCASION_SHARE_LABELS: Record<string, string> = OCCASION_LABELS
 
 function shareDescription(quest: Quest): string {
-  const duration = durationText(quest.total_duration_minutes)
   const occasion = OCCASION_SHARE_LABELS[quest.occasion] ?? 'Quest'
-  return `${occasion} · ${quest.stops.length} stops · ${duration}`
+  return `${occasion} · ${quest.stops.length} stops · ${lengthText(quest)}`
 }
 
 /** Legacy share URL: the full quest in the #q= fragment (client-only), with

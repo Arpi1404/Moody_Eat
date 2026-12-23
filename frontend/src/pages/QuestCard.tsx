@@ -25,6 +25,7 @@ import {
   replaceStop,
   searchedOption,
 } from '../lib/questBuild'
+import { shownTimes } from '../lib/startTime'
 import { logSwap } from '../lib/swapLog'
 import { SwapSheet } from './SwapSheet'
 
@@ -198,6 +199,7 @@ function StopCard({
   /** Scroll to the hint when it appears (a replay the person asked for). */
   revealHint?: boolean
 }) {
+  const shown = shownTimes(stop)
   const priceEstimate = stopPriceLabel(stop)
   const call = phoneLink(stop.place.phone)
   const website = websiteLink(stop.place.website)
@@ -295,7 +297,7 @@ function StopCard({
         <div className="qp-stop-content">
           {/* Above the name, so when and where are read together. */}
           <p className="qp-stop-when">
-            {formatTime(stop.time_block_start)} – {formatTime(stop.time_block_end)}
+            {formatTime(shown.start)} – {formatTime(shown.end)}
           </p>
           <p className="qp-stop-name">
             <PlaceLink place={stop.place} surface="quest" />

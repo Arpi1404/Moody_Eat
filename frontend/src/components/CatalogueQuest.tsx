@@ -17,8 +17,8 @@ import {
   type HeroPick,
   cardLabel,
   costText,
-  durationText,
   leadStop,
+  lengthText,
   readyLine,
   stopNames,
 } from '../lib/catalogue'
@@ -119,9 +119,7 @@ export function QuestCardButton({
         )}
         <StopList quest={quest} />
         <span className="curated-quest-chips">
-          <span className="chip chip--accent">
-            {durationText(quest.total_duration_minutes)}
-          </span>
+          <span className="chip chip--accent">{lengthText(quest)}</span>
           <span className="chip chip--gold">{costText(quest)}</span>
         </span>
         <QuestDays quest={quest} today={today} />
@@ -473,7 +471,7 @@ export function HeroPlan({
             <StopList quest={quest} />
             <span className="hero-plan-foot">
               <span className="hero-plan-facts">
-                {durationText(quest.total_duration_minutes)} · {costText(quest)}
+                {lengthText(quest)} · {costText(quest)}
               </span>
               <span className="hero-plan-open">
                 See the plan <span aria-hidden>→</span>

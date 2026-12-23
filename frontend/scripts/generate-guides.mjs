@@ -96,6 +96,15 @@ const snapshot = JSON.parse(
   readFileSync(join(__dirname, 'curated-snapshot.json'), 'utf8'),
 )
 
+// Times in fives, as the app shows them: shownTimes in src/lib/startTime.ts.
+for (const stop of snapshot.cities.flatMap((c) => c.quests.flatMap((q) => q.stops))) {
+  for (const [key, round] of [['time_block_start', Math.ceil], ['time_block_end', Math.floor]]) {
+    const [h, m] = stop[key].split(':').map(Number)
+    const minutes = (round((h * 60 + m) / 5) * 5) % (24 * 60)
+    stop[key] = `${Math.floor(minutes / 60)}:${minutes % 60}`
+  }
+}
+
 function esc(s) {
   return String(s ?? '')
     .replaceAll('&', '&amp;')

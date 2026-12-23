@@ -47,7 +47,7 @@ import { track } from '../lib/analytics'
 import { backMode, backTarget } from '../lib/backMode'
 import { budgetLabel, questPriceLabel } from '../lib/budget'
 import { drawCard } from '../lib/cardPicture'
-import { durationText } from '../lib/catalogue'
+import { lengthText } from '../lib/catalogue'
 import { copyToClipboard } from '../lib/clipboard'
 import { closedNotice, indiaWeekday } from '../lib/closedDays'
 import { addMyQuest, CreatorError, isDeadKey } from '../lib/creatorApi'
@@ -128,7 +128,7 @@ function makeQuestTextSummary(quest: Quest, url: string): string {
     )
     .join('\n')
 
-  return `${withoutLinks(quest.title)}\n${quest.occasion} quest · ${quest.total_duration_minutes} min\n\n${stops}\n\nPlan yours at ${url}`
+  return `${withoutLinks(quest.title)}\n${quest.occasion} quest · ${lengthText(quest)}\n\n${stops}\n\nPlan yours at ${url}`
 }
 
 function nextPaint(): Promise<void> {
@@ -1445,9 +1445,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                   {dayLabel}
                 </span>
               )}
-              <span className="qp-chip">
-                {durationText(quest.total_duration_minutes)}
-              </span>
+              <span className="qp-chip">{lengthText(quest)}</span>
               {/* On a phone the line has room for one price: the estimate. */}
               {!fromGift && (
                 <span
