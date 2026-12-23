@@ -3,7 +3,7 @@ import { OCCASION_LABELS } from './occasions'
 import { storeQuestForShare } from '../api'
 import { base64UrlToBytes, bytesToBase64Url } from './base64url'
 import { durationText } from './catalogue'
-import { type GiftWrap, encodeWrap } from './gift'
+import { type GiftWrap, giftHash } from './gift'
 
 // Share links are short server-stored URLs (/q/<shortId>): the backend keeps
 // the quest in SQLite, counts views, and gives crawlers real OG previews.
@@ -102,10 +102,10 @@ export async function makeQuestShareUrl(quest: Quest): Promise<string> {
  * plan itself travels in the link too when the store cannot be reached. */
 export async function makeGiftUrl(quest: Quest, wrap: GiftWrap): Promise<string> {
   const origin = window.location.origin
-  const tag = `#w=${encodeWrap(wrap)}`
+  const words = giftHash(wrap)
   try {
-    return `${origin}/g/${await storeQuestForShare(quest)}${tag}`
+    return `${origin}/g/${await storeQuestForShare(quest)}${words}`
   } catch {
-    return `${origin}/g/x${tag}&q=${await encodeQuestForUrl(quest)}`
+    return `${origin}/g/x${words}&q=${await encodeQuestForUrl(quest)}`
   }
 }
