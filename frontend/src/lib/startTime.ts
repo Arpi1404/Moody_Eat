@@ -163,16 +163,39 @@ export function keepStartValid(now: Date, start: Start): Start {
   return { offset: start.offset + 1, time: start.time }
 }
 
-/** What a quest page calls the outing's day: "Today", "Tomorrow", otherwise
- * "Thu 3 Dec". `iso` is "YYYY-MM-DD"; null for anything else. */
-export function questDayLabel(iso: string | null | undefined, now: Date): string | null {
+function outingDay(iso: string | null | undefined): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? '')
   if (!match) return null
   const day = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
-  if (Number.isNaN(day.getTime())) return null
+  return Number.isNaN(day.getTime()) ? null : day
+}
+
+const writtenDay = (day: Date) =>
+  `${WEEKDAYS[day.getDay()]} ${day.getDate()} ${MONTHS[day.getMonth()]}`
+
+/** What a quest page calls the outing's day: "Today", "Tomorrow", otherwise
+ * "Thu 3 Dec". `iso` is "YYYY-MM-DD"; null for anything else. */
+export function questDayLabel(iso: string | null | undefined, now: Date): string | null {
+  const day = outingDay(iso)
+  if (!day) return null
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   const offset = Math.round((day.getTime() - today.getTime()) / 86_400_000)
   if (offset === 0) return 'Today'
   if (offset === 1) return 'Tomorrow'
-  return `${WEEKDAYS[day.getDay()]} ${day.getDate()} ${MONTHS[day.getMonth()]}`
+  return writtenDay(day)
+}
+
+/** The line over the title in the picture people post. It is looked at on
+ * other days too, so any day but today is written out. `start` is the first
+ * stop's clock time, "17:30" or "17:30:00". */
+export function pictureDayLine(
+  iso: string | null | undefined,
+  start: string | undefined,
+  now: Date,
+): string {
+  const day = outingDay(iso)
+  if (day && questDayLabel(iso, now) !== 'Today') {
+    return `Food quest · ${writtenDay(day)}`
+  }
+  return start && start < '17:00' ? "Today's food quest" : "Tonight's food quest"
 }

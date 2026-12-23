@@ -42,11 +42,13 @@ async function fetchStoredQuestMeta(shortId) {
     const names = quest.stops
       .map((stop) => stop?.place?.name)
       .filter((name) => typeof name === 'string' && name)
-    const hours = Number(quest.total_duration_minutes) / 60
-    const duration = Number.isFinite(hours)
-      ? Number.isInteger(hours)
-        ? `${hours}h`
-        : `${hours.toFixed(1)}h`
+    // The same words as durationText in src/lib/catalogue.ts.
+    const minutes = Math.round(Number(quest.total_duration_minutes))
+    const duration = Number.isFinite(minutes)
+      ? [Math.floor(minutes / 60), minutes % 60]
+          .map((count, i) => (count ? `${count}${'hm'[i]}` : ''))
+          .filter(Boolean)
+          .join(' ') || null
       : null
     const summary = [
       OCCASION_LABELS[quest.occasion] ?? 'Quest',

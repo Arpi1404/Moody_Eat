@@ -118,3 +118,17 @@ test('a quest names its day: today, tomorrow, else weekday and date', async () =
   assert.equal(questDayLabel(null, at(9)), null)
   assert.equal(questDayLabel('next week', at(9)), null)
 })
+
+test('the picture people post names the day, and says tonight only when it is', async () => {
+  const { pictureDayLine } = await loadSource('lib/startTime.ts')
+  const line = (day, start) => pictureDayLine(day, start, at(9))
+  assert.equal(line('2026-11-28', '17:30:00'), "Tonight's food quest")
+  assert.equal(line('2026-11-28', '11:00'), "Today's food quest")
+  // "Tomorrow" would be wrong by the time a friend sees it.
+  assert.equal(line('2026-11-29', '17:30'), 'Food quest · Sun 29 Nov')
+  assert.equal(line('2026-12-03', '09:00'), 'Food quest · Thu 3 Dec')
+  // A ready-made plan has no day of its own.
+  assert.equal(line(null, '19:00'), "Tonight's food quest")
+  assert.equal(line(undefined, '08:00:00'), "Today's food quest")
+  assert.equal(line(undefined, undefined), "Tonight's food quest")
+})

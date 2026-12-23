@@ -185,13 +185,15 @@ function StopCard({
   const call = phoneLink(stop.place.phone)
   const website = websiteLink(stop.place.website)
   const booking = bookingLinks(stop.place, stop.category)
+  // The hints point at the first stop's controls (see useQuestHints).
+  const hintName = (name: QuestHint) => (index === 0 ? name : undefined)
   return (
     <li
       className={`qp-stop-card${previewing ? ' qp-stop-card--preview' : ''}`}
     >
       <StopPhoto place={stop.place} />
       {active && (
-        <label className="qp-stop-check">
+        <label className="qp-stop-check" data-hint={hintName('checkoff')}>
           <input
             type="checkbox"
             checked={checked}
@@ -227,6 +229,7 @@ function StopCard({
         <button
           type="button"
           className={`qp-stop-swap-btn${locked ? ' qp-stop-swap-btn--locked' : ''}`}
+          data-hint={hintName('swap')}
           aria-label={`Swap stop ${index + 1}`}
           onClick={onSwap}
         >
@@ -246,7 +249,7 @@ function StopCard({
               The arrows move a stop earlier or later.
             </CoachMark>
           )}
-          <div className="qp-stop-move-btns">
+          <div className="qp-stop-move-btns" data-hint={hintName('reorder')}>
             <button
               type="button"
               className="qp-stop-move-btn"
@@ -731,6 +734,7 @@ export function QuestCard({
           <button
             type="button"
             className="qp-add-stop"
+            data-hint="addremove"
             aria-label="Add a stop at the end"
             onClick={() => openAddSheet(quest.stops.length - 1)}
           >

@@ -1,6 +1,11 @@
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react'
-import { toBlob, toPng } from 'html-to-image'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+  useParams,
+} from 'react-router-dom'
 import type { Quest, QuestGenerationRequest, Stop } from '../types/quest'
 import type { JournalEntry } from '../types/journal'
 import {
@@ -24,11 +29,20 @@ import { useQuestHints } from '../hooks/useQuestHints'
 import { ChangePlanSheet } from '../components/ChangePlanSheet'
 import { CoachMark } from '../components/CoachMark'
 import { PageBackBar } from '../components/PageBackBar'
+import { SheetClose, SheetHandle } from '../components/SheetControls'
+import {
+  ChatIcon,
+  LinkIcon,
+  MoreIcon,
+  PictureIcon,
+} from '../components/ShareIcons'
 import { QuestFeedback } from '../components/QuestFeedback'
 import { ErrorState, LoadingState } from '../components/states'
 import { track } from '../lib/analytics'
 import { backMode, backTarget } from '../lib/backMode'
 import { budgetLabel, questPriceLabel } from '../lib/budget'
+import { drawCard } from '../lib/cardPicture'
+import { durationText } from '../lib/catalogue'
 import { closedNotice, indiaWeekday } from '../lib/closedDays'
 import { CONTACT_URL } from '../lib/contact'
 import { addMyQuest, CreatorError, isDeadKey } from '../lib/creatorApi'
@@ -47,6 +61,7 @@ import {
   storeEditedQuest,
 } from '../lib/questStorage'
 import { shareCardFontEmbedCss } from '../lib/shareFonts'
+import { onPhoneScreen, onTouchScreen } from '../lib/touch'
 import { narrativeAfterEdit } from '../lib/narrative'
 import { JournalSheet } from './JournalSheet'
 import { QuestCard } from './QuestCard'
@@ -65,6 +80,16 @@ interface Undo {
   /** Analytics event for taking the change back. */
   event?: string
 }
+
+/** The older kind of link carries the whole plan after its #. Chat apps
+ * sometimes cut a long one short. */
+const CUT_SHORT =
+  'Part of this link is missing. Ask whoever sent it to share the quest again.'
+
+/** /quest/<id> is the page as its maker sees it: the plan itself is kept in
+ * their browser. Someone sent that address needs the link Share makes. */
+const ONLY_WHERE_MADE =
+  'This link only opens in the browser the quest was made in. Ask whoever sent it to open the quest, tap Share, and send you that link.'
 
 /** The router's name for the page on screen. A plan that is ready after the
  * visitor has gone back does not open by itself. */
@@ -185,17 +210,33 @@ type IosShareImage =
   | { status: 'ready'; file: File }
   | { status: 'error' }
 
-async function copyToClipboard(text: string): Promise<void> {
-  if (!navigator.clipboard?.writeText) return
+/** Whether the text really reached the clipboard: a browser refuses when the
+ * tap that asked for it was too long ago. */
+async function copyToClipboard(text: string): Promise<boolean> {
+  if (!navigator.clipboard?.writeText) return false
 
-  const timeout = new Promise<void>((resolve) => {
-    window.setTimeout(resolve, 800)
+  const timeout = new Promise<boolean>((resolve) => {
+    window.setTimeout(() => resolve(false), 800)
   })
 
-  await Promise.race([
-    navigator.clipboard.writeText(text).catch(() => undefined),
+  return Promise.race([
+    navigator.clipboard.writeText(text).then(
+      () => true,
+      () => false,
+    ),
     timeout,
   ])
+}
+
+const noPictureText = (copied: boolean): string =>
+  copied
+    ? "Couldn't make the picture, so we copied the plan instead."
+    : "Couldn't make the picture. Try sending the link."
+
+/** The phone's own share menu: Messages, Instagram, whatever is installed.
+ * Laptops have one too, but a short and unfamiliar one. */
+function hasShareMenu(): boolean {
+  return typeof navigator.share === 'function' && onTouchScreen()
 }
 
 function readActiveQuest(): ActiveQuest | null {
@@ -267,7 +308,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   const [quest, setQuest] = useState<Quest | null>(null)
   const [title, setTitle] = useState('')
   // The page's own title field, which the back bar watches.
-  const [titleEl, setTitleEl] = useState<HTMLInputElement | null>(null)
+  const [titleEl, setTitleEl] = useState<HTMLTextAreaElement | null>(null)
   const [questLoading, setQuestLoading] = useState(true)
   const [questError, setQuestError] = useState<string | null>(null)
   const [questNotice, setQuestNotice] = useState<string | null>(null)
@@ -289,6 +330,8 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
     /** What the action puts back: the quest from before a removal, or the
      * edited version that was just replaced. */
     undo?: Undo
+    /** A quest that was in progress a moment ago, to carry on with. */
+    resume?: ActiveQuest
     /** Put the keyboard on the action, for someone who got here with it. */
     focusAction?: boolean
     durationMs: number
@@ -311,6 +354,9 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
     status: 'idle',
   })
   const [sharePreviewUrl, setSharePreviewUrl] = useState<string | null>(null)
+  // The way of sharing that is waiting for its link.
+  const [linking, setLinking] = useState<'copy' | 'more' | null>(null)
+  const shareRun = useRef(0)
   const shareCardRef = useRef<HTMLDivElement | null>(null)
   const iosShareImageKeyRef = useRef<string | null>(null)
   const sharePreviewUrlRef = useRef<string | null>(null)
@@ -400,7 +446,13 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
         }
 
         if (!nextQuest) {
-          throw new Error('Quest not found — it may have expired.')
+          throw new Error(
+            !id || preview
+              ? 'Quest not found — it may have expired.'
+              : window.location.hash.startsWith('#q=')
+                ? CUT_SHORT
+                : ONLY_WHERE_MADE,
+          )
         }
 
         // No derived shortfall guess here: with the stops stepper, a 1- or
@@ -457,19 +509,6 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
     }
   }, [])
 
-  // Keyed on the id: changing a stop must not bring the banner back.
-  const questId = quest?.id
-  useEffect(() => {
-    if (!questId || !state?.justCreated) return
-    setCreatedBanner(true)
-    if (createdBannerTimer.current)
-      window.clearTimeout(createdBannerTimer.current)
-    createdBannerTimer.current = window.setTimeout(
-      () => setCreatedBanner(false),
-      5200,
-    )
-  }, [questId, state?.justCreated])
-
   useEffect(() => {
     if (!shareMenuOpen) return
     document.body.style.overflow = 'hidden'
@@ -490,6 +529,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
         actionLabel?: string
         onAction?: () => void
         undo?: Undo
+        resume?: ActiveQuest
         focusAction?: boolean
         durationMs?: number
         /** Stays until another toast replaces it: for something still
@@ -510,6 +550,28 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
     },
     [hideToastAfter],
   )
+
+  // Keyed on the id: changing a stop must not bring the banner back. Nor must
+  // a refresh, or coming back to the page: both arrive as "POP".
+  const questId = quest?.id
+  const arrivedNow = useNavigationType() !== 'POP'
+  const justCreated = Boolean(state?.justCreated) && arrivedNow
+  useEffect(() => {
+    if (!questId || !justCreated) return
+    // On a phone the card would push the first stop off the screen, and the
+    // page would jump when it goes.
+    if (onPhoneScreen()) {
+      showToast('Your quest is ready ✦')
+      return
+    }
+    setCreatedBanner(true)
+    if (createdBannerTimer.current)
+      window.clearTimeout(createdBannerTimer.current)
+    createdBannerTimer.current = window.setTimeout(
+      () => setCreatedBanner(false),
+      5200,
+    )
+  }, [questId, showToast, justCreated])
 
   // Curated previews are read-only until saved.
   const readOnly = preview && !savedToCollection
@@ -533,6 +595,8 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       changePlanOpen ||
       toast != null,
     replaying ? QUEST_HINTS_REPLAY_ORDER : QUEST_HINTS,
+    // A replay scrolls to each hint instead.
+    !replaying,
   )
 
   // The back control, on the phone bar and on the pill. Stepping back in the
@@ -592,7 +656,11 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
         {backBar}
         <div className="qp-inner">
           <ErrorState
-            title="Quest unavailable"
+            title={
+              questError === ONLY_WHERE_MADE
+                ? "This quest can't open here"
+                : 'Quest unavailable'
+            }
             description={questError ?? 'Quest not found — it may have expired.'}
             retryLabel="Back home"
             onRetry={() => navigate('/')}
@@ -602,10 +670,6 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
     )
   }
 
-  const durationHours = quest.total_duration_minutes / 60
-  const durationLabel = Number.isInteger(durationHours)
-    ? `${durationHours}h`
-    : `${durationHours.toFixed(1)}h`
   const totalEstimateLabel = questPriceLabel(quest)
 
   const daysNotice = closedNotice(quest, indiaWeekday())
@@ -869,6 +933,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   }
 
   const iosDevice = isIosDevice()
+  const shareMenu = hasShareMenu()
 
   const closeSharePreview = () => {
     if (sharePreviewUrlRef.current) {
@@ -899,7 +964,10 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       await waitForShareCardAssets(node)
 
       const fontEmbedCSS = await shareCardFontEmbedCss().catch(() => '')
-      const blob = await toBlob(node, shareCardCaptureOptions(fontEmbedCSS))
+      const canvas = await drawCard(node, shareCardCaptureOptions(fontEmbedCSS))
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/png'),
+      )
       if (!blob) throw new Error('Share card produced no image.')
 
       const file = new File([blob], makePngFileName(titledQuest.title), {
@@ -927,7 +995,15 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
     iosDevice &&
     (iosShareImage.status === 'preparing' || iosShareImage.status === 'idle')
 
+  /** Another way of sharing was chosen, or the panel closed: the link that
+   * was being made for a row is no longer wanted. */
+  const dropLink = () => {
+    shareRun.current += 1
+    setLinking(null)
+  }
+
   const closeShareMenu = () => {
+    dropLink()
     setShareMenuOpen(false)
     closeSharePreview()
   }
@@ -945,7 +1021,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
     const titledQuest = { ...quest, title: title.trim() || quest.title }
 
     if (iosShareImage.status === 'error') {
-      await copyToClipboard(
+      const copied = await copyToClipboard(
         makeQuestTextSummary(titledQuest, await makeQuestShareUrl(titledQuest)),
       )
       track('quest_shared', {
@@ -953,7 +1029,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
         share_method: 'clipboard_fallback',
       })
       closeShareMenu()
-      showToast("Couldn't make image — copied details instead.")
+      showToast(noPictureText(copied))
       return
     }
 
@@ -991,6 +1067,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   }
 
   const handleShareWhatsApp = async () => {
+    dropLink()
     const titledQuest = { ...quest, title: title.trim() || quest.title }
     // Open the window synchronously inside the tap gesture: building the
     // share URL now involves a network call (short-link store), and Safari
@@ -1012,21 +1089,83 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
     setShareMenuOpen(false)
   }
 
-  const handleCopyShareLink = async () => {
+  // Making the link can take a few seconds. The row that was tapped says so,
+  // and a panel closed in the meantime is taken as a change of mind.
+  const linkFor = async (row: 'copy' | 'more') => {
+    const run = ++shareRun.current
+    setLinking(row)
     const titledQuest = { ...quest, title: title.trim() || quest.title }
-    await copyToClipboard(await makeQuestShareUrl(titledQuest))
-    track('quest_shared', {
-      quest_id: titledQuest.id,
-      share_method: 'clipboard_fallback',
+    const url = await makeQuestShareUrl(titledQuest)
+    if (run !== shareRun.current) return null
+    setLinking(null)
+    return { titledQuest, url }
+  }
+
+  const handleCopyShareLink = async () => {
+    const link = await linkFor('copy')
+    if (!link) return
+    const copy = async () => {
+      if (!(await copyToClipboard(link.url))) return false
+      track('quest_shared', {
+        quest_id: link.titledQuest.id,
+        share_method: 'clipboard_fallback',
+      })
+      return true
+    }
+    const copied = await copy()
+    closeShareMenu()
+    if (copied) {
+      showToast('Link copied.')
+      return
+    }
+    // A browser only lets a page copy or share right after a tap, and the
+    // link took longer than that. It is here now: one more tap does it.
+    showToast('Your link is ready.', {
+      actionLabel: 'Copy',
+      onAction: async () => {
+        if (await copy()) showToast('Link copied.')
+        else window.prompt('Copy this link:', link.url)
+      },
+      durationMs: 12000,
     })
-    setShareMenuOpen(false)
-    showToast('Share link copied.')
+  }
+
+  // The phone's own list of apps.
+  const handleShareMore = async () => {
+    const link = await linkFor('more')
+    if (!link) return
+    const open = async () => {
+      await navigator.share({
+        title: withoutLinks(link.titledQuest.title),
+        url: link.url,
+      })
+      track('quest_shared', {
+        quest_id: link.titledQuest.id,
+        share_method: 'phone_menu',
+      })
+    }
+    try {
+      await open()
+      closeShareMenu()
+    } catch (err) {
+      // They closed the phone's menu: ours is still there behind it.
+      if (err instanceof DOMException && err.name === 'AbortError') return
+      closeShareMenu()
+      showToast('Your link is ready.', {
+        actionLabel: 'Share',
+        onAction: () => {
+          open().catch(() => undefined)
+        },
+        durationMs: 12000,
+      })
+    }
   }
 
   // Only offered in a browser that has opened a creator's manage link.
   const handleAddToMyPage = async () => {
     const key = storedKey()
     if (!key || addingToPage) return
+    dropLink()
     setAddingToPage(true)
     const titledQuest = { ...quest, title: title.trim() || quest.title }
     try {
@@ -1060,6 +1199,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   }
 
   const handleDownloadShareImage = async () => {
+    dropLink()
     if (iosDevice) return handleIosShareImage()
     if (sharing) return
 
@@ -1078,7 +1218,8 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
 
       // Fall back to '' (system serif) rather than failing the whole export.
       const fontEmbedCSS = await shareCardFontEmbedCss().catch(() => '')
-      const dataUrl = await toPng(node, shareCardCaptureOptions(fontEmbedCSS))
+      const canvas = await drawCard(node, shareCardCaptureOptions(fontEmbedCSS))
+      const dataUrl = canvas.toDataURL('image/png')
       const fileName = makePngFileName(titledQuest.title)
       setShowShareCard(false)
 
@@ -1088,15 +1229,17 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
         share_method: 'download',
       })
       setShareMenuOpen(false)
-      showToast('PNG downloaded.')
+      showToast('Picture saved.')
     } catch {
-      await copyToClipboard(makeQuestTextSummary(titledQuest, shareUrl))
+      const copied = await copyToClipboard(
+        makeQuestTextSummary(titledQuest, shareUrl),
+      )
       track('quest_shared', {
         quest_id: titledQuest.id,
         share_method: 'clipboard_fallback',
       })
       setShareMenuOpen(false)
-      showToast("Couldn't make image — copied details instead.")
+      showToast(noPictureText(copied))
     } finally {
       setShowShareCard(false)
       setSharing(false)
@@ -1109,11 +1252,16 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       return
     }
     if (active) {
+      const ended = readActiveQuest()
       clearActiveQuest()
       setActiveQuestId(null)
       setCompletedStopIndexes([])
       track('quest_stopped', { quest_id: quest.id })
-      showToast('Quest stopped.')
+      // One tap ends it, so one tap brings it back, ticks and all.
+      showToast('Quest stopped.', {
+        ...(ended ? { actionLabel: 'Undo', resume: ended } : {}),
+        durationMs: 8000,
+      })
       return
     }
     const titledQuest = { ...quest, title: title.trim() || quest.title }
@@ -1123,6 +1271,25 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
     setCompletedStopIndexes([])
     track('quest_started', { quest_id: titledQuest.id })
     showToast('Quest started.')
+  }
+
+  /** Carry on with the quest that was just stopped. */
+  const resumeQuest = (ended: ActiveQuest) => {
+    if (ended.id !== quest.id || readActiveQuest()) return
+    // Ticks go by position, so they only hold while the stops are the same.
+    const ticks = samePlan(ended, quest) ? (ended.completedStopIndexes ?? []) : []
+    const titledQuest = { ...quest, title: title.trim() || quest.title }
+    localStorage.setItem(
+      ACTIVE_QUEST_KEY,
+      JSON.stringify({
+        ...titledQuest,
+        started_at: ended.started_at,
+        completedStopIndexes: ticks,
+      }),
+    )
+    setActiveQuestId(quest.id)
+    setCompletedStopIndexes(ticks)
+    track('quest_stop_undone', { quest_id: quest.id })
   }
 
   const handleToggleStopComplete = (index: number) => {
@@ -1251,33 +1418,55 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
         </div>
 
         <header className="qp-header">
-          <input
-            ref={setTitleEl}
-            className="qp-title-input"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            aria-label="Quest title"
-            maxLength={80}
-          />
+          {/* The wrapper holds a hidden copy of the title, which gives the box
+              its height: a long title goes onto a second line. */}
+          <div className="qp-title" data-title={title}>
+            <textarea
+              ref={setTitleEl}
+              className="qp-title-input"
+              rows={1}
+              value={title}
+              onChange={(e) => setTitle(e.target.value.replace(/\s*\n\s*/g, ' '))}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+                e.preventDefault()
+                // "Done" on a phone's keyboard puts the keyboard away.
+                if (onTouchScreen()) e.currentTarget.blur()
+              }}
+              enterKeyHint="done"
+              aria-label="Quest title"
+              maxLength={80}
+            />
+          </div>
           <div className="qp-header-chips">
-            {dayLabel && (
-              <span className="qp-chip qp-chip--day" title="The day this plan is for">
-                {dayLabel}
+            <span className="qp-facts">
+              {dayLabel && (
+                <span className="qp-chip qp-chip--day" title="The day this plan is for">
+                  {dayLabel}
+                </span>
+              )}
+              <span className="qp-chip">
+                {durationText(quest.total_duration_minutes)}
               </span>
-            )}
-            <span className="qp-chip">{durationLabel}</span>
-            <span className="qp-chip">{budgetLabel(quest)}</span>
-            {totalEstimateLabel && (
-              <span className="qp-chip" title="Estimated spend per person">
-                {totalEstimateLabel}/person
+              {/* On a phone the line has room for one price: the estimate. */}
+              <span
+                className={`qp-chip${totalEstimateLabel ? ' qp-chip--tier' : ''}`}
+              >
+                {budgetLabel(quest)}
               </span>
-            )}
-            <span className="qp-chip qp-chip--occasion">{quest.occasion}</span>
+              {totalEstimateLabel && (
+                <span className="qp-chip" title="Estimated spend per person">
+                  {totalEstimateLabel}/person
+                </span>
+              )}
+              <span className="qp-chip qp-chip--occasion">{quest.occasion}</span>
+            </span>
             {generationRequest && !preview && (
               <span className="qp-shuffle-anchor">
                 <button
                   type="button"
                   className="qp-chip qp-chip--shuffle"
+                  data-hint="changeplan"
                   onClick={openChangePlan}
                   aria-haspopup="dialog"
                   title="Switch the occasion, time, budget or number of stops without starting over"
@@ -1302,6 +1491,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                 <button
                   type="button"
                   className="qp-chip qp-chip--shuffle"
+                  data-hint="shuffle"
                   onClick={handleShuffle}
                   disabled={shuffling}
                   title="Get a different mix of stops for the same plan"
@@ -1549,7 +1739,13 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
               aria-modal="true"
               aria-labelledby="qp-share-title"
             >
-              <div className="qp-share-sheet-handle" aria-hidden />
+              <SheetHandle
+                className="qp-share-sheet-handle"
+                onClose={() => {
+                  if (!sharing) closeShareMenu()
+                }}
+              />
+              <SheetClose onClose={closeShareMenu} disabled={sharing} />
               <div className="qp-share-sheet-header">
                 <p className="qp-share-eyebrow">Share quest</p>
                 <h2 id="qp-share-title">
@@ -1559,8 +1755,8 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                   {sharePreviewUrl
                     ? 'Touch and hold the image, then choose Save to Photos.'
                     : iosDevice
-                      ? 'Save or share the story card, or copy the quest link to paste anywhere.'
-                      : 'Download the story card as a PNG, or copy the quest link to paste anywhere.'}
+                      ? 'Send the link, or share the plan as a picture.'
+                      : 'Send the link, or save the plan as a picture.'}
                 </p>
               </div>
               {sharePreviewUrl ? (
@@ -1579,11 +1775,8 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                     onClick={handleShareWhatsApp}
                     disabled={sharing}
                   >
-                    <span
-                      className="qp-share-option-icon qp-share-option-icon--wa"
-                      aria-hidden
-                    >
-                      WA
+                    <span className="qp-share-option-icon qp-share-option-icon--wa">
+                      <ChatIcon />
                     </span>
                     <span>
                       <span className="qp-share-option-title">
@@ -1594,29 +1787,51 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                       </span>
                     </span>
                   </button>
+                  {shareMenu && (
+                    <button
+                      type="button"
+                      className="qp-share-option"
+                      onClick={handleShareMore}
+                      disabled={sharing || linking !== null}
+                      aria-busy={linking === 'more'}
+                    >
+                      <span className="qp-share-option-icon">
+                        <MoreIcon />
+                      </span>
+                      <span>
+                        <span className="qp-share-option-title">
+                          {linking === 'more' ? 'Getting the link...' : 'More apps'}
+                        </span>
+                        <span className="qp-share-option-subtitle">
+                          Instagram, Messages and others.
+                        </span>
+                      </span>
+                      {linking === 'more' && (
+                        <span className="qp-action-spinner" aria-hidden />
+                      )}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="qp-share-option"
                     onClick={handleDownloadShareImage}
                     disabled={sharing || iosImagePreparing}
                   >
-                    <span className="qp-share-option-icon" aria-hidden>
-                      PNG
+                    <span className="qp-share-option-icon">
+                      <PictureIcon />
                     </span>
                     <span>
                       <span className="qp-share-option-title">
                         {iosDevice
                           ? iosImagePreparing
-                            ? 'Preparing image...'
-                            : 'Save or share image'
+                            ? 'Making the picture...'
+                            : 'Save or share a picture'
                           : sharing
-                            ? 'Making PNG...'
-                            : 'Download PNG'}
+                            ? 'Making the picture...'
+                            : 'Save a picture'}
                       </span>
                       <span className="qp-share-option-subtitle">
-                        {iosDevice
-                          ? 'Save to Photos or post the story card.'
-                          : 'Save the Instagram-story card.'}
+                        The plan as a story card.
                       </span>
                     </span>
                     {(sharing || iosImagePreparing) && (
@@ -1627,17 +1842,23 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                     type="button"
                     className="qp-share-option"
                     onClick={handleCopyShareLink}
-                    disabled={sharing}
+                    disabled={sharing || linking !== null}
+                    aria-busy={linking === 'copy'}
                   >
-                    <span className="qp-share-option-icon" aria-hidden>
-                      URL
+                    <span className="qp-share-option-icon">
+                      <LinkIcon />
                     </span>
                     <span>
-                      <span className="qp-share-option-title">Copy link</span>
+                      <span className="qp-share-option-title">
+                        {linking === 'copy' ? 'Getting the link...' : 'Copy link'}
+                      </span>
                       <span className="qp-share-option-subtitle">
-                        Put the quest URL on your clipboard.
+                        Paste it in any chat.
                       </span>
                     </span>
+                    {linking === 'copy' && (
+                      <span className="qp-action-spinner" aria-hidden />
+                    )}
                   </button>
                   {storedKey() && (
                     <button
@@ -1693,7 +1914,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
           aria-live="polite"
         >
           <span className="saved-toast-msg">{toast.message}</span>
-          {toast.actionLabel && (toast.onAction || toast.undo) && (
+          {toast.actionLabel && (toast.onAction || toast.undo || toast.resume) && (
             <button
               type="button"
               className="saved-toast-action"
@@ -1708,6 +1929,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                 // Undo is run from here, not stored on the toast, so that it
                 // sees the quest as it is now (saved since, for instance).
                 if (toast.undo) applyUndo(toast.undo)
+                else if (toast.resume) resumeQuest(toast.resume)
                 else toast.onAction?.()
               }}
             >

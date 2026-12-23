@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { getApiBase } from '../api'
 import { PlaceLink } from '../components/PlaceLink'
+import { SheetClose, SheetHandle } from '../components/SheetControls'
 import { costChange, stopPriceLabel } from '../lib/budget'
 import { distanceText, signedDistance } from '../lib/country'
 import { STOP_KINDS } from '../lib/stopKinds'
@@ -135,7 +136,8 @@ export function SwapSheet({
         aria-modal="true"
         aria-labelledby="swap-sheet-title"
       >
-        <div className="swap-sheet-handle" aria-hidden />
+        <SheetHandle className="swap-sheet-handle" onClose={onCancel} />
+        <SheetClose onClose={onCancel} />
         <div className="swap-sheet-header">
           <p className="swap-sheet-eyebrow">
             {adding ? 'Add a stop' : 'Swap stop'}
@@ -145,8 +147,8 @@ export function SwapSheet({
           </h2>
           <p>
             {adding
-              ? 'Pick a kind, preview a place, then add it.'
-              : 'Preview a new stop, then confirm when the timeline feels right.'}
+              ? 'Pick a kind, then a place.'
+              : 'Pick a place, then confirm.'}
           </p>
           {dropsNote && !adding && (
             <p className="swap-sheet-lost-note">
@@ -219,8 +221,7 @@ export function SwapSheet({
         {settled && alternatives.length > 0 && (
           <div className="swap-alt-list">
             <p className="swap-sheet-note">
-              Opening hours aren't checked for these. Look on Google Maps before
-              you go.
+              Check opening hours on Google Maps before you go.
             </p>
             {alternatives.map((alternative) => {
               const active =

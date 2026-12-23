@@ -1,6 +1,7 @@
 import type { Quest } from '../types/quest'
 import { OCCASION_LABELS } from './occasions'
 import { storeQuestForShare } from '../api'
+import { durationText } from './catalogue'
 
 // Share links are short server-stored URLs (/q/<shortId>): the backend keeps
 // the quest in SQLite, counts views, and gives crawlers real OG previews.
@@ -79,8 +80,7 @@ export async function readQuestFromLocationHash(): Promise<Quest | null> {
 const OCCASION_SHARE_LABELS: Record<string, string> = OCCASION_LABELS
 
 function shareDescription(quest: Quest): string {
-  const hours = quest.total_duration_minutes / 60
-  const duration = Number.isInteger(hours) ? `${hours}h` : `${hours.toFixed(1)}h`
+  const duration = durationText(quest.total_duration_minutes)
   const occasion = OCCASION_SHARE_LABELS[quest.occasion] ?? 'Quest'
   return `${occasion} · ${quest.stops.length} stops · ${duration}`
 }

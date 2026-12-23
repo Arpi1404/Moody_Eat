@@ -11,6 +11,8 @@
   --code-bg: #f4ede2;
   --accent-bg: rgba(199, 82, 42, 0.08);
   --accent-border: rgba(199, 82, 42, 0.22);
+  /* The accent for small words on a tint of itself, where it is too pale. */
+  --accent-ink: #A8411D;
   --social-bg: rgba(232, 223, 211, 0.5);
 
   /* Per-occasion tile tints */
@@ -55,6 +57,16 @@
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+/* Two quick taps on + or − are two taps, not a zoom. Pinching still zooms. */
+a,
+button,
+input,
+label,
+select,
+textarea {
+  touch-action: manipulation;
 }
 
 html {
@@ -271,9 +283,11 @@ code {
   min-height: 44px;
 }
 
-.landing-pill-button:hover {
-  border-color: rgba(255, 255, 255, 0.42);
-  background: rgba(255, 255, 255, 0.06);
+@media (hover: hover) {
+  .landing-pill-button:hover {
+    border-color: rgba(255, 255, 255, 0.42);
+    background: rgba(255, 255, 255, 0.06);
+  }
 }
 
 .landing-chip-row {
@@ -298,8 +312,10 @@ code {
     background-color 140ms ease;
 }
 
-.landing-chip:hover {
-  border-color: rgba(255, 255, 255, 0.45);
+@media (hover: hover) {
+  .landing-chip:hover {
+    border-color: rgba(255, 255, 255, 0.45);
+  }
 }
 
 .landing-chip--active {
@@ -345,9 +361,14 @@ code {
     filter 180ms ease;
 }
 
-.food-card:hover,
 .food-card:focus-within {
   transform: translateY(-2px) scale(1.022);
+}
+
+@media (hover: hover) {
+  .food-card:hover {
+    transform: translateY(-2px) scale(1.022);
+  }
 }
 
 .food-card-visual {
@@ -441,9 +462,14 @@ code {
   text-shadow: 0 1px 8px rgba(255, 230, 138, 0.18);
 }
 
-.food-card:hover .food-card-plate,
 .food-card:focus-within .food-card-plate {
   transform: translate(-50%, calc(-50% - 1px));
+}
+
+@media (hover: hover) {
+  .food-card:hover .food-card-plate {
+    transform: translate(-50%, calc(-50% - 1px));
+  }
 }
 
 .food-card-chip {

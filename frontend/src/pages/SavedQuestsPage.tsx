@@ -6,6 +6,7 @@ import { useSavedQuests, type SavedQuest } from '../hooks/useSavedQuests'
 import { EmptyState, LoadingState } from '../components/states'
 import { track } from '../lib/analytics'
 import { budgetLabel } from '../lib/budget'
+import { durationText } from '../lib/catalogue'
 import { OCCASION_LABELS as SHARED_OCCASION_LABELS } from '../lib/occasions'
 import '../App.css'
 
@@ -20,11 +21,7 @@ const OCCASION_LABELS: Record<string, string> = SHARED_OCCASION_LABELS
 
 function formatTotalDuration(minutes: number | undefined): string | null {
   if (!minutes || !Number.isFinite(minutes)) return null
-  const hours = minutes / 60
-  if (hours >= 1) {
-    return Number.isInteger(hours) ? `${hours}h` : `${hours.toFixed(1)}h`
-  }
-  return `${Math.round(minutes)}m`
+  return durationText(minutes)
 }
 
 function costLabel(quest: SavedQuest): string | null {

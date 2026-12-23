@@ -14,6 +14,8 @@ import { distanceText } from '../lib/country'
 import { CREATOR_INTRO_MAX, CREATOR_NOTE_MAX, tidyText } from '../lib/creatorText'
 import {
   areaKey,
+  areaShown,
+  areaTyped,
   COORDINATES_RE,
   nameSearchAnchor,
   type ResolvedArea,
@@ -458,11 +460,13 @@ export function CreateQuestPage() {
             <div className="cq-location-row">
               <LocationInput
                 className="cq-location-input"
-                value={location}
-                onChange={(text) => {
-                  setLocation(text)
+                value={areaShown(location)}
+                onChange={(typed) => {
+                  const area = areaTyped(typed, location)
+                  setLocation(area)
                   setPicked(null)
                   clearNameSearch()
+                  return area
                 }}
                 onResolve={setPicked}
                 placeholder="City, neighbourhood, or area"
@@ -478,24 +482,6 @@ export function CreateQuestPage() {
                 {geoLoading ? '…' : '📍'}
               </button>
             </div>
-          </div>
-
-          <div>
-            <label className="sheet-field-label" htmlFor="cq-creator-name">
-              Made by <span className="cq-optional">(optional)</span>
-            </label>
-            <input
-              id="cq-creator-name"
-              className="cq-location-input"
-              value={creatorName}
-              onChange={(e) => setCreatorName(e.target.value)}
-              placeholder="Your name or IG handle"
-              maxLength={40}
-              autoComplete="off"
-            />
-            <p className="cq-hint">
-              Put your name on it — shown on the quest page and the share card.
-            </p>
           </div>
 
           <div>
@@ -675,6 +661,23 @@ export function CreateQuestPage() {
               Optional. Your words replace our automatic lines, and anyone with
               your share link can read them.
             </p>
+            <div className="cq-made-by">
+              <label className="sheet-field-label" htmlFor="cq-creator-name">
+                Made by <span className="cq-optional">(optional)</span>
+              </label>
+              <input
+                id="cq-creator-name"
+                className="cq-location-input"
+                value={creatorName}
+                onChange={(e) => setCreatorName(e.target.value)}
+                placeholder="Your name or IG handle"
+                maxLength={40}
+                autoComplete="off"
+              />
+              <p className="cq-hint">
+                Put your name on it — shown on the quest page and the share card.
+              </p>
+            </div>
           </section>
         )}
 

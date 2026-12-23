@@ -12,6 +12,7 @@ import {
   type LocationSuggestion,
 } from '../api'
 import { suggestionBias } from '../lib/cities'
+import { onTouchScreen } from '../lib/touch'
 
 const MIN_CHARS = 2
 const DEBOUNCE_MS = 250
@@ -61,7 +62,9 @@ function PinIcon() {
  * Typing still works with no suggestions at all (offline, API down): the
  * field is an ordinary text input and its text is searched as before.
  *
- * `onChange` fires for typing and for a pick (with the picked label).
+ * `onChange` fires for typing and for a pick (with the picked label). If the
+ * page keeps something other than what was typed, it returns that, and the
+ * suggestions are for it.
  * `onResolve` follows a pick once its coordinates are known, and only if the
  * field still shows that pick. */
 export function LocationInput({
@@ -76,7 +79,7 @@ export function LocationInput({
   ariaLabel,
 }: {
   value: string
-  onChange: (text: string) => void
+  onChange: (text: string) => string | void
   onResolve: (picked: { lat: number; lng: number; label: string }) => void
   inputRef?: Ref<HTMLInputElement>
   id?: string
@@ -89,6 +92,7 @@ export function LocationInput({
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
   const listId = useId()
+  const rootRef = useRef<HTMLDivElement>(null)
 
   // One token per search: it starts with the first keystroke and ends with a
   // pick, so Google bills the keystrokes and the pick as a single lookup.
@@ -115,8 +119,8 @@ export function LocationInput({
     setActiveIndex(-1)
   }
 
-  const handleType = (text: string) => {
-    onChange(text)
+  const handleType = (typed: string) => {
+    const text = onChange(typed) ?? typed
     cancelPending()
     const query = text.trim()
     if (query.length < MIN_CHARS) {
@@ -157,6 +161,8 @@ export function LocationInput({
     setSuggestions([])
     close()
     onChange(label)
+    // The typing is done, so the phone's keyboard can give the screen back.
+    if (onTouchScreen()) rootRef.current?.querySelector('input')?.blur()
     fetchSuggestionLocation(suggestion.place_id, session)
       .then((coords) => {
         if (valueRef.current === label) onResolve({ ...coords, label })
@@ -181,6 +187,11 @@ export function LocationInput({
       if (open && activeIndex >= 0) {
         event.preventDefault()
         pick(suggestions[activeIndex])
+      } else if (onTouchScreen() && !event.nativeEvent.isComposing) {
+        // "Done" on a phone's keyboard puts the keyboard away. It does not
+        // send the form: the rest of it was hidden until now.
+        event.preventDefault()
+        event.currentTarget.blur()
       }
     } else if (event.key === 'Escape') {
       if (open) {
@@ -194,7 +205,7 @@ export function LocationInput({
   const optionId = (index: number) => `${listId}-option-${index}`
 
   return (
-    <div className="loc-field">
+    <div ref={rootRef} className="loc-field">
       <input
         ref={inputRef}
         id={id}
@@ -204,6 +215,11 @@ export function LocationInput({
         value={value}
         required={required}
         autoComplete="off"
+        // An area's name is not a spelling mistake.
+        autoCorrect="off"
+        autoCapitalize="words"
+        spellCheck={false}
+        enterKeyHint="done"
         role="combobox"
         aria-label={ariaLabel}
         aria-autocomplete="list"
@@ -217,7 +233,12 @@ export function LocationInput({
         onFocus={() => {
           if (suggestions.length > 0) setOpen(true)
         }}
-        onBlur={close}
+        // An answer that comes once they have moved on would open the list over
+        // whatever they are doing now.
+        onBlur={() => {
+          cancelPending()
+          close()
+        }}
       />
       {open && (
         <ul id={listId} className="loc-suggest" role="listbox">
