@@ -1,9 +1,10 @@
-// Serves /quest/*, /q/*, /g/* and /gift to link-preview crawlers (see vercel.json
-// rewrites) with per-quest og tags injected into the static index.html.
-// Humans keep hitting the static SPA directly; only bot user agents land here.
+// Serves /quest/*, /q/*, /g/*, /gift and /nye to link-preview crawlers (see
+// vercel.json rewrites) with per-quest og tags injected into the static
+// index.html. Humans keep hitting the static SPA directly; only bot user agents
+// land here.
 //
-// Gift pages get fixed words and a picture (see GIFT_PREVIEWS). Two quest link
-// generations:
+// Pages with fixed words and a picture of their own are in PAGE_PREVIEWS. Two
+// quest link generations:
 //   /q/<shortId>  — quest lives in the backend store; fetch it (without
 //                   counting a view) and render title + stop names.
 //   /quest/<id>   — legacy fragment links; the quest never reaches the
@@ -119,16 +120,23 @@ export function addNoindex(html) {
   )
 }
 
-// A present must not give itself away in the chat it was sent in, so its
-// preview says nothing about the plan and asks our server nothing.
-const GIFT_PREVIEWS = {
+const PAGE_PREVIEWS = {
+  // A present must not give itself away in the chat it was sent in, so its
+  // preview says nothing about the plan and asks our server nothing.
   wrapped: {
     title: 'Someone wrapped you an evening',
     description: 'Tap to unwrap it.',
+    picture: 'og-gift.jpg',
   },
-  offer: {
+  gift: {
     title: 'Forgot a present? Give them an evening.',
     description: 'Plan it, wrap it, send it. They unwrap it on their phone.',
+    picture: 'og-gift.jpg',
+  },
+  nye: {
+    title: "What's the plan for New Year's Eve?",
+    description: 'Dinner first, then somewhere to be at midnight. Free, no sign-up.',
+    picture: 'og-nye.jpg',
   },
 }
 
@@ -139,7 +147,7 @@ function dropAddress(html) {
   return html.replace(/\s*<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/, '')
 }
 
-function injectGiftTags(html, { title, description }, { url, image }) {
+function injectPageTags(html, { title, description }, { url, image }) {
   const safeTitle = escapeHtml(title)
   const safeDesc = escapeHtml(description)
   html = html.replace(/<title>[^<]*<\/title>/, () => `<title>${safeTitle}</title>`)
@@ -179,10 +187,12 @@ export default async function handler(req, res) {
   const url = new URL(req.url, origin)
 
   const wrapped = url.pathname.startsWith('/g/')
-  if (wrapped || /^\/gift\/?$/.test(url.pathname)) {
-    html = injectGiftTags(html, GIFT_PREVIEWS[wrapped ? 'wrapped' : 'offer'], {
+  const page = wrapped ? 'wrapped' : /^\/(gift|nye)\/?$/.exec(url.pathname)?.[1]
+  if (page) {
+    const preview = PAGE_PREVIEWS[page]
+    html = injectPageTags(html, preview, {
       url: origin + url.pathname,
-      image: `${origin}/og-gift.jpg`,
+      image: `${origin}/${preview.picture}`,
     })
     if (wrapped) {
       html = addNoindex(dropAddress(html))

@@ -10,6 +10,7 @@ const {
   keepStartValid,
   maxStopsFor,
   planDayPart,
+  specialDay,
   spokenDayPart,
   startForDayPart,
   timeChoices,
@@ -32,7 +33,8 @@ test('today offers only the times not yet past, every half hour to 10 pm', () =>
 test('today is offered until nothing can start any more', () => {
   assert.equal(dayChoices(at(21, 50))[0].disabled, false)
   assert.equal(dayChoices(at(22, 1))[0].disabled, true)
-  assert.equal(dayChoices(at(22, 1)).length, 7)
+  // Today and the thirteen days after it.
+  assert.equal(dayChoices(at(22, 1)).length, 14)
 })
 
 test('days are named the way people say them, rolling over the month', () => {
@@ -42,6 +44,25 @@ test('days are named the way people say them, rolling over the month', () => {
   assert.equal(dayLabel(at(9), 3), 'Tue 1 Dec')
   assert.equal(isoDay(at(23, 59), 3), '2026-12-01')
   assert.equal(isoDay(new Date(2026, 11, 30, 10), 2), '2027-01-01')
+})
+
+test('four days of the year end are called by their names', () => {
+  assert.equal(specialDay(12, 24), 'Christmas Eve')
+  assert.equal(specialDay(12, 25), 'Christmas Day')
+  assert.equal(specialDay(12, 31), "New Year's Eve")
+  assert.equal(specialDay(1, 1), "New Year's Day")
+  for (const [month, day] of [[12, 23], [12, 26], [12, 30], [1, 2], [11, 24], [1, 31]]) {
+    assert.equal(specialDay(month, day), null)
+  }
+
+  const labels = (now) => dayChoices(now).map((d) => d.label)
+  const from23 = labels(new Date(2026, 11, 23, 12))
+  // The day after today stays "Tomorrow", whatever else it is.
+  assert.deepEqual(from23.slice(0, 4), ['Today', 'Tomorrow', 'Christmas Day (Fri)', 'Sat 26 Dec'])
+  assert.deepEqual(from23.slice(7, 10), ['Wed 30 Dec', "New Year's Eve (Thu)", "New Year's Day (Fri)"])
+  assert.equal(from23.at(-1), 'Tue 5 Jan')
+  assert.equal(labels(new Date(2026, 11, 22, 12))[2], 'Christmas Eve (Thu)')
+  assert.deepEqual(labels(new Date(2026, 11, 31, 12)).slice(0, 2), ['Today', 'Tomorrow'])
 })
 
 test('a day part button starts at its usual time, or the next one left today', () => {

@@ -21,6 +21,7 @@ import { QuestPage } from './pages/QuestPage'
 import { ResultsPage } from './pages/ResultsPage'
 import { SavedQuestsPage } from './pages/SavedQuestsPage'
 import { JournalPage } from './pages/JournalPage'
+import { NewYearsEvePage } from './pages/NewYearsEvePage'
 import { PrivacyPage, TermsPage } from './pages/LegalPage'
 
 // The team's feedback inbox: visitors never need its code.
@@ -51,10 +52,10 @@ import { SeasonDecor } from './components/SeasonDecor'
 import { TopNav } from './components/TopNav'
 import './App.css'
 
-const HIDE_TOPNAV_PREFIXES = ['/landing', '/dev/']
+const HIDE_TOPNAV_PREFIXES = ['/landing', '/nye', '/dev/']
 // Pages with a fixed bar of their own at the bottom: the nav would sit on it.
-const HIDE_BOTTOMNAV_PREFIXES = ['/create', '/quest/', '/q/', '/landing', '/dev/']
-const HIDE_FOOTER_PREFIXES = ['/landing', '/quest/', '/q/', '/dev/']
+const HIDE_BOTTOMNAV_PREFIXES = ['/create', '/quest/', '/q/', '/landing', '/nye', '/dev/']
+const HIDE_FOOTER_PREFIXES = ['/landing', '/nye', '/quest/', '/q/', '/dev/']
 
 // A page reached by a link starts at the top. Without this the new page opens
 // at the scroll position of the one before it. Only the path counts: a query
@@ -139,6 +140,7 @@ function App() {
         />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/terms" element={<TermsPage />} />
+        <Route path="/nye" element={<NewYearsEvePage />} />
         <Route path="/explore" element={<Navigate to="/plan" replace />} />
         {ShareCardDevPreview && (
           <Route

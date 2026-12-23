@@ -1,0 +1,215 @@
+/* New Year's Eve: a clock coming up over the edge at five to midnight, in the
+   home page's band and on the page a story leads to. When each is up is in
+   src/lib/newYearsEve.ts. */
+
+.nye {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 34px 20px 198px;
+  text-align: center;
+  text-decoration: none;
+  color: #fff6e0;
+  isolation: isolate;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='420' viewBox='0 0 64 420'%3E%3Cdefs%3E%3Cpath id='s' d='M0-15C1.8-4 4-1.8 15 0 4 1.8 1.8 4 0 15-1.8 4-4 1.8-15 0-4-1.8-1.8-4 0-15z'/%3E%3C/defs%3E%3Cg fill='%23f0c469'%3E%3Cuse href='%23s' transform='translate(24 30) scale(0.72)'/%3E%3Ccircle cx='26' cy='66' r='1.7'/%3E%3Ccircle cx='9' cy='96' r='1.8'/%3E%3Cuse href='%23s' transform='translate(12 196) scale(0.5)'/%3E%3Ccircle cx='20' cy='232' r='1.6'/%3E%3Cuse href='%23s' transform='translate(34 282) scale(0.62)'/%3E%3Ccircle cx='10' cy='322' r='1.8'/%3E%3Cuse href='%23s' transform='translate(14 372) scale(0.42)'/%3E%3Ccircle cx='14' cy='150' r='1.4'/%3E%3C/g%3E%3C/svg%3E") left top / 64px 420px repeat-y,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='420' viewBox='0 0 64 420'%3E%3Cdefs%3E%3Cpath id='s' d='M0-15C1.8-4 4-1.8 15 0 4 1.8 1.8 4 0 15-1.8 4-4 1.8-15 0-4-1.8-1.8-4 0-15z'/%3E%3C/defs%3E%3Cg fill='%23f0c469'%3E%3Cuse href='%23s' transform='translate(38 52) scale(0.6)'/%3E%3Ccircle cx='40' cy='22' r='1.7'/%3E%3Ccircle cx='54' cy='104' r='1.8'/%3E%3Ccircle cx='46' cy='168' r='1.4'/%3E%3Cuse href='%23s' transform='translate(50 214) scale(0.52)'/%3E%3Ccircle cx='46' cy='250' r='1.7'/%3E%3Cuse href='%23s' transform='translate(20 300) scale(0.42)'/%3E%3Cuse href='%23s' transform='translate(48 346) scale(0.66)'/%3E%3Ccircle cx='44' cy='384' r='1.8'/%3E%3C/g%3E%3C/svg%3E") right top / 64px 420px repeat-y,
+    linear-gradient(180deg, #0c1433, #1d2c63 78%, #2b3b7c);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nye-count {
+  display: block;
+  font-weight: 700;
+  font-size: 15px;
+  color: #f0c469;
+}
+
+.nye-title {
+  display: block;
+  margin: 6px 0 0;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 37px;
+  line-height: 1.04;
+  letter-spacing: -1px;
+  /* Headings have a dark colour of their own. */
+  color: inherit;
+}
+
+.nye-text {
+  display: block;
+  text-wrap: balance;
+  max-width: 300px;
+  margin: 11px auto 0;
+  font-size: 17px;
+  line-height: 1.4;
+  color: #dfe5f7;
+}
+
+.nye-row {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  max-width: 340px;
+  margin: 20px auto 0;
+}
+
+.nye-go {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 0 8px;
+  text-decoration: none;
+  white-space: nowrap;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 17px;
+  color: #2a1a02;
+  background: linear-gradient(180deg, #ffe7ad, #dba53c);
+  box-shadow: 0 10px 22px rgba(3, 6, 22, 0.45);
+}
+
+.nye-go:focus-visible,
+.nye-brand:focus-visible {
+  outline: 3px solid #fff6e0;
+  outline-offset: 3px;
+}
+
+.nye-clock {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 420px;
+  margin-left: -210px;
+  height: auto;
+  display: block;
+}
+
+.nye-nums { font-family: var(--display); font-weight: 600; font-size: 40px; }
+
+/* Five to midnight. The minute hand has the last five minutes to go. */
+.nye-hour { transform-origin: 200px 200px; transform: rotate(-2.5deg); }
+.nye-minute { transform-origin: 200px 200px; transform: rotate(-30deg); }
+
+/* Nine seconds round: five ticks, the strike, a moment to look at it. */
+@keyframes nye-tick {
+  0%, 8% { transform: rotate(-30deg); }
+  12%, 24% { transform: rotate(-24deg); }
+  28%, 40% { transform: rotate(-18deg); }
+  44%, 56% { transform: rotate(-12deg); }
+  60%, 70% { transform: rotate(-6deg); }
+  74%, 97% { transform: rotate(0deg); }
+  100% { transform: rotate(-30deg); }
+}
+@keyframes nye-hour {
+  0%, 8% { transform: rotate(-2.5deg); }
+  74%, 97% { transform: rotate(0deg); }
+  100% { transform: rotate(-2.5deg); }
+}
+@keyframes nye-shine { 0%, 73% { opacity: 0.28; } 77%, 92% { opacity: 1; } 100% { opacity: 0.28; } }
+@keyframes nye-burst {
+  0%, 73% { opacity: 0; transform: scale(0.1); }
+  76% { opacity: 1; }
+  84% { opacity: 1; transform: scale(1); }
+  92%, 100% { opacity: 0; transform: scale(1.12); }
+}
+
+.nye-minute { animation: nye-tick 9s cubic-bezier(0.4, 1.6, 0.6, 1) infinite; }
+.nye-hour { animation: nye-hour 9s linear infinite; }
+.nye-rays { opacity: 0.28; animation: nye-shine 9s ease-out infinite; }
+
+.nye-burst {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  opacity: 0;
+  pointer-events: none;
+  animation: nye-burst 9s cubic-bezier(0.1, 0.7, 0.3, 1) infinite;
+}
+/* Half off the screen on a phone, beside the clock and under the buttons. */
+.nye-burst--1 { left: -66px; bottom: 74px; color: #ff9b7d; }
+.nye-burst--2 { right: -66px; bottom: 92px; color: #ffe7ad; animation-delay: 0.18s; }
+.nye-burst--3 { right: 18px; top: -46px; color: #9db8ff; width: 92px; height: 92px; animation-delay: 0.34s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nye-minute, .nye-hour, .nye-rays, .nye-burst { animation: none; }
+  .nye-rays { opacity: 0.7; }
+}
+
+/* ── The band on the home page ──────────────────────────────────────────── */
+
+/* Edge to edge on a phone: the same clamp as .home-page's own padding. */
+.nye--band { margin-inline: calc(-1 * clamp(20px, 5vw, 48px)); }
+
+/* ── The page a story leads to ──────────────────────────────────────────── */
+
+.nye--page {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 20px 236px;
+}
+
+.nye-brand {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 21px;
+  letter-spacing: -0.3px;
+  color: #fff6e0;
+  text-decoration: none;
+}
+
+.nye--page .nye-count { margin-top: clamp(4px, 3.4vh, 40px); }
+.nye--page .nye-title { font-size: clamp(42px, 12.6vw, 56px); max-width: 9.4em; }
+.nye--page .nye-text { max-width: 320px; font-size: 18px; }
+.nye-who { margin: 22px 0 0; font-weight: 600; font-size: 17px; color: #fff6e0; }
+.nye--page .nye-row { width: 100%; margin-top: 11px; }
+.nye-fine { margin: 14px 0 0; font-size: 15px; color: #b9c3e6; position: relative; z-index: 1; }
+.nye--page .nye-clock { width: min(112vw, 560px); left: 50%; transform: translateX(-50%); margin: 0; }
+.nye--page .nye-burst--1 { bottom: 116px; }
+.nye--page .nye-burst--2 { bottom: 136px; }
+.nye--page .nye-burst--3 { top: 6px; right: -18px; }
+
+@media (min-width: 720px) {
+  .nye { padding: 56px 48% 56px 72px; min-height: 300px; border-radius: 24px; text-align: left; }
+  .nye--band { margin-inline: 0; }
+  .nye-title { font-size: 48px; }
+  .nye-text { max-width: 380px; margin-left: 0; font-size: 18px; }
+  .nye-clock { left: auto; right: 5%; width: 460px; margin: 0; }
+  .nye:not(.nye--page) .nye-row { margin-left: 0; }
+  .nye-burst--1 { left: auto; right: 440px; bottom: 170px; }
+  .nye-burst--2 { right: 20px; bottom: 200px; }
+  .nye--page { padding: 24px 20px 372px; text-align: center; border-radius: 0; }
+  .nye--page .nye-text { margin: 14px auto 0; font-size: 20px; max-width: 420px; }
+  .nye--page .nye-title { font-size: 68px; }
+  .nye--page .nye-clock { width: 640px; left: 50%; right: auto; }
+  .nye--page .nye-burst--1 { left: 14%; right: auto; bottom: 320px; width: 170px; height: 170px; }
+  .nye--page .nye-burst--2 { right: 14%; bottom: 360px; width: 170px; height: 170px; }
+}
+
+/* A tablet: the band is a card but too narrow for the laptop's clock, which
+   would cover the words. */
+@media (min-width: 720px) and (max-width: 1023px) {
+  .nye--band { padding-left: 44px; }
+  .nye--band .nye-title { font-size: 40px; }
+  .nye--band .nye-text,
+  .nye--band .nye-row { max-width: 288px; }
+  .nye--band .nye-clock { width: 380px; right: -30px; }
+  .nye--band .nye-burst--1 { display: none; }
+}
+
+/* A phone on its side: the words fill the screen. */
+@media (min-width: 720px) and (max-height: 480px) {
+  .nye--page .nye-burst--1,
+  .nye--page .nye-burst--2 { display: none; }
+}

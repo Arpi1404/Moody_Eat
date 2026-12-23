@@ -737,7 +737,7 @@ class StoredQuestStats(BaseModel):
 # many days ahead one may be planned. Mirrored in frontend/src/lib/startTime.ts.
 EARLIEST_START_MIN = 7 * 60
 LATEST_START_MIN = 22 * 60
-PLAN_AHEAD_DAYS = 6
+PLAN_AHEAD_DAYS = 13
 
 
 class QuestGenerationRequest(BaseModel):
@@ -796,12 +796,12 @@ class QuestGenerationRequest(BaseModel):
 
     @field_validator("start_date")
     @classmethod
-    def _start_date_within_a_week(cls, v: Optional[date]) -> Optional[date]:
+    def _start_date_within_two_weeks(cls, v: Optional[date]) -> Optional[date]:
         if v is None:
             return v
         # Measured from the server's UTC date with a day either side, since the
         # place's own date can be a day ahead or behind it.
         today = datetime.utcnow().date()
         if v < today - timedelta(days=1) or v > today + timedelta(days=PLAN_AHEAD_DAYS + 1):
-            raise ValueError("Pick a day within the next week.")
+            raise ValueError("Pick a day within the next two weeks.")
         return v

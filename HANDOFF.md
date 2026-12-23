@@ -1447,6 +1447,7 @@ or bar), `gift_tried` and `gift_sent` (method, paper, surprise, has_note,
 has_name) are the sender; `gift_unwrapped` (surprise), `gift_reply_tapped`,
 `gift_plan_opened` and `gift_make_own_tapped` are whoever got it. A sent one
 is also a `quest_shared` with share_method `gift_whatsapp` or `gift_copy`.
+`nye_for` (occasion; place: page or band; item 39) is a tap on New Year's Eve.
 Pre-existing funnel
 events unchanged.
 37. **Search for anything in Swap and Add (Dec 2026).** A box above the kinds
@@ -1480,7 +1481,7 @@ events unchanged.
       same code opens the plan at `/q/<code>`. The mark for it (`s=1`) comes
       first in the link, so a link cut short by a chat still hides them.
     - The chat preview gives nothing away and has no `og:url`
-      (`GIFT_PREVIEWS` in `api/quest-og.js`): that address would be the
+      (`PAGE_PREVIEWS` in `api/quest-og.js`): that address would be the
       present without its names.
     - What was typed stays in the tab (`lib/giftStore.ts`), so Back, or
       WhatsApp taking the page's place, does not lose it.
@@ -1490,6 +1491,34 @@ events unchanged.
       page, for the ordinary Share as well. Checked in Safari's engine set up
       that way, not inside Instagram itself.
     - The Christmas words end after 25 December by themselves.
+39. **New Year's Eve (Dec 2026).** `/nye` asks who the night is for and opens
+    the planner filled in for 31 December. From 26 December the home page has
+    a band that does the same, in the place of the present's strip. Both end
+    once nothing is left to start that evening and come back next December
+    (`lib/newYearsEve.ts`).
+    - **A date or a friends plan from 18:30 on the 31st ends at a bar that is
+      open at midnight, and stays there until 00:15** (`_is_countdown`,
+      `_held_for_midnight`, `NEW_YEARS_EVE_PLANS`). The bar is filled last,
+      and what comes before it is over by 23:45, so a late start can have
+      fewer stops than were asked for. Family and solo plans are as usual.
+    - Only a place's usual weekly hours are known. So every plan for 24, 25,
+      31 December and 1 January says to call first, and one that ends before
+      midnight says that too (`lib/specialDays.ts`). Never promise more.
+    - Cost: the same searches, as long as a bar in the area is open at
+      midnight. If none is, a friends plan makes one more, for clubs. If there
+      is no bar at all, a two-stop date looks further out for one: 7 searches
+      in a test, and 4 on another night.
+    - A date usually starts at 17:30, which would be over by nine. On the 31st
+      its usual start is 20:00 (`usualStart` in `lib/planOptions.ts`); a time
+      somebody picked stays.
+    - **The planner goes 13 days ahead, not 6**, on every day of the year
+      (`PLAN_AHEAD_DAYS` in `backend/models.py` and `lib/startTime.ts`: change
+      both). Rain more than a week ahead is not used.
+    - The named days are in two places as well: `_NAMED_DAYS` in
+      `quest_generator.py` and `specialDay` in `lib/startTime.ts`.
+    - Any link can open the planner filled in:
+      `/?plan=friends&day=2026-12-31&time=20:00&stops=2` (`lib/planLink.ts`).
+      What it filled in is forgotten when the planner is closed.
 
 ---
 

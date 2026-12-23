@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import date
+from datetime import date, timedelta
 
 import httpx
 import pytest
@@ -301,6 +301,45 @@ def test_the_most_a_failing_service_adds_to_a_wait():
     )
     assert worst == pytest.approx(4.3)
     assert weather_service._REQUEST_TIMEOUT_S <= worst
+
+
+# ── Rain a long way ahead ────────────────────────────────────────────────────
+
+
+def _two_wet_weeks() -> httpx.Response:
+    """14 days from 23 December, every evening pouring."""
+    days = [date(2026, 12, 23) + timedelta(days=n) for n in range(14)]
+    return httpx.Response(200, json={
+        "utc_offset_seconds": 19800,
+        "hourly": {
+            "time": [f"{day}T20:00" for day in days],
+            "precipitation_probability": [95] * 14,
+            "apparent_temperature": [21.0] * 14,
+        },
+    })
+
+
+async def test_two_weeks_are_asked_for_in_one_call(service):
+    await _ask()
+    assert service.requests[0].url.params["forecast_days"] == "14"
+
+
+@pytest.mark.parametrize(
+    ("days_ahead", "rain"), [(0, True), (7, True), (8, None), (10, None), (13, None)]
+)
+async def test_rain_is_believed_a_week_ahead_and_no_further(service, days_ahead, rain):
+    service.answers = [_two_wet_weeks()]
+    day = date(2026, 12, 23) + timedelta(days=days_ahead)
+
+    assert await weather_service.rain_expected(LAT, LNG, 20, day) is rain
+    # How warm it will feel is known for every day on offer.
+    assert await weather_service.feels_like_by_hour(LAT, LNG, day) == {20: 21.0}
+    assert len(service.requests) == 1
+
+
+async def test_rain_with_no_day_named_is_todays(service):
+    service.answers = [_two_wet_weeks()]
+    assert await weather_service.rain_expected(LAT, LNG, 20) is True
 
 
 # ── Fail-open ────────────────────────────────────────────────────────────────

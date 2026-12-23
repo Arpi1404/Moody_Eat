@@ -4,8 +4,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadSource } from './loadSource.mjs'
 
-const { changedFields, choiceFromRequest, resolvePlan, shortfallMessage, startOnShow } =
-  await loadSource('lib/planOptions.ts')
+const {
+  changedFields, choiceFromRequest, resolvePlan, shortfallMessage, startOnDay, startOnShow,
+} = await loadSource('lib/planOptions.ts')
 
 // Saturday 12 December 2026, 3:10 pm on the device.
 const now = new Date(2026, 11, 12, 15, 10)
@@ -48,6 +49,46 @@ test("with no start chosen, it is the occasion's usual part of the day", () => {
   assert.deepEqual(startOnShow(now, 'friends', null), { offset: 0, time: '20:00' })
   // Solo is a morning thing, and this morning is over.
   assert.deepEqual(startOnShow(now, 'solo', null), { offset: 1, time: '10:00' })
+})
+
+test("a date moved to New Year's Eve starts at eight, unless a time was chosen", () => {
+  // Saturday 26 December: the 31st is five days on.
+  const now = new Date(2026, 11, 26, 15, 10)
+  const usual = startOnShow(now, 'date', null)
+  assert.deepEqual(usual, { offset: 0, time: '17:30' })
+  // From half past five it would be over by nine.
+  assert.deepEqual(startOnDay(now, 'date', usual, 5), { offset: 5, time: '20:00' })
+  assert.deepEqual(startOnDay(now, 'date', { offset: 5, time: '20:00' }, 2), { offset: 2, time: '17:30' })
+
+  assert.deepEqual(startOnDay(now, 'date', { offset: 0, time: '19:00' }, 5), { offset: 5, time: '19:00' })
+  assert.deepEqual(startOnDay(now, 'date', { offset: 5, time: '21:00' }, 2), { offset: 2, time: '21:00' })
+})
+
+test('between other days, and for other company, the time on show stays', () => {
+  const now = new Date(2026, 11, 26, 18, 10)
+  assert.deepEqual(startOnDay(now, 'date', startOnShow(now, 'date', null), 2), { offset: 2, time: '18:30' })
+  for (const [occasion, time] of [['friends', '20:00'], ['family', '13:00'], ['solo', '10:00']]) {
+    assert.deepEqual(startOnDay(now, occasion, { offset: 1, time }, 5), { offset: 5, time })
+    assert.deepEqual(startOnDay(now, occasion, { offset: 5, time }, 1), { offset: 1, time })
+  }
+})
+
+test('on the evening before, too late for a date that night, it is offered eight as well', () => {
+  const at = (hour, minute) => startOnShow(new Date(2026, 11, 30, hour, minute), 'date', null)
+  assert.deepEqual(at(12, 0), { offset: 0, time: '17:30' })
+  for (const [hour, minute] of [[19, 40], [22, 30]]) {
+    assert.deepEqual(at(hour, minute), { offset: 1, time: '20:00' })
+  }
+  // Any other night, tomorrow is the usual half past five.
+  assert.deepEqual(startOnShow(new Date(2026, 11, 29, 22, 30), 'date', null), { offset: 1, time: '17:30' })
+})
+
+test("on New Year's Eve itself a date is offered eight, then what is left of the night", () => {
+  const at = (hour, minute) => startOnShow(new Date(2026, 11, 31, hour, minute), 'date', null)
+  assert.deepEqual(at(11, 0), { offset: 0, time: '20:00' })
+  assert.deepEqual(at(20, 10), { offset: 0, time: '20:30' })
+  // Too late for tonight, and tomorrow is a day like any other.
+  assert.deepEqual(at(22, 30), { offset: 1, time: '17:30' })
 })
 
 test('a family night holds three stops at most', () => {
@@ -118,7 +159,7 @@ test('a quest made on an earlier day starts from today', () => {
   assert.deepEqual(choiceFromRequest(nextDay, dateNight).start, { offset: 0, time: '19:00' })
   // A day further off than the planner offers is brought back inside it.
   const farOff = { ...dateNight, start_date: '2027-03-01' }
-  assert.equal(choiceFromRequest(now, farOff).start.offset, 6)
+  assert.equal(choiceFromRequest(now, farOff).start.offset, 13)
 })
 
 test('a request from before days and times existed still opens', () => {

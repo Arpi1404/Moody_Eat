@@ -13,8 +13,8 @@ export const EARLIEST_START_MIN = 7 * 60
 export const LATEST_START_MIN = 22 * 60
 /** Times are offered every half hour. */
 export const START_STEP_MIN = 30
-/** Today and the six days after it. */
-export const PLAN_AHEAD_DAYS = 6
+/** Today and the thirteen days after it. */
+export const PLAN_AHEAD_DAYS = 13
 export const MAX_STOPS = 4
 /** A family night is dinner, a treat and bowling or a film: three at most. */
 export const FAMILY_NIGHT_MAX_STOPS = 3
@@ -83,11 +83,25 @@ export function isoDay(now: Date, offset: number): string {
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-/** "Today", "Tomorrow", then "Mon 1 Dec". */
+/** What people call the four days of the year end that have a name, else null.
+ * `month` counts from 1. Mirrors _NAMED_DAYS in backend/quest_generator.py,
+ * which titles a plan by the time of day as well. */
+export function specialDay(month: number, day: number): string | null {
+  if (month === 12 && day === 24) return 'Christmas Eve'
+  if (month === 12 && day === 25) return 'Christmas Day'
+  if (month === 12 && day === 31) return "New Year's Eve"
+  if (month === 1 && day === 1) return "New Year's Day"
+  return null
+}
+
+/** "Today", "Tomorrow", then "Mon 1 Dec" or "New Year's Eve (Thu)". The box it
+ * is shown in is narrow, so a day with a name goes without its date. */
 export function dayLabel(now: Date, offset: number): string {
   if (offset === 0) return 'Today'
   if (offset === 1) return 'Tomorrow'
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset)
+  const special = specialDay(d.getMonth() + 1, d.getDate())
+  if (special) return `${special} (${WEEKDAYS[d.getDay()]})`
   return `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`
 }
 
@@ -106,7 +120,8 @@ export function timeChoices(now: Date, offset: number): string[] {
 
 export type DayChoice = { offset: number; label: string; disabled: boolean }
 
-/** Today (disabled once nothing is left to start today) and the next six days. */
+/** Today (disabled once nothing is left to start today) and the thirteen days
+ * after it. */
 export function dayChoices(now: Date): DayChoice[] {
   const out: DayChoice[] = []
   for (let offset = 0; offset <= PLAN_AHEAD_DAYS; offset += 1) {

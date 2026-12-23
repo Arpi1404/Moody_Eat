@@ -72,6 +72,7 @@ import { narrativeAfterEdit } from '../lib/narrative'
 import { whatsAppFromTap } from '../lib/whatsapp'
 import { JournalSheet } from './JournalSheet'
 import { QuestCard } from './QuestCard'
+import { specialDayNote } from '../lib/specialDays'
 import { questDayLabel } from '../lib/startTime'
 import { QuestIntro } from './QuestIntro'
 import { ShareableQuestCard } from './ShareableQuestCard'
@@ -1382,6 +1383,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
 
   // "Today", "Tomorrow" or "Thu 3 Dec"; nothing on quests without a day.
   const dayLabel = questDayLabel(quest.outing_date, new Date())
+  const dayNote = specialDayNote(quest, new Date())
 
   return (
     <main className={`qp-page qp-page--bar${fromGift ? ' qp-page--gift' : ''}`}>
@@ -1586,6 +1588,11 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
         {quest.start_note && (
           <p className="qp-soft-note">
             <span aria-hidden>🕒</span> {quest.start_note}
+          </p>
+        )}
+        {dayNote && (
+          <p className="qp-soft-note">
+            <span aria-hidden>📞</span> {dayNote}
           </p>
         )}
         {questNotice && <p className="qp-soft-note">{questNotice}</p>}

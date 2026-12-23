@@ -79,7 +79,7 @@
       "destination": "/api/quest-og"
     },
     {
-      "source": "/gift",
+      "source": "/:page(gift|nye)",
       "has": [
         {
           "type": "header",

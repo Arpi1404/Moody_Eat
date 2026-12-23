@@ -70,11 +70,23 @@ test('/gift is an offer that search engines may list', async () => {
   assert.doesNotMatch(body, /noindex/)
 })
 
+test('/nye asks the question the story asks, with its own picture', async () => {
+  for (const path of ['/nye', '/nye/']) {
+    const { asked, headers, body } = await preview(path)
+    assert.deepEqual(asked, ['https://site.test/index.html'], path)
+    assert.match(body, /<title>What&#39;s the plan for New Year&#39;s Eve\?<\/title>/)
+    assert.match(meta(body, 'og:description'), /^Dinner first, then somewhere to be at midnight\./)
+    assert.equal(meta(body, 'og:image'), 'https://site.test/og-nye.jpg')
+    assert.equal(meta(body, 'twitter:image'), 'https://site.test/og-nye.jpg')
+    assert.equal(headers['X-Robots-Tag'], undefined)
+  }
+})
+
 test('a shared quest still shows its title and stops', async () => {
   const { asked, headers, body } = await preview('/q/abcd2345')
   assert.equal(asked.length, 2)
   assert.match(body, /Dinner at Olive — MoodyEat/)
   assert.match(body, /Olive Bistro/)
   assert.equal(headers['X-Robots-Tag'], 'noindex')
-  assert.doesNotMatch(body, /og-gift/)
+  assert.doesNotMatch(body, /og-gift|og-nye/)
 })

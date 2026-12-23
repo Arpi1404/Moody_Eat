@@ -129,7 +129,12 @@ export function ChangePlanSheet({
 
         <form className="sheet-fields" onSubmit={handleSubmit}>
           <OccasionField value={occasion} onChange={setOccasion} />
-          <WhenField now={now} start={plan.start} onChange={setStartChoice} />
+          <WhenField
+            now={now}
+            occasion={occasion}
+            start={plan.start}
+            onChange={setStartChoice}
+          />
           <BudgetField value={budget} onChange={setBudget} />
           <StopsField shown={plan.stops} max={stopsMax} onChange={setStopCount} />
 

@@ -26,6 +26,7 @@ import {
 } from '../components/PlanFields'
 import { GiftBand } from '../components/gift/GiftStrip'
 import { SheetClose, SheetHandle } from '../components/SheetControls'
+import { NewYearsEveBand } from '../components/NewYearsEve'
 import { EmptyState, ErrorState, LoadingState } from '../components/states'
 import { TourSheet, WelcomeNudge } from '../components/WelcomeTour'
 import { useBackCloses } from '../hooks/useBackCloses'
@@ -34,6 +35,7 @@ import { heroQuests } from '../lib/catalogue'
 import { MAX_STOPS, type Start, maxStopsFor } from '../lib/startTime'
 import { closedTodayLast, indiaWeekday } from '../lib/closedDays'
 import { homeStrip } from '../lib/gift'
+import { showsNewYearsEveBand } from '../lib/newYearsEve'
 import { CONTACT_EMAIL, CONTACT_HANDLE, CONTACT_MAILTO, CONTACT_URL } from '../lib/contact'
 import { OCCASIONS, type OccasionKey } from '../lib/occasions'
 import {
@@ -64,6 +66,7 @@ import {
 } from '../lib/homeReturn'
 import { hasQuestHistory, markTourSeen, tourSeen } from '../lib/onboarding'
 import { onPanelStep } from '../lib/panelHistory'
+import { PLAN_LINK_PARAMS, readPlanLink } from '../lib/planLink'
 import { getRecentPlaceIds, recordQuestPlaces } from '../lib/questHistory'
 import { onTouchScreen } from '../lib/touch'
 import '../App.css'
@@ -113,8 +116,6 @@ function wait(ms: number): Promise<void> {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-const PLAN_PARAM_KEYS = new Set<OccasionKey>(['date', 'friends', 'solo', 'family'])
-
 export function HomePage() {
   const navigate = useNavigate()
   const navigationType = useNavigationType()
@@ -154,6 +155,8 @@ export function HomePage() {
   const [stopCount, setStopCount] = useState(DEFAULT_STOPS)
   // null = the occasion's usual start, today (or tomorrow once it is past).
   const [startChoice, setStartChoice] = useState<Start | null>(null)
+  // The start and the stops came with a link, for the plan it opened only.
+  const filledByLink = useRef(false)
   // First visit: 'nudge' is the small "New here?" card, 'open' the one-card
   // "How it works" sheet it leads to.
   const [tour, setTour] = useState<'hidden' | 'nudge' | 'open'>('hidden')
@@ -344,11 +347,15 @@ export function HomePage() {
     }
   }, [])
 
-  // Auto-open the occasion sheet when arriving with ?plan=<occasion>
+  // Auto-open the occasion sheet when arriving with ?plan=<occasion>, and with
+  // the day, time and stops the link gives, if any (see lib/planLink.ts).
   useEffect(() => {
-    const plan = searchParams.get('plan') as OccasionKey | null
-    if (plan && PLAN_PARAM_KEYS.has(plan)) {
-      setActiveOccasion(plan)
+    const link = readPlanLink(searchParams, new Date())
+    if (link) {
+      setActiveOccasion(link.occasion)
+      if (link.start) setStartChoice(link.start)
+      if (link.stopCount) setStopCount(link.stopCount)
+      filledByLink.current = Boolean(link.start || link.stopCount)
       // ✦ on this page replaces the address; anything else came to the page.
       // In a new tab there is nothing before the page for Back to return to.
       setPlannerIsStep(
@@ -356,7 +363,7 @@ export function HomePage() {
       )
       setSubmitError(null)
       const next = new URLSearchParams(searchParams)
-      next.delete('plan')
+      PLAN_LINK_PARAMS.forEach((name) => next.delete(name))
       setSearchParams(next, { replace: true })
     }
   }, [navigationType, searchParams, setSearchParams])
@@ -447,6 +454,11 @@ export function HomePage() {
     setActiveOccasion(null)
     setSubmitting(false)
     setSubmitError(null)
+    if (filledByLink.current) {
+      filledByLink.current = false
+      setStartChoice(null)
+      setStopCount(DEFAULT_STOPS)
+    }
   }, [])
   useBackCloses(activeOccasion !== null && plannerIsStep, closeSheet)
 
@@ -716,7 +728,12 @@ export function HomePage() {
           </Link>
         </section>
 
-        <GiftBand {...homeStrip(arrivedAt)} onClick={() => track('gift_band_tapped')} />
+        {/* One of the two at a time, and the night that is nearly here first. */}
+        {showsNewYearsEveBand(arrivedAt) ? (
+          <NewYearsEveBand />
+        ) : (
+          <GiftBand {...homeStrip(arrivedAt)} onClick={() => track('gift_band_tapped')} />
+        )}
 
         <section
           className="curated-quests-section fade-up"
@@ -930,8 +947,13 @@ export function HomePage() {
                 )}
               </div>
 
-              {start && (
-                <WhenField now={now} start={start} onChange={setStartChoice} />
+              {start && activeOccasion && (
+                <WhenField
+                  now={now}
+                  occasion={activeOccasion}
+                  start={start}
+                  onChange={setStartChoice}
+                />
               )}
               <BudgetField value={budget} onChange={setBudget} />
               <StopsField

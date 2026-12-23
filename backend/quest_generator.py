@@ -50,6 +50,7 @@ from quest_templates import (
     FAMILY_FUN,
     MAX_STOPS,
     MEAL,
+    NEW_YEARS_EVE_PLANS,
     PLANS,
     PLAY,
     SPORT,
@@ -632,15 +633,37 @@ _TITLE_ORDER = (DayPart.morning, DayPart.afternoon, DayPart.evening, DayPart.nig
 
 _COORDS_RE = re.compile(r"^\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*$")
 
+# The days people call by name, as (month, day), and what the outing is called
+# by day and from the evening on. An eve is only one from the evening: a coffee
+# on the morning of the 31st is a coffee. The site names the same four days
+# (specialDay in frontend/src/lib/startTime.ts).
+_NAMED_DAYS: dict[tuple[int, int], tuple[str | None, str]] = {
+    (12, 24): (None, "Christmas Eve"),
+    (12, 25): ("Christmas Day", "Christmas Night"),
+    (12, 31): (None, "New Year's Eve"),
+    (1, 1): ("New Year's Day", "New Year's Day"),
+}
+
+
+def _day_name(day: date | None, day_part: DayPart) -> str | None:
+    """What people call an outing's day at this time of it, on the few days
+    that have a name. None on every other day, and when the day is unknown."""
+    if day is None:
+        return None
+    by_day, by_night = _NAMED_DAYS.get((day.month, day.day), (None, None))
+    return by_night if day_part in (DayPart.evening, DayPart.night) else by_day
+
 
 def _quest_title(
     occasion: Occasion,
     cost: CostEstimate,
     location: str,
     day_part: DayPart,
+    day: date | None = None,
 ) -> str:
-    """Base title plus the area, so two quests in the Saved list stay distinct."""
-    base = _TITLES[occasion][cost][_TITLE_ORDER.index(day_part)]
+    """Base title plus the area, so two quests in the Saved list stay distinct.
+    On a day with a name of its own, that name is the title."""
+    base = _day_name(day, day_part) or _TITLES[occasion][cost][_TITLE_ORDER.index(day_part)]
     if _COORDS_RE.match(location):
         return base
     area = location.split(",")[0].strip()
@@ -1090,6 +1113,72 @@ def _linger_room(
     return 0
 
 
+# ── Midnight on New Year's Eve ────────────────────────────────────────────────
+# A night out on 31 December that ended at 23:00 would send everyone home an
+# hour before the only moment of it that matters. A date or a friends night
+# that evening ends at a bar (quest_templates.NEW_YEARS_EVE_PLANS), and the bar
+# is held until a quarter past midnight, or to midnight itself when it shuts
+# before that. The usual weekly hours are all that is known: a place with no
+# hours listed is not held, since nothing says it is open then.
+_COUNTDOWN_OCCASIONS = frozenset({Occasion.date, Occasion.friends})
+_COUNTDOWN_HOLD_UNTIL_MIN: tuple[int, ...] = (24 * 60 + 15, 24 * 60)
+# The most a bar is held beyond the time it usually takes. From further away
+# than this midnight is out of reach, and the plan ends when it ends.
+_COUNTDOWN_MAX_HOLD_MIN: int = 210
+# What comes before the bar is over by a quarter to twelve, to be there in time.
+_COUNTDOWN_LEAVE_BY_MIN: int = 24 * 60 - 15
+
+
+# Where people are at midnight: a plain restaurant is only what a drinks stop
+# settles for.
+_LATE_NIGHT_TYPES = frozenset({"bar", "night_club"})
+
+
+def _is_countdown(day: date | None, occasion: Occasion, plan_part: DayPart) -> bool:
+    """Whether this plan is a night out that should see midnight."""
+    return (
+        day is not None
+        and (day.month, day.day) == (12, 31)
+        and occasion in _COUNTDOWN_OCCASIONS
+        and plan_part is DayPart.night
+    )
+
+
+def _over_before_midnight(tmpl: TemplateStop, begins: time, start_min: int) -> bool:
+    """Whether a stop that begins now ends in time to be at the bar for
+    midnight. `start_min` is as in _held_for_midnight."""
+    at = _minutes(begins)
+    return at >= start_min and at + _DWELL.get(tmpl.category, 30) <= _COUNTDOWN_LEAVE_BY_MIN
+
+
+def _held_for_midnight(tmpl: TemplateStop, last: Stop, start_min: int) -> Stop:
+    """The plan's last stop, running on past midnight when it is a bar that is
+    open then, and as it was when it is not. `start_min`: when the plan starts,
+    so that a time before it is one after midnight."""
+    place = last.place
+    # A stop for drinks that had to settle for a plain restaurant is not
+    # somewhere to spend four hours.
+    a_bar = tmpl.role == "drinks" and (
+        tmpl.suits(place.name, place.primary_type, place.types) or "bar" in (place.types or [])
+    )
+    hours_known = place.open_24h_today or _parse_hhmm(place.closes_today) is not None
+    begins, ends = _minutes(last.time_block_start), _minutes(last.time_block_end)
+    if not a_bar or not hours_known or begins < start_min or 0 < ends < begins:
+        return last
+    ends = ends or 24 * 60
+    longest = _dwell_for(tmpl, place) + _COUNTDOWN_MAX_HOLD_MIN
+    for until in _COUNTDOWN_HOLD_UNTIL_MIN:
+        extra = until - ends
+        if extra <= 0 or until - begins > longest:
+            continue
+        if _linger_room(place, last.time_block_start, last.time_block_end, extra) == extra:
+            logger.info("quest_held_for_midnight minutes=%d", extra)
+            return last.model_copy(
+                update={"time_block_end": _add_min(last.time_block_end, extra)}
+            )
+    return last
+
+
 # Open ground with no gate. Google lists no hours for most beaches, seafronts
 # and squares, and "hours unknown" kept Juhu Beach and Elliot's Beach behind
 # any pocket park that lists its own. They count as open; the plan still only
@@ -1254,6 +1343,7 @@ async def _pick_viable_candidate(
     others_wanted: int = 0,
     max_hop_m: float | None = None,
     films_end_by_min: int | None = None,
+    open_until_midnight: bool = False,
 ) -> _CandidatePick | None:
     """The best candidate that can actually be visited at this point in the plan.
 
@@ -1261,6 +1351,9 @@ async def _pick_viable_candidate(
     over. films_end_by_min: so is a film that would end after this minute of
     the day. Both are the plain rules of PLAN_NEAR_AND_EARLY; neither is
     applied unless given.
+
+    open_until_midnight: a place counts only when it is open from the start of
+    the visit until midnight, not just for the visit's usual length.
 
     others_wanted: also return up to this many other candidates that pass the
     same checks, for the plan review to choose from. Only places whose hours
@@ -1351,8 +1444,12 @@ async def _pick_viable_candidate(
             drop_counts["over_budget"] += 1
             continue
 
+        # A visit that runs past midnight as it is, or begins after it, has
+        # only itself to fit.
+        to_midnight = open_until_midnight and calendar.start_min <= _minutes(start) < _minutes(end)
+        open_to = time(0, 0) if to_midnight else end
         place_with_hours, hours_rule = await _with_hours(
-            place, service, calendar.weekday_g(place, start), start, end, hours_memo
+            place, service, calendar.weekday_g(place, start), start, open_to, hours_memo
         )
         candidate = _CandidatePick(
             place=place_with_hours,
@@ -1615,6 +1712,7 @@ async def _fill_stop(
     intent_memo: _IntentMemo | None = None,
     max_hop_m: float | None = None,
     films_end_by_min: int | None = None,
+    prefer_open_at_midnight: bool = False,
 ) -> _CandidatePick | None:
     """Pick a place for one stop of the plan, or None when nothing can be found.
 
@@ -1644,6 +1742,13 @@ async def _fill_stop(
 
     After the first stop, a busy area whose search has nothing good within
     walking distance is searched once more around the previous stop.
+
+    `prefer_open_at_midnight`: wherever a place would be picked, one of the
+    same places that is open until midnight goes first. It chooses among what
+    was already found and never looks up hours for it, so it costs no call.
+    When no bar in the area is open that late, a stop that may be a club gets
+    one search for those before it settles for a bar that shuts early. With
+    nothing open that late the pick is the usual one.
     """
     pools: dict[str, list[PlaceItem]] = {}
     searched_on_foot = False
@@ -1680,6 +1785,25 @@ async def _fill_stop(
         candidates: list[PlaceItem],
         place_type: str,
         strict: bool,
+        late_only: bool = False,
+    ) -> _CandidatePick | None:
+        if prefer_open_at_midnight:
+            # Only places whose hours came with the search: any other would
+            # be a paid lookup.
+            late = await _pick_one(
+                [p for p in candidates if p.opening_periods is not None],
+                place_type, strict=True, open_until_midnight=True,
+            )
+            if late is not None or late_only:
+                return late
+        return await _pick_one(candidates, place_type, strict=strict)
+
+    async def _pick_one(
+        candidates: list[PlaceItem],
+        place_type: str,
+        *,
+        strict: bool,
+        open_until_midnight: bool = False,
     ) -> _CandidatePick | None:
         return await _pick_viable_candidate(
             candidates,
@@ -1703,6 +1827,7 @@ async def _fill_stop(
             others_wanted=others_wanted,
             max_hop_m=max_hop_m,
             films_end_by_min=films_end_by_min,
+            open_until_midnight=open_until_midnight,
         )
 
     def _looked_for_now(place: PlaceItem) -> bool:
@@ -1769,10 +1894,12 @@ async def _fill_stop(
         )
         intent_pool = nearby if len(fits) >= _INTENT_MIN_USABLE else None
 
-    async def _sweep(in_area: bool) -> _CandidatePick | None:
+    async def _sweep(in_area: bool, *, late_only: bool = False) -> _CandidatePick | None:
         nonlocal searched_on_foot
         for index, place_type in enumerate(place_types):
             if not in_area and place_type in AREA_ONLY_TYPES:
+                continue
+            if late_only and place_type not in _LATE_NIGHT_TYPES:
                 continue
             if index == 0 and intent_pool is not None:
                 candidates = intent_pool
@@ -1797,6 +1924,7 @@ async def _fill_stop(
                 continue
             if (
                 not searched_on_foot
+                and not (late_only and index > 0)
                 and prev_lat is not None
                 and prev_lng is not None
                 and _needs_a_walkable_one(fitting, place_type)
@@ -1822,7 +1950,7 @@ async def _fill_stop(
                 if not in_area:
                     pools[place_type] = candidates
                 fitting = _fitting(candidates)
-            picked = await _pick_from(fitting, place_type, strict=True)
+            picked = await _pick_from(fitting, place_type, strict=True, late_only=late_only)
             if picked is not None:
                 if not in_area and picked.place.distance_meters > _AREA_REACH_M:
                     logger.info(
@@ -1831,6 +1959,11 @@ async def _fill_stop(
                     )
                 return picked
         return None
+
+    if prefer_open_at_midnight and len(place_types) > 1:
+        picked = await _sweep(True, late_only=True)
+        if picked is not None:
+            return picked
 
     for in_area in (True, False):
         picked = await _sweep(in_area)
@@ -2426,7 +2559,9 @@ async def assemble_quest(
                 start_hm = (moved // 60, moved % 60)
 
     plan_part = _plan_day_part(req, start_hm)
-    plan = PLANS[req.occasion][plan_part]
+    # On New Year's Eve a night out has to see midnight (see _is_countdown).
+    countdown = _is_countdown(plan_day, req.occasion, plan_part)
+    plan = NEW_YEARS_EVE_PLANS[req.occasion] if countdown else PLANS[req.occasion][plan_part]
     meal_hour = _MEAL_NOT_BEFORE.get(plan_part)
     meal_not_before = time(*meal_hour) if meal_hour is not None else None
     # A plan that opens with the meal starts at the meal hour: a one-stop
@@ -2527,6 +2662,7 @@ async def assemble_quest(
         nonlocal prev_lat, prev_lng, cursor, outdoor_skipped
         if any(tmpl is left for left in (*left_out, *no_nearer)):
             return False
+        midnight_bar = countdown and tmpl.role == "drinks"
         hot = _is_hot(feels_like, _minutes(cursor))
         stop_place_types = _one_beach(_types_for_the_hour(tmpl, _minutes(cursor), hot))
         if not stop_place_types:
@@ -2588,7 +2724,12 @@ async def assemble_quest(
                 others_wanted=others_wanted,
                 intent_memo=intent_memo,
                 max_hop_m=_DROP_RIDE_M if keep_near and not any_distance else None,
-                films_end_by_min=_DROP_FILM_ENDS_AFTER_MIN if near_and_early else None,
+                # On New Year's Eve no film runs into midnight, or into the
+                # bar that comes before it.
+                films_end_by_min=(
+                    _DROP_FILM_ENDS_AFTER_MIN if near_and_early or countdown else None
+                ),
+                prefer_open_at_midnight=midnight_bar,
             )
 
         start_min = _minutes(cursor)
@@ -2599,14 +2740,17 @@ async def assemble_quest(
             # are cached by the service, so this costs no new call unless the
             # park search itself was left out.
             picked = await _fill(_one_beach(tmpl.places_types), frozenset())
-        if picked is None and keep_near and tmpl.role == "meal" and slots:
+        if picked is None and keep_near and slots and (tmpl.role == "meal" or midnight_bar):
             # The meal is not skipped for being a ride away: with nowhere to
             # eat near the stop before it, it is the nearest that will do.
+            # Nor is the bar that New Year's Eve ends at.
             picked = await _fill(
                 stop_place_types, _avoid_for_the_hour(start_min, hot), any_distance=True
             )
             if picked is not None:
-                logger.info("quest_meal_a_ride_away metres=%d", picked.dist_from_prev_m or 0)
+                logger.info(
+                    "quest_%s_a_ride_away metres=%d", tmpl.role, picked.dist_from_prev_m or 0
+                )
         if picked is None:
             logger.info(
                 "All fallback types exhausted for stop category=%s in %r",
@@ -2673,8 +2817,26 @@ async def assemble_quest(
             else:
                 cursor = time(hour=sh, minute=sm)
                 lead = None
+        # New Year's Eve ends at its bar. That is filled last, and comes after
+        # only what is over in time for midnight, spares included: a late start
+        # has fewer stops, not a bar reached at a quarter past.
+        midnight_bar = next(
+            (s for s in template if countdown and s.role == "drinks" and s not in left_out), None
+        )
+
+        def _in_time(tmpl: TemplateStop) -> bool:
+            return midnight_bar is None or _over_before_midnight(
+                tmpl, cursor, calendar.start_min
+            )
+
+        too_late: list[TemplateStop] = []
         for tmpl in template[1:] if lead is not None else template:
-            await _place_stop(tmpl)
+            if tmpl is midnight_bar:
+                continue
+            if _in_time(tmpl):
+                await _place_stop(tmpl)
+            else:
+                too_late.append(tmpl)
 
         # A stop that could not be filled is made up from the plan's spares
         # (what a longer version of the same outing would have added), so that
@@ -2682,12 +2844,23 @@ async def assemble_quest(
         # to get. A stop a review left out is not made up: the plan is that
         # much shorter.
         full = len(template) - len(left_out)
+        spares = list(plan.spares(wanted, short=short))
+        if midnight_bar is not None:
+            for tmpl in tuple(spares):
+                if len(slots) >= full - 1:
+                    break
+                if _in_time(tmpl):
+                    spares.remove(tmpl)
+                    await _place_stop(tmpl)
+            # Nothing comes after the bar. With none to be had it is a night
+            # like any other, and what was too late for midnight is not.
+            spares = [] if await _place_stop(midnight_bar) else too_late + spares
         if len(slots) < full:
             if not slots:
                 # Nothing placed yet, so a plan moved to its meal hour can go
                 # back to the time that was chosen for its spares.
                 cursor = time(hour=chosen_start[0], minute=chosen_start[1])
-            for tmpl in plan.spares(wanted, short=short):
+            for tmpl in spares:
                 if len(slots) >= full:
                     break
                 await _place_stop(tmpl)
@@ -2890,12 +3063,19 @@ async def assemble_quest(
     day_part = _spoken_day_part(req, start_hm)
 
     def _scheduled() -> list[Stop]:
-        return _schedule(
+        timed = _schedule(
             slots,
             req.cost_estimate,
             (slots[0].start.hour, slots[0].start.minute),
             req.duration_hours,
         )
+        if countdown:
+            # Held here, on the finished times, so that everything read from
+            # them (the plan's length, the intro) has the longer stop.
+            timed[-1] = _held_for_midnight(
+                slots[-1].tmpl, timed[-1], _minutes(timed[0].time_block_start)
+            )
+        return timed
 
     async def _intro(stops: list[Stop]) -> str:
         # The facts the intro is written from. The model is told to use no others.
@@ -2918,6 +3098,7 @@ async def assemble_quest(
             people=req.people,
             stop_summaries=stop_summaries,
             day_part=day_part.value,
+            day_name=_day_name(plan_day, day_part),
         )
 
     # What the area is known for is asked while the plan is first put together
@@ -3067,6 +3248,7 @@ async def assemble_quest(
             req.cost_estimate,
             (req.location_label or "").strip() or req.location,
             day_part,
+            plan_day,
         ),
         occasion=req.occasion,
         stops=stops,
