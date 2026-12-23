@@ -1125,6 +1125,13 @@ _COUNTDOWN_HOLD_UNTIL_MIN: tuple[int, ...] = (24 * 60 + 15, 24 * 60)
 # The most a bar is held beyond the time it usually takes. From further away
 # than this midnight is out of reach, and the plan ends when it ends.
 _COUNTDOWN_MAX_HOLD_MIN: int = 210
+# What comes before the bar is over by a quarter to twelve, to be there in time.
+_COUNTDOWN_LEAVE_BY_MIN: int = 24 * 60 - 15
+
+
+# Where people are at midnight: a plain restaurant is only what a drinks stop
+# settles for.
+_LATE_NIGHT_TYPES = frozenset({"bar", "night_club"})
 
 
 def _is_countdown(day: date | None, occasion: Occasion, plan_part: DayPart) -> bool:
@@ -1135,6 +1142,13 @@ def _is_countdown(day: date | None, occasion: Occasion, plan_part: DayPart) -> b
         and occasion in _COUNTDOWN_OCCASIONS
         and plan_part is DayPart.night
     )
+
+
+def _over_before_midnight(tmpl: TemplateStop, begins: time, start_min: int) -> bool:
+    """Whether a stop that begins now ends in time to be at the bar for
+    midnight. `start_min` is as in _held_for_midnight."""
+    at = _minutes(begins)
+    return at >= start_min and at + _DWELL.get(tmpl.category, 30) <= _COUNTDOWN_LEAVE_BY_MIN
 
 
 def _held_for_midnight(tmpl: TemplateStop, last: Stop, start_min: int) -> Stop:
@@ -1430,8 +1444,10 @@ async def _pick_viable_candidate(
             drop_counts["over_budget"] += 1
             continue
 
-        # A visit that runs past midnight as it is has only itself to fit.
-        open_to = time(0, 0) if open_until_midnight and _minutes(end) > _minutes(start) else end
+        # A visit that runs past midnight as it is, or begins after it, has
+        # only itself to fit.
+        to_midnight = open_until_midnight and calendar.start_min <= _minutes(start) < _minutes(end)
+        open_to = time(0, 0) if to_midnight else end
         place_with_hours, hours_rule = await _with_hours(
             place, service, calendar.weekday_g(place, start), start, open_to, hours_memo
         )
@@ -1729,8 +1745,10 @@ async def _fill_stop(
 
     `prefer_open_at_midnight`: wherever a place would be picked, one of the
     same places that is open until midnight goes first. It chooses among what
-    was already found and never searches or looks up hours for it, so it costs
-    no call; with none open that late the pick is the usual one.
+    was already found and never looks up hours for it, so it costs no call.
+    When no bar in the area is open that late, a stop that may be a club gets
+    one search for those before it settles for a bar that shuts early. With
+    nothing open that late the pick is the usual one.
     """
     pools: dict[str, list[PlaceItem]] = {}
     searched_on_foot = False
@@ -1767,6 +1785,7 @@ async def _fill_stop(
         candidates: list[PlaceItem],
         place_type: str,
         strict: bool,
+        late_only: bool = False,
     ) -> _CandidatePick | None:
         if prefer_open_at_midnight:
             # Only places whose hours came with the search: any other would
@@ -1775,7 +1794,7 @@ async def _fill_stop(
                 [p for p in candidates if p.opening_periods is not None],
                 place_type, strict=True, open_until_midnight=True,
             )
-            if late is not None:
+            if late is not None or late_only:
                 return late
         return await _pick_one(candidates, place_type, strict=strict)
 
@@ -1875,10 +1894,12 @@ async def _fill_stop(
         )
         intent_pool = nearby if len(fits) >= _INTENT_MIN_USABLE else None
 
-    async def _sweep(in_area: bool) -> _CandidatePick | None:
+    async def _sweep(in_area: bool, *, late_only: bool = False) -> _CandidatePick | None:
         nonlocal searched_on_foot
         for index, place_type in enumerate(place_types):
             if not in_area and place_type in AREA_ONLY_TYPES:
+                continue
+            if late_only and place_type not in _LATE_NIGHT_TYPES:
                 continue
             if index == 0 and intent_pool is not None:
                 candidates = intent_pool
@@ -1903,6 +1924,7 @@ async def _fill_stop(
                 continue
             if (
                 not searched_on_foot
+                and not (late_only and index > 0)
                 and prev_lat is not None
                 and prev_lng is not None
                 and _needs_a_walkable_one(fitting, place_type)
@@ -1928,7 +1950,7 @@ async def _fill_stop(
                 if not in_area:
                     pools[place_type] = candidates
                 fitting = _fitting(candidates)
-            picked = await _pick_from(fitting, place_type, strict=True)
+            picked = await _pick_from(fitting, place_type, strict=True, late_only=late_only)
             if picked is not None:
                 if not in_area and picked.place.distance_meters > _AREA_REACH_M:
                     logger.info(
@@ -1937,6 +1959,11 @@ async def _fill_stop(
                     )
                 return picked
         return None
+
+    if prefer_open_at_midnight and len(place_types) > 1:
+        picked = await _sweep(True, late_only=True)
+        if picked is not None:
+            return picked
 
     for in_area in (True, False):
         picked = await _sweep(in_area)
@@ -2790,14 +2817,26 @@ async def assemble_quest(
             else:
                 cursor = time(hour=sh, minute=sm)
                 lead = None
-        # New Year's Eve ends at its bar: that is filled last, and a spare that
-        # makes up the number goes in before it, not after midnight.
+        # New Year's Eve ends at its bar. That is filled last, and comes after
+        # only what is over in time for midnight, spares included: a late start
+        # has fewer stops, not a bar reached at a quarter past.
         midnight_bar = next(
             (s for s in template if countdown and s.role == "drinks" and s not in left_out), None
         )
+
+        def _in_time(tmpl: TemplateStop) -> bool:
+            return midnight_bar is None or _over_before_midnight(
+                tmpl, cursor, calendar.start_min
+            )
+
+        too_late: list[TemplateStop] = []
         for tmpl in template[1:] if lead is not None else template:
-            if tmpl is not midnight_bar:
+            if tmpl is midnight_bar:
+                continue
+            if _in_time(tmpl):
                 await _place_stop(tmpl)
+            else:
+                too_late.append(tmpl)
 
         # A stop that could not be filled is made up from the plan's spares
         # (what a longer version of the same outing would have added), so that
@@ -2807,9 +2846,15 @@ async def assemble_quest(
         full = len(template) - len(left_out)
         spares = list(plan.spares(wanted, short=short))
         if midnight_bar is not None:
-            while len(slots) < full - 1 and spares:
-                await _place_stop(spares.pop(0))
-            await _place_stop(midnight_bar)
+            for tmpl in tuple(spares):
+                if len(slots) >= full - 1:
+                    break
+                if _in_time(tmpl):
+                    spares.remove(tmpl)
+                    await _place_stop(tmpl)
+            # Nothing comes after the bar. With none to be had it is a night
+            # like any other, and what was too late for midnight is not.
+            spares = [] if await _place_stop(midnight_bar) else too_late + spares
         if len(slots) < full:
             if not slots:
                 # Nothing placed yet, so a plan moved to its meal hour can go

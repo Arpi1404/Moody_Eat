@@ -246,6 +246,42 @@ def test_a_bar_is_held_three_and_a_half_hours_at_most() -> None:
     assert _times(_run(_city(), stops=1, start="19:00")) == ["19:00-19:45"]
 
 
+@pytest.mark.parametrize("start", ["18:30", "19:00", "20:00", "21:00", "21:30", "22:00"])
+@pytest.mark.parametrize("stops", [2, 3, 4])
+@pytest.mark.parametrize("occasion", [Occasion.date, Occasion.friends])
+def test_the_bar_is_reached_before_midnight_however_late_the_start(occasion, stops, start) -> None:
+    quest = _run(_city(), occasion=occasion, stops=stops, start=start)
+
+    bar = quest.stops[-1]
+    assert bar.place.name == "Low Light"
+    assert bar.time_block_start > time(19, 0)
+    # From before eight midnight can be out of reach (see above).
+    assert bar.time_block_end < time(2, 0) or start < "20:00"
+
+
+def test_a_late_start_gives_up_a_stop_and_not_midnight() -> None:
+    """Bowling at eleven is over at midnight: dessert is quicker, and with four
+    stops one of them has to go."""
+    three = _run(_city(), start="22:00", stops=3)
+    assert _names(three) == ["Sea Kitchen", "Counter Coffee", "Low Light"]
+    assert _times(three)[-1] == "23:42-00:27"
+
+    four = _run(_city(), start="21:30", stops=4)
+    assert _names(four) == ["Sea Kitchen", "Pin Lane", "Low Light"]
+    assert _times(four)[-1] == "23:32-00:17"
+    # The night before it is all four, the last two of them after midnight.
+    assert len(_run(_city(), start="21:30", stops=4, day=THE_30TH).stops) == 4
+
+
+def test_with_no_bar_a_late_start_keeps_its_stops() -> None:
+    """Nowhere to be at midnight, so nothing is given up for it."""
+    nowhere = {"bar": [], "night_club": []}
+    eve = _run(_city(**nowhere), start="22:00")
+    usual = _run(_city(**nowhere), start="22:00", day=THE_30TH)
+
+    assert sorted(_names(eve)) == sorted(_names(usual)) == ["Counter Coffee", "Pin Lane", "Sea Kitchen"]
+
+
 def test_an_outing_asked_for_by_length_still_sees_midnight() -> None:
     assert _ends(_run(_city(), duration_hours=3)) == time(0, 15)
 
@@ -263,12 +299,27 @@ def test_a_bar_open_at_midnight_goes_before_a_better_one_that_is_not() -> None:
     assert _names(_run(_city(*bars), day=THE_30TH))[-1] == "First Orders"
 
 
+CLUB = _raw("club", "Late Club", "night_club", hours=_open(18, 27))
+
+
+def test_a_club_open_at_midnight_goes_before_a_bar_that_is_not() -> None:
+    city = {"night_club": [CLUB]}
+
+    quest = _run(_city(_bar(closes=23), **city))
+    assert _names(quest) == ["Sea Kitchen", "Pin Lane", "Late Club"]
+    assert _ends(quest) == time(0, 15)
+    # Any other night the bar is the stop, and so it is when it stays open.
+    assert _names(_run(_city(_bar(closes=23), **city), day=THE_30TH))[-1] == "Low Light"
+    assert _names(_run(_city(_bar(closes=26), **city)))[-1] == "Low Light"
+    # A date is somewhere to talk, on this night too.
+    for_two = _run(_city(_bar(closes=23), **city), occasion=Occasion.date, stops=2)
+    assert _names(for_two) == ["Sea Kitchen", "Low Light"]
+
+
 @pytest.mark.parametrize("bars", [
     (_bar(closes=26),),
-    (_bar(closes=23),),
     (_bar(closes=26, reviews=300, rating=4.1),
      _bar("early", "First Orders", closes=23, reviews=9_000, rating=4.8)),
-    (_raw("bar", "Low Light", "bar", hours=[]),),
 ])
 def test_looking_for_a_late_bar_costs_no_call(bars) -> None:
     eve, usual = _city(*bars), _city(*bars)
@@ -278,6 +329,21 @@ def test_looking_for_a_late_bar_costs_no_call(bars) -> None:
     # Not the same searches in the same order: the same searches, each once.
     assert sorted(eve.calls) == sorted(usual.calls)
     assert len(set(eve.calls)) == len(eve.calls)
+
+
+def test_with_no_late_bar_the_clubs_are_searched_once() -> None:
+    def _calls(**asked) -> list[tuple]:
+        city = _city(_bar(closes=23))
+        _run(city, **asked)
+        return city.calls
+
+    eve, usual = _calls(), _calls(day=THE_30TH)
+    assert [kind for kind, *_ in eve if kind == "night_club"] == ["night_club"]
+    assert sorted(c for c in eve if c[0] != "night_club") == sorted(usual)
+
+    # A date has no club to look for, so it costs what it did.
+    for_two = {"occasion": Occasion.date, "stops": 3}
+    assert sorted(_calls(**for_two)) == sorted(_calls(**for_two, day=THE_30TH))
 
 
 def test_a_bar_whose_hours_would_cost_a_lookup_is_not_looked_up_for_it() -> None:
@@ -296,7 +362,7 @@ def test_a_bar_whose_hours_would_cost_a_lookup_is_not_looked_up_for_it() -> None
     _run(usual, stops=1, day=THE_30TH)
 
     assert ("hours", "bar0") in eve.calls
-    assert eve.calls == usual.calls
+    assert [call for call in eve.calls if call[0] != "night_club"] == usual.calls
 
 
 def test_the_only_bar_is_worth_a_ride_that_night() -> None:
