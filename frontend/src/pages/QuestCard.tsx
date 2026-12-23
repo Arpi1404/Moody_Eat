@@ -24,6 +24,7 @@ import {
   reorderStops,
   replaceStop,
   searchedOption,
+  stopLine,
 } from '../lib/questBuild'
 import { shownTimes } from '../lib/startTime'
 import { logSwap } from '../lib/swapLog'
@@ -200,6 +201,7 @@ function StopCard({
   revealHint?: boolean
 }) {
   const shown = shownTimes(stop)
+  const why = stopLine(stop)
   const priceEstimate = stopPriceLabel(stop)
   const call = phoneLink(stop.place.phone)
   const website = websiteLink(stop.place.website)
@@ -313,7 +315,7 @@ function StopCard({
               )}
             </p>
           )}
-          <p className="qp-stop-why">{stop.why_this_place}</p>
+          {why && <p className="qp-stop-why">{why}</p>}
           <div className="qp-stop-meta">
             {priceEstimate && (
               <span

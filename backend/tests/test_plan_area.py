@@ -269,8 +269,8 @@ def test_a_museum_on_a_plan_gets_its_hour() -> None:
 def test_a_long_ride_is_not_called_a_quick_one() -> None:
     place = _item("The Game", "bowling_alley")
 
-    assert "a quick ride" in _why(place, CostEstimate.mid, 2_000.0)
-    far = _why(place, CostEstimate.mid, 8_234.0)
+    assert "a quick ride" in _why(place, CostEstimate.mid, 2_000.0).lower()
+    far = _why(place, CostEstimate.mid, 8_234.0).lower()
     assert "quick" not in far
     assert "a longer ride from the previous stop" in far
 

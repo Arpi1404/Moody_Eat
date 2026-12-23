@@ -58,7 +58,7 @@ import { OCCASION_LABELS } from '../lib/occasions'
 import { QUEST_HINTS, QUEST_HINTS_REPLAY_ORDER } from '../lib/onboarding'
 import { onPanelStep } from '../lib/panelHistory'
 import { type PlanChange, shortfallMessage } from '../lib/planOptions'
-import { MAX_STOPS } from '../lib/questBuild'
+import { MAX_STOPS, stopLine } from '../lib/questBuild'
 import { recordQuestPlaces } from '../lib/questHistory'
 import { makeQuestShareUrl, readQuestFromLocationHash } from '../lib/questShare'
 import {
@@ -122,10 +122,10 @@ function makePngFileName(title: string): string {
 function makeQuestTextSummary(quest: Quest, url: string): string {
   // The title and the notes can be anyone's words: no links from them in chat.
   const stops = quest.stops
-    .map(
-      (stop, index) =>
-        `${index + 1}. ${stop.place.name} - ${withoutLinks(stop.why_this_place)}`,
-    )
+    .map((stop, index) => {
+      const why = withoutLinks(stopLine(stop))
+      return `${index + 1}. ${stop.place.name}${why && ` - ${why}`}`
+    })
     .join('\n')
 
   return `${withoutLinks(quest.title)}\n${quest.occasion} quest · ${lengthText(quest)}\n\n${stops}\n\nPlan yours at ${url}`

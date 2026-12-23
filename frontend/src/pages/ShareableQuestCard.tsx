@@ -3,6 +3,7 @@ import { getApiBase } from '../api'
 import { budgetLabel, questPriceLabel } from '../lib/budget'
 import { lengthText } from '../lib/catalogue'
 import { OCCASION_LABELS as SHARED_OCCASION_LABELS } from '../lib/occasions'
+import { stopLine } from '../lib/questBuild'
 import { pictureDayLine, shownTimes } from '../lib/startTime'
 import type { Quest, Stop, StopCategory } from '../types/quest'
 
@@ -215,6 +216,7 @@ export const ShareableQuestCard = forwardRef<HTMLDivElement, { quest: Quest }>(
             const last = index === quest.stops.length - 1
             const clock = formatClock(shownTimes(stop).start)
             const travel = travelLabel(stop)
+            const why = stopLine(stop)
             return (
               <li
                 key={`${stop.place.provider_id ?? stop.place.name}-${index}`}
@@ -230,7 +232,7 @@ export const ShareableQuestCard = forwardRef<HTMLDivElement, { quest: Quest }>(
                       {clock && <p className="share-stop-time">{clock}</p>}
                       <p className="share-stop-name">{stop.place.name}</p>
                       <p className="share-stop-meta">{stopMeta(stop)}</p>
-                      <p className="share-stop-vibe">{stop.why_this_place}</p>
+                      {why && <p className="share-stop-vibe">{why}</p>}
                     </div>
                     <ShareableStopThumbnail stop={stop} />
                   </div>

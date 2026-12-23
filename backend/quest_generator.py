@@ -940,12 +940,15 @@ def _why(
     dist_m: float | None,
     extra_note: str | None = None,
 ) -> str:
-    """One sentence on why a place fits. `extra_note` goes last and must not
+    """One sentence on why a place fits, or "" when there is nothing to add to
+    the name and rating shown above it. `extra_note` goes last and must not
     hold a comma: the site splits this sentence on ", "."""
     notes: list[str] = []
-    if place.rating and place.rating >= 4.3:
-        notes.append(f"rated {place.rating:.1f}★ by locals")
-    elif (place.user_ratings_total or 0) >= _BIG_PLACE_REVIEWS and not is_big_chain(place.name):
+    if (
+        (place.rating or 0) < 4.3
+        and (place.user_ratings_total or 0) >= _BIG_PLACE_REVIEWS
+        and not is_big_chain(place.name)
+    ):
         # A 4.2 with fifty thousand reviews is picked for being the place
         # everyone knows, and "matches the budget" alone did not say so. Not
         # said of a chain: a McDonald's in a mall has its 5,000 reviews too.
@@ -972,10 +975,8 @@ def _why(
         notes.append("keeps the budget comfortable")
     if extra_note:
         notes.append(extra_note)
-    if not notes:
-        notes.append("a solid local choice")
     line = ", ".join(notes)
-    return f"{line[:1].upper()}{line[1:]}."
+    return line and f"{line[0].upper()}{line[1:]}."
 
 
 # ── Time scheduling ───────────────────────────────────────────────────────────

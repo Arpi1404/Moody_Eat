@@ -160,8 +160,21 @@ function withoutDistanceNote(stop: Stop): Stop {
   const parts = stop.why_this_place.replace(/\.$/, '').split(', ')
   const kept = parts.filter((part) => !DISTANCE_NOTES.includes(part.toLowerCase()))
   if (kept.length === parts.length) return stop
-  const line = kept.join(', ') || 'a solid local choice'
-  return { ...stop, why_this_place: `${line[0].toUpperCase()}${line.slice(1)}.` }
+  const line = kept.join(', ')
+  return { ...stop, why_this_place: line && `${line[0].toUpperCase()}${line.slice(1)}.` }
+}
+
+// How an automatic line could open until 24 December 2026.
+const SAYS_NOTHING =
+  /^(Rated \d(\.\d)?★ by locals( — your hand-picked stop)?|Hand-picked by you|A solid local choice)(, |\. ?|$)/
+
+/** Why a stop was picked, as it is shown under its name and rating, or '' when
+ * there is nothing to add to them. Plans saved or shared before we stopped
+ * writing "Rated 4.4★ by locals" right under "★ 4.4" still have it. */
+export function stopLine(stop: Pick<Stop, 'why_this_place' | 'note_by_creator'>): string {
+  if (stop.note_by_creator) return stop.why_this_place
+  const line = stop.why_this_place.replace(SAYS_NOTHING, '')
+  return line && line[0].toUpperCase() + line.slice(1)
 }
 
 /** "A short walk away" only holds while the stop before stays the same. A stop
@@ -422,13 +435,9 @@ function estBand(place: PlaceItem): { min: number; max: number; source: string }
   return null
 }
 
-function whyLine(place: PlaceItem): string {
-  const book = isCourt(place) ? ' Call ahead to book a court.' : ''
-  if (place.rating != null && place.rating >= 4.3) {
-    return `Rated ${place.rating.toFixed(1)}★ by locals — your hand-picked stop.${book}`
-  }
-  return `Hand-picked by you.${book}`
-}
+/** The line under a place someone picked themselves: they know why. */
+const whyLine = (place: PlaceItem): string =>
+  isCourt(place) ? 'Call ahead to book a court.' : ''
 
 /** How long a place found by searching takes. Mirrors _swap_dwell in
  * backend/routes.py: the same sort of stop keeps the time the old one had, a
