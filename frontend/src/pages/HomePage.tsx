@@ -18,6 +18,7 @@ import { fetchCuratedQuests, generateQuest } from '../api'
 import type { Quest } from '../types/quest'
 import { HeroPlan, QuestCardButton } from '../components/CatalogueQuest'
 import { LocationInput } from '../components/LocationInput'
+import { PlanWait } from '../components/PlanWait'
 import {
   BudgetField,
   OccasionField,
@@ -41,6 +42,7 @@ import {
   shortfallMessage,
   startOnShow,
 } from '../lib/planOptions'
+import type { PlanInTheMaking } from '../lib/planWait'
 import {
   CURATED_CITIES,
   DEFAULT_CITY,
@@ -155,8 +157,9 @@ export function HomePage() {
   // First visit: 'nudge' is the small "New here?" card, 'open' the one-card
   // "How it works" sheet it leads to.
   const [tour, setTour] = useState<'hidden' | 'nudge' | 'open'>('hidden')
-  const [submitting, setSubmitting] = useState(false)
-  const [submitSlow, setSubmitSlow] = useState(false)
+  // The plan being built, while its answer is on the way. The planner shows
+  // the wait instead of the form.
+  const [building, setBuilding] = useState<PlanInTheMaking | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [curatedQuests, setCuratedQuests] = useState<Quest[]>([])
   // null until we know which city to show (a moment, on a first visit).
@@ -173,7 +176,8 @@ export function HomePage() {
 
   const sheetRef = useRef<HTMLDivElement>(null)
   const locationInputRef = useRef<HTMLInputElement>(null)
-  const submitSlowTimer = useRef<number | null>(null)
+  // The planner as it stood when the form and the wait last changed places.
+  const sheetBefore = useRef({ height: 0, formScroll: 0 })
   // Goes up when the planner closes or the page is left: a quest that is
   // ready after that does not open by itself.
   const buildRun = useRef(0)
@@ -338,7 +342,6 @@ export function HomePage() {
   useEffect(() => {
     return () => {
       buildRun.current += 1
-      if (submitSlowTimer.current) window.clearTimeout(submitSlowTimer.current)
     }
   }, [])
 
@@ -443,10 +446,31 @@ export function HomePage() {
   const closeSheet = useCallback(() => {
     buildRun.current += 1
     setActiveOccasion(null)
-    setSubmitting(false)
+    setBuilding(null)
     setSubmitError(null)
   }, [])
   useBackCloses(activeOccasion !== null && plannerIsStep, closeSheet)
+
+  // The planner folds down around the wait. If the plan fails, it opens up
+  // again with the form where it was.
+  const isBuilding = building !== null
+  useLayoutEffect(() => {
+    const sheet = sheetRef.current
+    const { height, formScroll } = sheetBefore.current
+    if (!sheet || !height) return
+    if (!isBuilding) {
+      sheet.scrollTop = formScroll
+      sheet.focus({ preventScroll: true })
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    sheet.animate(
+      [
+        { height: `${height}px`, overflow: 'hidden' },
+        { height: `${sheet.offsetHeight}px`, overflow: 'hidden' },
+      ],
+      { duration: 300, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' },
+    )
+  }, [isBuilding])
 
   // Close on Escape; lock body scroll while sheet is open
   useEffect(() => {
@@ -476,14 +500,9 @@ export function HomePage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!activeOccasion || !location.trim() || submitting) return
+    if (!activeOccasion || !location.trim() || building) return
     const run = ++buildRun.current
-    setSubmitting(true)
-    setSubmitSlow(false)
     setSubmitError(null)
-    submitSlowTimer.current = window.setTimeout(() => {
-      setSubmitSlow(true)
-    }, 3000)
 
     // The day and time as chosen, moved on if they passed while the sheet
     // was open. The server checks again at the place's own clock.
@@ -511,6 +530,17 @@ export function HomePage() {
       // Avoid repeating places from recent quests (soft exclusion).
       exclude_place_ids: getRecentPlaceIds(),
     }
+    sheetBefore.current = {
+      height: sheetRef.current?.offsetHeight ?? 0,
+      formScroll: sheetRef.current?.scrollTop ?? 0,
+    }
+    setBuilding({
+      occasion: activeOccasion,
+      area: typedLocation === GEO_FALLBACK_LABEL ? null : typedLocation,
+      dayPart: plan.dayPart,
+      time: plan.start.time,
+      stops: plan.stops,
+    })
 
     try {
       const [quest] = await Promise.all([generateQuest(request), wait(200)])
@@ -550,13 +580,8 @@ export function HomePage() {
       setSubmitError(
         err instanceof Error ? err.message : 'Something went wrong.',
       )
-      setSubmitting(false)
-    } finally {
-      if (submitSlowTimer.current) {
-        window.clearTimeout(submitSlowTimer.current)
-        submitSlowTimer.current = null
-      }
-      setSubmitSlow(false)
+      sheetBefore.current.height = sheetRef.current?.offsetHeight ?? 0
+      setBuilding(null)
     }
   }
 
@@ -835,11 +860,12 @@ export function HomePage() {
 
       {activeOccasion && activeData && (
         <>
-          {/* Backdrop */}
+          {/* Backdrop. During the wait more of it shows, and a stray tap
+              would throw away a plan that is nearly there. */}
           <div
             className="sheet-overlay"
             aria-hidden
-            onClick={closeSheet}
+            onClick={building ? undefined : closeSheet}
           />
 
           {/* Bottom sheet */}
@@ -854,8 +880,11 @@ export function HomePage() {
             <SheetHandle className="sheet-handle" onClose={closeSheet} />
             <SheetClose onClose={closeSheet} />
 
+            {building && <PlanWait plan={building} />}
+
             <div
               className="sheet-occasion-badge"
+              hidden={isBuilding}
               style={{
                 background: OCCASION_TINTS[activeData.key],
                 borderColor: 'transparent',
@@ -864,7 +893,11 @@ export function HomePage() {
               {activeData.label}
             </div>
 
-            <form className="sheet-fields" onSubmit={handleSubmit}>
+            <form
+              className="sheet-fields"
+              hidden={isBuilding}
+              onSubmit={handleSubmit}
+            >
               <OccasionField value={activeOccasion} onChange={setActiveOccasion} />
 
               {/* Location */}
@@ -939,10 +972,6 @@ export function HomePage() {
               {/* What happened, right above the button that tries again. On a
                   phone this part stays on screen while the form scrolls. */}
               <div className="sheet-foot">
-                {submitting && submitSlow && (
-                  <LoadingState message="Finding good spots near you..." />
-                )}
-
                 {submitError && (
                   <ErrorState
                     title="Could not plan that quest"
@@ -953,15 +982,9 @@ export function HomePage() {
                 <button
                   type="submit"
                   className="sheet-submit"
-                  disabled={submitting || !location.trim()}
+                  disabled={!location.trim()}
                 >
-                  {submitting ? (
-                    'Finding spots…'
-                  ) : (
-                    <>
-                      Build my quest <span aria-hidden>✦</span>
-                    </>
-                  )}
+                  Build my quest <span aria-hidden>✦</span>
                 </button>
               </div>
             </form>

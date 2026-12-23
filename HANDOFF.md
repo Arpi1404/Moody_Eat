@@ -1423,6 +1423,29 @@ crawler preview function.
       are 40px high, small text on the guides pages has 3.8–4.2:1 contrast,
       and with text 30% larger two stop names on the home page and the
       title in a quest's top bar are shortened.
+40. **The wait while a plan is built (Dec 2026).** "Build my quest" folds the
+    planner down around a steaming dumpling and three lines, instead of
+    leaving the form on screen with a faded button. The wait is
+    `components/PlanWait.tsx`, the drawing `components/Dumpling.tsx` (plain
+    SVG, something of its own for each occasion), the words `lib/planWait.ts`.
+    - **The lines move by the clock**, at 1.6 and 3.2 seconds, with a note at
+      8. The server does each of those things but does not report how far it
+      has got, so none is ever ticked off. If the steps in `assemble_quest`
+      change, change the words.
+    - **It takes no time of its own.** The plan opens the moment it is ready,
+      and one just built no longer shows "Loading quest…" first
+      (`QuestPage.tsx`).
+    - **The form stays in the page, hidden.** A plan that fails brings it back
+      filled in, at the same scroll place, with the reason above the button.
+    - **A tap beside the panel does nothing during the wait.** More of the
+      page shows then, and a stray tap would throw the plan away. The ✕,
+      Back, Escape and pulling down still close it, and a plan that is ready
+      after that does not open.
+    - With `prefers-reduced-motion` only the small spinner on the current
+      line moves.
+    - Change plan and Shuffle keep the waits they had.
+    - A Vercel preview cannot show it: previews have no backend, so they
+      cannot build a plan.
 
 ### Analytics events added
 `quest_generated` (occasion, budget, day_part, stops_requested, stop_count),

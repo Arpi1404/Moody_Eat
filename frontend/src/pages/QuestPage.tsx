@@ -393,7 +393,8 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       setQuestError(null)
 
       try {
-        await wait(200)
+        // A plan that was just built is already here, and its wait is over.
+        if (!state?.justCreated) await wait(200)
         let nextQuest: Quest | null = null
         let changedCopy: Quest | null = null
         // A reload keeps the history entry, which still holds the quest as it
