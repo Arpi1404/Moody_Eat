@@ -186,7 +186,17 @@ export function HomePage() {
   const curatedRequest = useRef(0)
   // The plan at the top suits the time they arrived, so it does not change
   // under them while the page is open.
-  const [arrivedAt] = useState(() => new Date())
+  const [arrivedAt, setArrivedAt] = useState(() => new Date())
+  // Coming back to a page left open for a while is arriving again: it must not
+  // offer a plan for a "tonight" that has gone by.
+  useEffect(() => {
+    const onShown = () => {
+      if (document.hidden) return
+      setArrivedAt((was) => (Date.now() - was.getTime() > 30 * 60_000 ? new Date() : was))
+    }
+    document.addEventListener('visibilitychange', onShown)
+    return () => document.removeEventListener('visibilitychange', onShown)
+  }, [])
 
   const scrollCurated = useCallback((direction: 'prev' | 'next') => {
     const el = curatedScrollRef.current
@@ -637,9 +647,8 @@ export function HomePage() {
             </span>
           </p>
           <HeroPlan
-            quests={heroList}
+            picks={heroList}
             loading={curatedLoading}
-            today={today}
             paused={activeOccasion !== null || tour === 'open'}
             resetKey={curatedCity ?? ''}
             onOpen={(quest, slide) => {

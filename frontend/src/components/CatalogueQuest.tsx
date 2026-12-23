@@ -14,22 +14,20 @@ import {
 } from 'react'
 import { getApiBase } from '../api'
 import {
+  type HeroPick,
   cardLabel,
   costText,
   durationText,
   leadStop,
-  startText,
+  readyLine,
   stopNames,
 } from '../lib/catalogue'
 import { closedTodayLine, notOnLine } from '../lib/closedDays'
-import { OCCASION_LABELS, occasionPhoto } from '../lib/occasions'
+import { type OccasionKey, OCCASION_LABELS, occasionPicture } from '../lib/occasions'
 import type { Quest, Weekday } from '../types/quest'
 
-/** The quest's lead photo, or the occasion's own picture when there is none.
- *
- * The preview and the card ask for the same address, so a quest shown in both
- * places costs one photo request. */
-function QuestPhoto({ quest, eager = false }: { quest: Quest; eager?: boolean }) {
+/** The quest's lead photo, or the occasion's own picture when there is none. */
+function QuestPhoto({ quest }: { quest: Quest }) {
   const placeId = leadStop(quest)?.place.provider_id
   const src = placeId
     ? `${getApiBase()}/api/places/photo?place_id=${encodeURIComponent(placeId)}&max_width=800`
@@ -41,11 +39,27 @@ function QuestPhoto({ quest, eager = false }: { quest: Quest; eager?: boolean })
     // Decorative: the button's label already says what the quest is.
     <img
       className={fallback ? 'quest-photo quest-photo--fallback' : 'quest-photo'}
-      src={fallback ? occasionPhoto(quest.occasion) : src}
+      src={fallback ? occasionPicture(quest.occasion).photo : src}
       alt=""
-      loading={eager ? 'eager' : 'lazy'}
+      loading="lazy"
       decoding="async"
       onError={() => setFailedSrc(src)}
+    />
+  )
+}
+
+/** The occasion's picture, at the top of the page. Google's first photo of a
+ * place can be anything, an advert included, and it is the first picture of us
+ * that a visitor sees: this one was chosen. */
+function OccasionPhoto({ occasion }: { occasion: OccasionKey }) {
+  const { photo, focus } = occasionPicture(occasion)
+  return (
+    <img
+      className="quest-photo"
+      src={photo}
+      style={{ objectPosition: focus }}
+      alt=""
+      decoding="async"
     />
   )
 }
@@ -156,17 +170,15 @@ function Icon({ children }: { children: React.ReactNode }) {
  * is not showing is hidden from Tab and from screen readers, and the track
  * only announces changes once the visitor has stopped it. */
 export function HeroPlan({
-  quests,
+  picks,
   loading,
-  today,
   paused,
   resetKey,
   onOpen,
   onBrowse,
 }: {
-  quests: Quest[]
+  picks: HeroPick[]
   loading: boolean
-  today: Weekday
   /** The page asks it to hold still, for instance while a sheet is open. */
   paused: boolean
   /** The city. A new one starts the rotation again from the first quest. */
@@ -175,18 +187,14 @@ export function HeroPlan({
   /** The first time the visitor moves the slides themselves. */
   onBrowse: (method: BrowseMethod) => void
 }) {
-  const count = quests.length
+  const count = picks.length
   const multiple = count > 1
   // getQuests() hands over a new array each render: compare what is in it.
-  const setKey = `${resetKey}#${quests.map((q) => q.id).join('|')}`
+  const setKey = `${resetKey}#${picks.map((p) => p.quest.id).join('|')}`
 
   const [seenKey, setSeenKey] = useState(setKey)
   const [index, setIndex] = useState(() => startingPoint(setKey, count).index)
   const [stopped, setStopped] = useState(() => startingPoint(setKey, count).stopped)
-  // Slides that have been on show: their photos are already paid for.
-  const [reached, setReached] = useState<number[]>(() => [
-    startingPoint(setKey, count).index,
-  ])
   const [fading, setFading] = useState(false)
   const [pageHidden, setPageHidden] = useState(false)
   const [inView, setInView] = useState(true)
@@ -203,7 +211,6 @@ export function HeroPlan({
     setSeenKey(setKey)
     setIndex(start.index)
     setStopped(start.stopped)
-    setReached([start.index])
     setFading(false)
   }
 
@@ -267,7 +274,6 @@ export function HeroPlan({
   const activate = useCallback((i: number) => {
     indexRef.current = i
     setIndex(i)
-    setReached((prev) => (prev.includes(i) ? prev : [...prev, i]))
   }, [])
 
   /** Moves to a slide. A step to the next or previous one scrolls; a jump from
@@ -401,7 +407,7 @@ export function HeroPlan({
       <div className="hero-carousel">
         <div className="hero-plan hero-plan--empty">
           <span className="hero-plan-photo">
-            <img className="quest-photo" src={occasionPhoto('friends')} alt="" />
+            <OccasionPhoto occasion="friends" />
           </span>
           <span className="hero-plan-body">
             <span className="hero-plan-kicker">What you get</span>
@@ -431,12 +437,10 @@ export function HeroPlan({
   const hold = pageHidden || !inView || touching || keyboardInside || paused
   const rotating = multiple && !stopped
 
-  const slides = quests.map((quest, i) => {
+  const slides = picks.map((pick, i) => {
+    const { quest } = pick
     const active = i === index
-    const start = startText(quest)
     const notOn = notOnLine(quest)
-    // Only the cards a visitor is on, or about to be, ask for a photo.
-    const photo = active || i === (index + 1) % count || reached.includes(i)
     return (
       <div
         key={quest.id}
@@ -450,20 +454,21 @@ export function HeroPlan({
           type="button"
           className="hero-plan-card"
           tabIndex={active ? undefined : -1}
-          aria-label={cardLabel(quest, today, { withAudience: false, withStart: true })}
+          aria-label={cardLabel(quest, null, {
+            withAudience: false,
+            when: readyLine(pick, ', '),
+          })}
           onClick={() => onOpen(quest, i + 1)}
         >
           <span className="hero-plan-photo">
-            {photo && <QuestPhoto quest={quest} eager={i === 0} />}
+            <OccasionPhoto occasion={quest.occasion} />
             <span className="curated-quest-occasion-badge">
               {OCCASION_LABELS[quest.occasion]}
             </span>
             {notOn && <span className="hero-plan-days">{notOn}</span>}
           </span>
           <span className="hero-plan-body">
-            <span className="hero-plan-kicker">
-              Ready to go{start && ` · starts ${start}`}
-            </span>
+            <span className="hero-plan-kicker">{readyLine(pick)}</span>
             <span className="hero-plan-title">{quest.title}</span>
             <StopList quest={quest} />
             <span className="hero-plan-foot">
@@ -555,7 +560,7 @@ export function HeroPlan({
           </Icon>
         </button>
         <div className="hero-dots">
-          {quests.map((quest, i) => {
+          {picks.map(({ quest }, i) => {
             const active = i === index
             return (
               <button
