@@ -9899,10 +9899,12 @@ a.explore-edit-filters {
    "More ready-made quests" ends just above the round button in the bottom bar,
    and the small print after it starts under the bar, not behind the button.
    The 19vw is the headline, which grows with the width. Taller phones have
-   room for all of it. */
-@media (max-width: 600px) and (max-height: 750px) {
-  .hero-plan {
-    --hero-photo: max(48px, 100svh - max(19vw, 68px) - 488px);
+   room for all of it, and one too old to know svh keeps the height above. */
+@supports (height: 100svh) {
+  @media (max-width: 600px) and (max-height: 750px) {
+    .hero-plan {
+      --hero-photo: max(48px, 100svh - max(19vw, 68px) - 488px);
+    }
   }
 }
 
