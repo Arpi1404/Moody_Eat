@@ -435,7 +435,7 @@ export function HomePage() {
       setActiveOccasion(key)
       setPlannerIsStep(true)
       setSubmitError(null)
-      if (!location) tryGeolocation()
+      // No location question here: only the pin in the location box asks.
       // Once the sheet is in, the keyboard starts in the location box. On a
       // phone that would pull the on-screen keyboard up over the form, so
       // there only the sheet takes focus.
@@ -446,7 +446,7 @@ export function HomePage() {
         else locationInputRef.current?.focus()
       }, 320)
     },
-    [location, tryGeolocation],
+    [],
   )
 
   const closeSheet = useCallback(() => {

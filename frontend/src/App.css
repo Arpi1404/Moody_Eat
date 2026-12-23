@@ -1713,6 +1713,8 @@ a.explore-edit-filters {
   gap: 16px;
   overflow-x: auto;
   padding: 4px clamp(20px, 5vw, 48px) 16px;
+  /* Cards snap to the page's margin, not to the edge of the screen. */
+  scroll-padding-inline: clamp(20px, 5vw, 48px);
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
