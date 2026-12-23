@@ -11,6 +11,7 @@ import type {
   Occasion,
   Quest,
   Stop,
+  StopAlternative,
   StopCategory,
   TravelMode,
 } from '../types/quest'
@@ -427,6 +428,100 @@ function whyLine(place: PlaceItem): string {
     return `Rated ${place.rating.toFixed(1)}★ by locals — your hand-picked stop.${book}`
   }
   return `Hand-picked by you.${book}`
+}
+
+/** How long a place found by searching takes. Mirrors _swap_dwell in
+ * backend/routes.py: the same sort of stop keeps the time the old one had, a
+ * different sort takes its own, and a film is never cut short. */
+function searchedDwell(place: PlaceItem, replaced: Stop | null): number {
+  const category = categoryForPlace(place)
+  const film = decidingType(place) === 'movie_theater'
+  const usual = film ? FILM_MINUTES : DWELL_BY_CATEGORY[category]
+  if (!replaced) return usual
+  const wasFilm =
+    replaced.category === 'activity' &&
+    Boolean(replaced.place.types?.includes('movie_theater'))
+  if (film !== wasFilm || replaced.category !== category) return usual
+  const had = durationMinutes(replaced.time_block_start, replaced.time_block_end)
+  return film ? Math.max(had, FILM_MINUTES) : had || usual
+}
+
+/** A place someone searched for, as an option for the swap sheet: in place of
+ * the stop at `index`, or added right after it. The search answers with plain
+ * places, so what the server works out for its own suggestions (times, price,
+ * what changes) is worked out here in the same way. */
+export function searchedOption(
+  quest: Quest,
+  index: number,
+  adding: boolean,
+  place: PlaceItem,
+): StopAlternative {
+  const current = quest.stops[index]
+  const replaced = adding ? null : current
+  const before = adding ? current : quest.stops[index - 1]
+  const after = quest.stops[index + 1]
+  const dwell = searchedDwell(place, replaced)
+  const band = estBand(place)
+  const stop: Stop = {
+    place,
+    category: categoryForPlace(place),
+    time_block_start: current.time_block_start,
+    time_block_end: current.time_block_end,
+    travel_to_next_minutes: null,
+    travel_mode: null,
+    why_this_place: whyLine(place),
+    est_cost_per_person_min_inr: band?.min ?? null,
+    est_cost_per_person_max_inr: band?.max ?? null,
+    price_source: band?.source ?? null,
+  }
+
+  const minutes = (from?: Stop, to?: Stop) =>
+    from && to ? travelLeg(from, to).minutes : 0
+  const metres = (from?: Stop, to?: Stop) =>
+    from && to
+      ? haversineM(from.place.lat, from.place.lng, to.place.lat, to.place.lng)
+      : 0
+  // The hop onwards from the current stop, as the quest has it.
+  const onward = after
+    ? (current.travel_to_next_minutes ?? minutes(current, after))
+    : 0
+  const minutesNow = replaced
+    ? minutes(before, replaced) +
+      durationMinutes(replaced.time_block_start, replaced.time_block_end) +
+      onward
+    : onward
+  const metresNow = replaced
+    ? metres(before, replaced) + metres(replaced, after)
+    : metres(before, after)
+
+  const start = before
+    ? addMinutes(before.time_block_end, minutes(before, stop))
+    : current.time_block_start
+  const leg = after ? travelLeg(stop, after) : null
+  const cost = band && (band.min + band.max) / 2
+  const oldMin = current.est_cost_per_person_min_inr
+  const oldMax = current.est_cost_per_person_max_inr
+  const oldCost = oldMin != null && oldMax != null ? (oldMin + oldMax) / 2 : null
+
+  return {
+    ...stop,
+    time_block_start: start,
+    time_block_end: addMinutes(start, dwell),
+    travel_to_next_minutes: leg?.minutes ?? null,
+    travel_mode: leg?.mode ?? null,
+    delta: {
+      cost_change: adding
+        ? Math.round(cost ?? 0)
+        : cost != null && oldCost != null
+          ? Math.round(cost - oldCost)
+          : 0,
+      time_change_minutes:
+        minutes(before, stop) + dwell + (leg?.minutes ?? 0) - minutesNow,
+      distance_change_meters: Math.round(
+        metres(before, stop) + metres(stop, after) - metresNow,
+      ),
+    },
+  }
 }
 
 function customNarrative(names: string[], occasion: Occasion, area: string): string {

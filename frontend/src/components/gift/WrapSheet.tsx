@@ -296,6 +296,13 @@ export function WrapSheet({
                 onChange={(e) => changed(setSurprise)(e.target.checked)}
               />
             </label>
+            {/* A tab of its own: what they typed here is kept nowhere else. */}
+            <p className="qp-share-rules">
+              By sharing, you agree to our{' '}
+              <a href="/terms#sharing-rules" target="_blank" rel="noopener noreferrer">
+                rules for shared quests
+              </a>.
+            </p>
           </div>
 
           <footer className="wrap-send">

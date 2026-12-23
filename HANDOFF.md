@@ -993,6 +993,51 @@ verified in a real browser before push.
       `verify_curated`, which needs the Places key.
     - Server changes, so deploy the backend; the old site works with it.
 
+37. **Reporting a shared quest or a creator page (Dec 2026).** "Report this
+    quest" and "Report this page" open a panel on the site instead of the
+    Instagram account: pick one of six reasons, add up to 500 characters if
+    you like, and send. Reports land in the inbox (item 24), where the team
+    can take the quest or page down. Google Play asks this of an app that
+    shows what its users wrote: rules they agree to, a way to report inside
+    the app, and action on reports.
+    - **What is kept** (`backend/report_store.py`): a random report id made
+      by the page, quest or page, the quest's short code or the page's
+      handle, the reason, the words, and when. Nothing about the sender: no
+      IP address, no user agent. The words are never logged, and the error
+      for a bad request never quotes them. Firestore collection
+      `content_reports` on Cloud Run, table `content_reports` in the local
+      SQLite file.
+    - **`POST /api/report`** answers 204. 413 over 8,000 bytes, 422 for
+      anything invalid, 503 if the store fails (the log line is
+      `content_report_failed err_type=<class>`, nothing else). Sending the
+      same report id again replaces that report, so a retry after a failure
+      never makes two. Reports have their own rate limit, 10 a minute and
+      30 an hour per caller (`rate_limit.py`), below feedback's 20 and 60.
+    - **In the inbox** reports come first, newest first, 200 at most ("200+"
+      when there are more). Each says whether its quest or page is still
+      there, checked without counting a view. "Take it down"
+      (`POST /api/feedback/inbox/reports/<id>/take-down`) deletes the quest
+      (`quest_store.delete_quest`) or the creator page
+      (`creator_store.delete_creator`) for good and marks the report "Taken
+      down". "Delete report" (`DELETE /api/feedback/inbox/reports/<id>`)
+      removes the report. Both ask first, and both need the inbox key.
+    - **A page taken down takes its manage link with it**: the creator
+      cannot get the page back. A quest taken down still appears in a
+      creator page's list of ids, but the page leaves it out when it is read.
+      Its link shows the usual "Quest unavailable", and a page's address
+      "There is no creator page here."
+    - **If reading reports fails, the whole inbox shows an error**, ratings
+      included.
+    - **The rules** are "What you can share" in the Terms
+      (`/terms#sharing-rules`). The Share panel says "By sharing, you agree
+      to our rules for shared quests.", and the page editor (`/manage`) says
+      the same under Save. The privacy page's "Reports" part says a report
+      stays in the inbox until the team deletes it, and that whoever sent
+      one can ask for it to be removed, as with feedback.
+    - Not built: blocking a person (there are no accounts), telling the
+      person who shared it, and any alert when a report arrives. Look in the
+      inbox.
+
 Also merged during this period (by the owner, not this engagement):
 **`51645a2`** — dark editorial share-card redesign PR + `/api/quest-og`
 crawler preview function.
@@ -1392,8 +1437,29 @@ item 36 Copy link counts only when the link really was copied), `shared_quest_op
 without needing the analytics provider), `custom_quest_created` also carries
 `has_creator_name`. `quest_stop_undone` (quest_id; item 36). Since item 36
 `hint_shown` counts a hint only once its whole button is on screen, so it
-reads lower than before. Pre-existing funnel
+reads lower than before. `quest_report_tapped` (short_id) and
+`creator_report_tapped` now count opening the report panel (before item 37
+they counted taps on the Instagram link), and `report_sent` (kind, reason;
+item 37) counts reports the server kept, never their words or what they
+point at. Pre-existing funnel
 events unchanged.
+37. **Search for anything in Swap and Add (Dec 2026).** A box above the kinds
+    takes a place name or a craving ("ramen"). Frontend only: it calls the
+    existing `POST /api/places/search`, centred on the stop the sheet is about.
+    - The answer is plain places, so `searchedOption` in `lib/questBuild.ts`
+      works out times, price and what changes, mirroring the swap and add
+      routes in `backend/routes.py`. Change one, change both.
+    - Cost: one Text Search per press of Search, never per keystroke, plus
+      photos for up to eight results. The same words again in one sheet are
+      free. The 20 a minute limit of that endpoint applies.
+    - No rating bar: the person asked for it. The endpoint's own rules stay
+      (within 50 km, no closed places, gyms, clinics, salons or shops of
+      services). A stop already in the plan is shown, but cannot be picked.
+    - The swap log gets our suggestions as "shown", so a searched place has no
+      `chosen_rank` unless we had offered it. The words typed are never sent to
+      it or to Umami (`stop_search`: mode and result count only;
+      `stop_swapped` and `stop_added` have kind `search`).
+    - On phones the sheet now keeps one height and the kinds one scrolling line.
 
 ---
 

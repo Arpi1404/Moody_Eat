@@ -25,6 +25,7 @@ import { TooManyQuestsError } from '../lib/tooManyQuests'
 import { isSavedQuestId, useSavedQuests } from '../hooks/useSavedQuests'
 import { useBackCloses } from '../hooks/useBackCloses'
 import { useGiftWrap } from '../hooks/useGiftWrap'
+import { ReportSheet } from '../components/ReportSheet'
 import { useJournal } from '../hooks/useJournal'
 import { useQuestHints } from '../hooks/useQuestHints'
 import { ChangePlanSheet } from '../components/ChangePlanSheet'
@@ -49,7 +50,6 @@ import { drawCard } from '../lib/cardPicture'
 import { durationText } from '../lib/catalogue'
 import { copyToClipboard } from '../lib/clipboard'
 import { closedNotice, indiaWeekday } from '../lib/closedDays'
-import { CONTACT_URL } from '../lib/contact'
 import { addMyQuest, CreatorError, isDeadKey } from '../lib/creatorApi'
 import { forgetKeys, storedKey } from '../lib/creatorKey'
 import { defaultPaper } from '../lib/gift'
@@ -312,6 +312,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   const [sharing, setSharing] = useState(false)
   const [addingToPage, setAddingToPage] = useState(false)
   const [shareMenuOpen, setShareMenuOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
   const [showShareCard, setShowShareCard] = useState(false)
   const [toast, setToast] = useState<{
     message: string
@@ -569,6 +570,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   const readOnly = preview && !savedToCollection
   const stopCount = quest?.stops.length ?? 0
   const canEdit = stopCount > 0 && !readOnly && !active && !choosingVersion
+  const fromGift = Boolean(state?.gift)
   const { hint, dismissHint, hintUsed, replayHints } = useQuestHints(
     {
       share: sharePrompt || replaying,
@@ -586,7 +588,10 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       shareMenuOpen ||
       changePlanOpen ||
       gift.opened != null ||
-      toast != null,
+      toast != null ||
+      // "Not feeling this one? Swap it" is no way to greet a present. They
+      // still show when asked for.
+      (fromGift && !replaying),
     replaying ? QUEST_HINTS_REPLAY_ORDER : QUEST_HINTS,
     // A replay scrolls to each hint instead.
     !replaying,
@@ -664,7 +669,6 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   }
 
   const totalEstimateLabel = questPriceLabel(quest)
-  const fromGift = Boolean(state?.gift)
   // Not offered on a plan someone else sent.
   const canWrap = !shortId && !fromGift && !choosingVersion
   const barWraps = canWrap && gift.intent
@@ -1646,16 +1650,26 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
             title can be edited on any quest, and anyone can store one. */}
         {shortId && (
           <p className="qp-report">
-            <a
-              href={CONTACT_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => track('quest_report_tapped', { short_id: shortId })}
+            <button
+              type="button"
+              className="qp-report-button"
+              data-report-open="quest"
+              onClick={() => {
+                track('quest_report_tapped', { short_id: shortId })
+                setReportOpen(true)
+              }}
             >
               Report this quest
-            </a>{' '}
-            on Instagram. Tell us its code: <strong>{shortId}</strong>
+            </button>
           </p>
+        )}
+
+        {reportOpen && shortId && (
+          <ReportSheet
+            kind="quest"
+            target={shortId}
+            onClose={() => setReportOpen(false)}
+          />
         )}
 
         <div className="qp-bottom-bar">
@@ -1923,6 +1937,21 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                   )}
                 </div>
               )}
+              <p className="qp-share-rules">
+                By sharing, you agree to our{' '}
+                <Link
+                  to="/terms#sharing-rules"
+                  onClick={(e) => {
+                    // Terms takes this panel's history step, not a new one.
+                    // A new-tab click is left to the browser.
+                    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+                    e.preventDefault()
+                    navigate('/terms#sharing-rules', { replace: onPanelStep() })
+                  }}
+                >
+                  rules for shared quests
+                </Link>.
+              </p>
               <button
                 type="button"
                 className="qp-share-cancel"

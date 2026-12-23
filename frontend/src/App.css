@@ -4698,6 +4698,105 @@ a.explore-edit-filters {
   outline: none;
 }
 
+.swap-search {
+  flex: 0 0 auto;
+  margin-bottom: 12px;
+}
+
+.swap-search-box {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 0 4px 0 14px;
+  border: 1.5px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+}
+
+.swap-search-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-bg);
+}
+
+.swap-search-icon {
+  flex: 0 0 auto;
+  color: var(--text);
+}
+
+.swap-search-box input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 44px;
+  padding: 0 4px;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text-h);
+  font-family: inherit;
+  /* 16px or iOS zooms the page when the field takes focus. */
+  font-size: 16px;
+  text-overflow: ellipsis;
+}
+
+.swap-search-box input::placeholder {
+  color: var(--text);
+  opacity: 1;
+}
+
+.swap-search-clear {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.swap-search-go {
+  flex: 0 0 auto;
+  height: 38px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.swap-search-go:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.swap-search-clear:focus-visible,
+.swap-search-go:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.swap-search-hint {
+  margin: 6px 0 0 14px;
+  font-size: 13px;
+  color: var(--accent-ink);
+}
+
+.swap-found {
+  margin: 0;
+  color: var(--text-h);
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
 .swap-kind-row {
   display: flex;
   flex: 0 0 auto;
@@ -4905,6 +5004,21 @@ a.explore-edit-filters {
   color: var(--text);
   font-size: 13px;
   line-height: 1.45;
+}
+
+.swap-alt-rating {
+  color: var(--text-h);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.swap-alt-card--planned .swap-alt-select {
+  cursor: default;
+}
+
+.swap-alt-card--planned .swap-alt-photo,
+.swap-alt-card--planned .swap-alt-name {
+  opacity: 0.55;
 }
 
 .swap-delta-row {
@@ -9568,8 +9682,27 @@ a.explore-edit-filters {
 
   /* ── Swap and Add a stop: two places to compare, and a way out ── */
 
+  /* One height whatever it shows, so the search box stays put as results come
+     and go, and clear of the keyboard. */
+  .swap-sheet {
+    height: min(calc(100dvh - 12px), 720px);
+  }
+
   .swap-sheet-handle {
     margin-bottom: 10px;
+  }
+
+  /* One scrolling line of kinds leaves the room to the places. */
+  .swap-kind-row {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    padding: 2px;
+    scrollbar-width: none;
+  }
+
+  .swap-search-clear {
+    width: 44px;
   }
 
   .swap-sheet-header {
@@ -9585,6 +9718,9 @@ a.explore-edit-filters {
   .swap-sheet-eyebrow,
   .swap-sheet-header h2,
   .swap-sheet-header p,
+  .swap-found,
+  .swap-sheet-status,
+  .swap-sheet-failed,
   .swap-sheet-note {
     text-align: left;
   }
@@ -9595,6 +9731,11 @@ a.explore-edit-filters {
 
   .swap-confirm-btn {
     margin-top: 12px;
+  }
+
+  /* Nothing to scroll yet: the button still sits at the bottom. */
+  .swap-sheet > :not(.swap-alt-list) + .swap-confirm-btn {
+    margin-top: auto;
   }
 
   /* ── Saved: the facts are small labels, not buttons ── */
@@ -9730,4 +9871,240 @@ a.explore-edit-filters {
   .hero-plan-photo {
     aspect-ratio: 18 / 5;
   }
+}
+
+/* ── Reporting a shared quest or a creator page ────────────────────────── */
+
+/* A plain text button where the paragraph used to link out. */
+.qp-report-button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: none;
+  background: none;
+  color: var(--accent-ink);
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .qp-report-button:hover {
+    color: var(--accent);
+  }
+}
+
+/* The panel sits inside the page, so it would take that part's alignment:
+   centred on a quest, left on a creator page. Same as the Share panel. */
+.report-sheet {
+  text-align: left;
+}
+
+/* A link to the rules lands a little below the top, not flush with it. */
+#sharing-rules {
+  scroll-margin-top: 24px;
+}
+
+.report-sheet:focus {
+  outline: none;
+}
+
+.report-head {
+  margin-bottom: 16px;
+  padding-right: 40px;
+}
+
+.report-eyebrow {
+  margin: 0 0 6px;
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+}
+
+.report-title {
+  margin: 0 0 6px;
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-h);
+}
+
+.report-sub {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.report-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* A big row to tap. The real radio sits invisibly over the whole row. */
+.report-choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text-h);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.report-choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.report-choice-dot {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.report-choice--on {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+
+.report-choice--on .report-choice-dot {
+  border-color: var(--accent);
+  background: radial-gradient(circle, var(--accent) 0 45%, var(--surface) 50%);
+}
+
+.report-choice:has(input:focus-visible) {
+  box-shadow: 0 0 0 3px var(--accent-bg);
+  border-color: var(--accent);
+}
+
+@media (hover: hover) {
+  .report-choice:hover {
+    border-color: var(--accent);
+  }
+}
+
+.report-words label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.report-words textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--sans);
+  /* 16px or iOS zooms the page when the box takes focus. */
+  font-size: 16px;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+.report-words textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.report-words-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.report-count {
+  flex: 0 0 auto;
+}
+
+.report-pick {
+  margin: 0;
+  text-align: center;
+}
+
+.report-sheet .sheet-error {
+  font-size: 13px;
+}
+
+.report-sheet .sheet-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 8px;
+}
+
+@media (max-width: 767px) {
+  .report-head {
+    padding-right: 44px;
+    margin-bottom: 12px;
+  }
+
+  .report-choice {
+    min-height: 48px;
+  }
+}
+
+/* Under the Share panel's choices, and by the buttons on /manage. */
+.qp-share-rules,
+.cm-card p.cm-rules {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text);
+  text-align: center;
+}
+
+.qp-share-rules a,
+.cm-rules a {
+  color: var(--accent-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cm-card p.cm-rules {
+  text-align: left;
+  margin: 0;
+}
+
+/* The team's inbox: what is done to a report already. */
+.ib-status {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.ib-report .ib-quest a {
+  overflow-wrap: anywhere;
 }

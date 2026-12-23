@@ -11,11 +11,14 @@ import { Link } from 'react-router-dom'
 import { LoadingState } from '../components/states'
 import {
   deleteEntry,
+  deleteReport,
   fetchInbox,
   InboxError,
   isDeadKey,
   type Inbox,
   type InboxEntry,
+  type InboxReport,
+  takeDownReport,
 } from '../lib/inboxApi'
 import {
   captureKeyFromAddress,
@@ -37,12 +40,15 @@ import {
   questPreviewPath,
   summarizeEntries,
   summaryText,
+  reportsAfterTakeDown,
   whenText,
   withoutEntry,
+  withoutReport,
   type InboxFilter,
 } from '../lib/inboxView'
 import { RATING_FACES } from '../lib/ratingFaces'
 import { RATING_LABELS } from '../lib/questFeedback'
+import { reasonLabel } from '../lib/report'
 import '../App.css'
 
 type View =
@@ -224,6 +230,274 @@ function Entry({
   )
 }
 
+type ReportAsk = 'delete' | 'take_down'
+
+function ReportRow({
+  report,
+  asking,
+  busy,
+  error,
+  focusTo,
+  onAsk,
+  onKeep,
+  onTakeDown,
+  onDelete,
+}: {
+  report: InboxReport
+  /** Set only by this row's own question ending: which button gets focus. */
+  focusTo: { to: 'take_down' | 'delete'; n: number } | null
+  asking: ReportAsk | null
+  busy: boolean
+  error: string | null
+  onAsk: (ask: ReportAsk) => void
+  onKeep: () => void
+  onTakeDown: () => void
+  onDelete: () => void
+}) {
+  const keepRef = useRef<HTMLButtonElement>(null)
+  const takeRef = useRef<HTMLButtonElement>(null)
+  const deleteRef = useRef<HTMLButtonElement>(null)
+
+  // The safe choice gets the focus when this row asks.
+  useEffect(() => {
+    if (asking) keepRef.current?.focus()
+  }, [asking])
+
+  // And the focus goes back only when this row's own question has ended.
+  useEffect(() => {
+    if (focusTo) (focusTo.to === 'take_down' ? takeRef : deleteRef).current?.focus()
+  }, [focusTo])
+
+  const noun = report.kind === 'quest' ? 'quest' : 'page'
+  const path = report.kind === 'quest' ? `/q/${report.target}` : `/by/${report.target}`
+  const when = whenText(report.createdAt)
+  const gone = report.takenDownAt !== null
+  return (
+    <li
+      className="ib-entry ib-report"
+      aria-busy={busy}
+      data-report-row={report.reportId}
+      data-report-kind={report.kind}
+    >
+      <div className="ib-entry-head">
+        <strong>{reasonLabel(report.reason)}</strong>
+        <span className="ib-tag">{report.kind === 'quest' ? 'Quest' : 'Page'}</span>
+        {when && (
+          <time className="ib-when" dateTime={report.createdAt}>
+            {when}
+          </time>
+        )}
+      </div>
+      {report.message.trim() && <p className="ib-message">{report.message}</p>}
+      <p className="ib-quest">
+        <a href={path} target="_blank" rel="noopener noreferrer">
+          {path}
+        </a>
+      </p>
+      <div className="ib-actions">
+        {asking ? (
+          <>
+            <span className="ib-ask">
+              {asking === 'take_down'
+                ? report.kind === 'quest'
+                  ? 'Take this quest down for good? Its link stops working.'
+                  : 'Take this page down for good? Its address stops working.'
+                : 'Delete this report for good?'}
+            </span>
+            <button
+              type="button"
+              className="cm-danger ib-button"
+              data-report-confirm={asking}
+              disabled={busy}
+              onClick={asking === 'take_down' ? onTakeDown : onDelete}
+            >
+              {busy
+                ? asking === 'take_down'
+                  ? 'Taking down...'
+                  : 'Deleting...'
+                : asking === 'take_down'
+                  ? 'Take it down'
+                  : 'Delete'}
+            </button>
+            <button
+              ref={keepRef}
+              type="button"
+              className="ib-button"
+              disabled={busy}
+              onClick={onKeep}
+            >
+              Keep it
+            </button>
+          </>
+        ) : (
+          <>
+            {gone ? (
+              <span className="ib-status" data-report-status="taken_down">
+                Taken down
+              </span>
+            ) : !report.targetExists ? (
+              <span className="ib-status" data-report-status="gone">
+                Already gone
+              </span>
+            ) : (
+              <button
+                ref={takeRef}
+                type="button"
+                className="cm-danger ib-button"
+                data-report-take-down
+                aria-label={`Take this ${noun} down`}
+                onClick={() => onAsk('take_down')}
+              >
+                Take it down
+              </button>
+            )}
+            <button
+              ref={deleteRef}
+              type="button"
+              className="ib-button"
+              data-report-delete
+              onClick={() => onAsk('delete')}
+            >
+              Delete report
+            </button>
+          </>
+        )}
+      </div>
+      {error && (
+        <p className="ib-error" role="alert">
+          {error}
+        </p>
+      )}
+    </li>
+  )
+}
+
+type InboxUpdate = (inbox: Inbox) => Inbox
+
+function Reports({
+  inbox,
+  keyValue,
+  onKeyDied,
+  onChange,
+  announce,
+  show,
+}: {
+  inbox: Inbox
+  keyValue: string
+  onKeyDied: (err: unknown) => void
+  onChange: (update: InboxUpdate) => void
+  announce: (text: string) => void
+  /** Stays true once there have been reports, so the section does not vanish\n   * under the focus when the last one is deleted. */
+  show: boolean
+}) {
+  const [asking, setAsking] = useState<{ id: string; ask: ReportAsk } | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [errorFor, setErrorFor] = useState<{ id: string; text: string } | null>(
+    null,
+  )
+  const [focusTo, setFocusTo] = useState<{
+    id: string
+    to: 'take_down' | 'delete'
+    n: number
+  } | null>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+
+  if (!show) return null
+
+  const fail = (id: string, err: unknown, fallback: string) => {
+    if (isDeadKey(err)) {
+      onKeyDied(err)
+      return
+    }
+    const text =
+      err instanceof InboxError && err.reason === 'busy' ? err.message : fallback
+    setErrorFor({ id, text })
+    announce(text)
+  }
+
+  const remove = async (id: string) => {
+    if (busyId) return
+    setBusyId(id)
+    setErrorFor(null)
+    try {
+      await deleteReport(keyValue, id)
+      onChange((current) => ({
+        ...current,
+        reports: withoutReport(current.reports, id),
+      }))
+      setAsking(null)
+      announce('Report deleted.')
+      titleRef.current?.focus()
+    } catch (err) {
+      // After a timeout the server may have deleted it all the same.
+      fail(id, err, "Couldn't confirm that was deleted. Try again.")
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const takeDown = async (id: string) => {
+    if (busyId) return
+    setBusyId(id)
+    setErrorFor(null)
+    try {
+      const done = await takeDownReport(keyValue, id)
+      const stamp = new Date().toISOString()
+      onChange((current) => ({
+        ...current,
+        reports: reportsAfterTakeDown(current.reports, id, stamp),
+      }))
+      // The button that had the focus is gone.
+      setFocusTo({ id, to: 'delete', n: Date.now() })
+      setAsking(null)
+      announce(done ? 'Taken down.' : 'It was already gone.')
+    } catch (err) {
+      fail(id, err, "Couldn't confirm that was taken down. Try again.")
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  return (
+    <section aria-labelledby="ib-reports-title" data-reports>
+      <h2 id="ib-reports-title" className="ib-list-title" ref={titleRef} tabIndex={-1}>
+        Reports ({inbox.reports.length}
+        {inbox.reportsMore ? '+' : ''})
+      </h2>
+      <ul className="ib-list">
+        {inbox.reports.map((report) => (
+          <ReportRow
+            key={report.reportId}
+            report={report}
+            asking={asking?.id === report.reportId ? asking.ask : null}
+            busy={busyId === report.reportId}
+            error={errorFor?.id === report.reportId ? errorFor.text : null}
+            onAsk={(ask) => {
+              setErrorFor(null)
+              setAsking({ id: report.reportId, ask })
+            }}
+            focusTo={focusTo?.id === report.reportId ? focusTo : null}
+            onKeep={() => {
+              setFocusTo({
+                id: report.reportId,
+                to: asking?.ask ?? 'delete',
+                n: Date.now(),
+              })
+              setAsking(null)
+            }}
+            onTakeDown={() => void takeDown(report.reportId)}
+            onDelete={() => void remove(report.reportId)}
+          />
+        ))}
+      </ul>
+      {inbox.reports.length === 0 && <p className="ib-none">No reports left.</p>}
+      {inbox.reportsMore && (
+        <p className="cm-small">This shows the newest 200 reports.</p>
+      )}
+    </section>
+  )
+}
+
 function Summary({ entries, more }: { entries: InboxEntry[]; more: boolean }) {
   const summary = summarizeEntries(entries)
   return (
@@ -257,9 +531,10 @@ function Ready({
   view: Extract<View, { status: 'ready' }>
   onKeyDied: (err: unknown) => void
   onForget: () => void
-  onChange: (inbox: Inbox) => void
+  onChange: (update: InboxUpdate) => void
 }) {
   const { inbox, key } = view
+  const [hadReports] = useState(inbox.reports.length > 0)
   const [filter, setFilter] = useState<InboxFilter>('all')
   const [confirming, setConfirming] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
@@ -279,7 +554,10 @@ function Ready({
     setErrorFor(null)
     try {
       await deleteEntry(key, id)
-      onChange({ ...inbox, entries: withoutEntry(inbox.entries, id) })
+      onChange((current) => ({
+        ...current,
+        entries: withoutEntry(current.entries, id),
+      }))
       setConfirming(null)
       setAnnouncement('Deleted.')
       // The entry that had the focus is gone.
@@ -302,73 +580,82 @@ function Ready({
     }
   }
 
-  if (inbox.entries.length === 0) {
-    return (
-      <>
-        <section className="cm-card">
-          <p>No feedback yet.</p>
-        </section>
-        <ForgetLink onForget={onForget} />
-      </>
-    )
-  }
+  const reports = (
+    <Reports
+      inbox={inbox}
+      keyValue={key}
+      onKeyDied={onKeyDied}
+      onChange={onChange}
+      announce={setAnnouncement}
+      show={hadReports || inbox.reports.length > 0}
+    />
+  )
 
   return (
     <>
-      <Summary entries={inbox.entries} more={inbox.more} />
-
-      <div className="ib-filter" role="group" aria-label="Show">
-        <button
-          type="button"
-          className="ib-chip"
-          aria-pressed={filter === 'all'}
-          onClick={() => setFilter('all')}
-        >
-          All ({inbox.entries.length})
-        </button>
-        <button
-          type="button"
-          className="ib-chip"
-          aria-pressed={filter === 'low'}
-          onClick={() => setFilter('low')}
-        >
-          Low ratings ({low})
-        </button>
-        <button
-          type="button"
-          className="ib-chip"
-          aria-pressed={filter === 'visited'}
-          onClick={() => setFilter('visited')}
-        >
-          After going ({visited})
-        </button>
-      </div>
-
-      <h2 className="ib-list-title" ref={listRef} tabIndex={-1}>
-        {FILTER_TEXT[filter].title}
-      </h2>
-      {shown.length === 0 ? (
-        <p className="ib-none">{FILTER_TEXT[filter].none}</p>
+      {reports}
+      {inbox.entries.length === 0 ? (
+        <section className="cm-card">
+          <p>No feedback yet.</p>
+        </section>
       ) : (
-        <ul className="ib-list">
-          {shown.map((entry) => (
-            <Entry
-              key={entry.feedbackId}
-              entry={entry}
-              confirming={confirming === entry.feedbackId}
-              deleting={deleting === entry.feedbackId}
-              error={
-                errorFor?.id === entry.feedbackId ? errorFor.text : null
-              }
-              onAsk={() => {
-                setErrorFor(null)
-                setConfirming(entry.feedbackId)
-              }}
-              onKeep={() => setConfirming(null)}
-              onDelete={() => void remove(entry.feedbackId)}
-            />
-          ))}
-        </ul>
+        <>
+          <Summary entries={inbox.entries} more={inbox.more} />
+
+          <div className="ib-filter" role="group" aria-label="Show">
+            <button
+              type="button"
+              className="ib-chip"
+              aria-pressed={filter === 'all'}
+              onClick={() => setFilter('all')}
+            >
+              All ({inbox.entries.length})
+            </button>
+            <button
+              type="button"
+              className="ib-chip"
+              aria-pressed={filter === 'low'}
+              onClick={() => setFilter('low')}
+            >
+              Low ratings ({low})
+            </button>
+            <button
+              type="button"
+              className="ib-chip"
+              aria-pressed={filter === 'visited'}
+              onClick={() => setFilter('visited')}
+            >
+              After going ({visited})
+            </button>
+          </div>
+
+          <h2 className="ib-list-title" ref={listRef} tabIndex={-1}>
+            {FILTER_TEXT[filter].title}
+          </h2>
+          {shown.length === 0 ? (
+            <p className="ib-none">{FILTER_TEXT[filter].none}</p>
+          ) : (
+            <ul className="ib-list">
+              {shown.map((entry) => (
+                <Entry
+                  key={entry.feedbackId}
+                  entry={entry}
+                  confirming={confirming === entry.feedbackId}
+                  deleting={deleting === entry.feedbackId}
+                  error={
+                    errorFor?.id === entry.feedbackId ? errorFor.text : null
+                  }
+                  onAsk={() => {
+                    setErrorFor(null)
+                    setConfirming(entry.feedbackId)
+                  }}
+                  onKeep={() => setConfirming(null)}
+                  onDelete={() => void remove(entry.feedbackId)}
+                />
+              ))}
+            </ul>
+          )}
+        </>
       )}
       <p className="ib-sr" role="status" aria-live="polite">
         {announcement}
@@ -473,8 +760,10 @@ export function InboxPage() {
             </header>
             <Ready
               view={view}
-              onChange={(inbox) =>
-                setView((v) => (v.status === 'ready' ? { ...v, inbox } : v))
+              onChange={(update) =>
+                setView((v) =>
+                  v.status === 'ready' ? { ...v, inbox: update(v.inbox) } : v,
+                )
               }
               onKeyDied={(err) => {
                 forgetKeys()

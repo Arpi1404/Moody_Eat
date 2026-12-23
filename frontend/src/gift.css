@@ -512,6 +512,7 @@
   line-height: 1.32;
   color: #35271a;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .gift-note cite {
@@ -599,6 +600,7 @@
   text-decoration: none;
   cursor: pointer;
   box-shadow: 0 10px 24px rgba(40, 18, 4, 0.24);
+  text-wrap: balance;
 }
 
 .gift[data-paper='midnight'] .gift-btn,

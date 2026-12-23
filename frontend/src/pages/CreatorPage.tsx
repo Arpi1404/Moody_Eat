@@ -3,9 +3,9 @@
 
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ReportSheet } from '../components/ReportSheet'
 import { ErrorState, LoadingState } from '../components/states'
 import { track } from '../lib/analytics'
-import { CONTACT_URL } from '../lib/contact'
 import {
   CreatorError,
   fetchCreatorPage,
@@ -22,6 +22,7 @@ export function CreatorPage() {
   const { handle = '' } = useParams<{ handle: string }>()
   const navigate = useNavigate()
   const [loaded, setLoaded] = useState<Loaded | null>(null)
+  const [reportOpen, setReportOpen] = useState(false)
   // An answer for another handle is as good as none.
   const state = loaded?.handle === handle ? loaded : null
 
@@ -139,16 +140,26 @@ export function CreatorPage() {
         </Link>
 
         <p className="qp-report">
-          <a
-            href={CONTACT_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => track('creator_report_tapped')}
+          <button
+            type="button"
+            className="qp-report-button"
+            data-report-open="page"
+            onClick={() => {
+              track('creator_report_tapped')
+              setReportOpen(true)
+            }}
           >
             Report this page
-          </a>{' '}
-          on Instagram. Tell us its address: <strong>/by/{page.handle}</strong>
+          </button>
         </p>
+
+        {reportOpen && (
+          <ReportSheet
+            kind="page"
+            target={page.handle}
+            onClose={() => setReportOpen(false)}
+          />
+        )}
       </div>
     </main>
   )
