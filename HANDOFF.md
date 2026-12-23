@@ -1394,6 +1394,23 @@ without needing the analytics provider), `custom_quest_created` also carries
 `hint_shown` counts a hint only once its whole button is on screen, so it
 reads lower than before. Pre-existing funnel
 events unchanged.
+37. **Search for anything in Swap and Add (Dec 2026).** A box above the kinds
+    takes a place name or a craving ("ramen"). Frontend only: it calls the
+    existing `POST /api/places/search`, centred on the stop the sheet is about.
+    - The answer is plain places, so `searchedOption` in `lib/questBuild.ts`
+      works out times, price and what changes, mirroring the swap and add
+      routes in `backend/routes.py`. Change one, change both.
+    - Cost: one Text Search per press of Search, never per keystroke, plus
+      photos for up to eight results. The same words again in one sheet are
+      free. The 20 a minute limit of that endpoint applies.
+    - No rating bar: the person asked for it. The endpoint's own rules stay
+      (within 50 km, no closed places, gyms, clinics, salons or shops of
+      services). A stop already in the plan is shown, but cannot be picked.
+    - The swap log gets our suggestions as "shown", so a searched place has no
+      `chosen_rank` unless we had offered it. The words typed are never sent to
+      it or to Umami (`stop_search`: mode and result count only;
+      `stop_swapped` and `stop_added` have kind `search`).
+    - On phones the sheet now keeps one height and the kinds one scrolling line.
 
 ---
 
