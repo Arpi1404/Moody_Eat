@@ -25,6 +25,7 @@ import {
   WhenField,
 } from '../components/PlanFields'
 import { SheetClose, SheetHandle } from '../components/SheetControls'
+import { NewYearsEveBand } from '../components/NewYearsEve'
 import { EmptyState, ErrorState, LoadingState } from '../components/states'
 import { TourSheet, WelcomeNudge } from '../components/WelcomeTour'
 import { useBackCloses } from '../hooks/useBackCloses'
@@ -715,6 +716,8 @@ export function HomePage() {
             <span aria-hidden> →</span>
           </Link>
         </section>
+
+        <NewYearsEveBand />
 
         <section
           className="curated-quests-section fade-up"

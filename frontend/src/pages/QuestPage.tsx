@@ -65,7 +65,8 @@ import { onPhoneScreen, onTouchScreen } from '../lib/touch'
 import { narrativeAfterEdit } from '../lib/narrative'
 import { JournalSheet } from './JournalSheet'
 import { QuestCard } from './QuestCard'
-import { outingDayLabel, specialDayNote } from '../lib/specialDays'
+import { specialDayNote } from '../lib/specialDays'
+import { questDayLabel } from '../lib/startTime'
 import { QuestIntro } from './QuestIntro'
 import { ShareableQuestCard } from './ShareableQuestCard'
 import '../App.css'
@@ -1382,7 +1383,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   }
 
   // "Today", "Tomorrow" or "Thu 3 Dec"; nothing on quests without a day.
-  const dayLabel = outingDayLabel(quest.outing_date, new Date())
+  const dayLabel = questDayLabel(quest.outing_date, new Date())
   const dayNote = specialDayNote(quest, new Date())
 
   return (

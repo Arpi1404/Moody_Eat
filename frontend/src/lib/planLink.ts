@@ -1,5 +1,5 @@
 // Links that open the planner already filled in:
-// /?plan=friends&day=2026-12-31&time=20:00&stops=3. Anyone can type one, and a
+// /?plan=friends&day=2026-12-31&time=20:00&stops=2. Anyone can type one, and a
 // link in a story outlives its day, so each part is checked by itself and left
 // out when it is no good: the planner then asks for that part as usual.
 // Pure functions of a clock, so `npm test` can check them.
@@ -32,7 +32,7 @@ const isOccasion = (value: string | null): value is OccasionKey =>
 
 /** How many days from today a "YYYY-MM-DD" is, or null when it is not a day
  * the planner offers, today included once nothing is left to start. */
-function offsetOnOffer(now: Date, iso: string | null): number | null {
+export function dayOnOffer(now: Date, iso: string | null): number | null {
   for (let offset = 0; offset <= PLAN_AHEAD_DAYS; offset += 1) {
     if (isoDay(now, offset) === iso) {
       return timeChoices(now, offset).length > 0 ? offset : null
@@ -46,7 +46,7 @@ export function readPlanLink(params: URLSearchParams, now: Date): PlanLink | nul
   const occasion = params.get('plan')
   if (!isOccasion(occasion)) return null
 
-  const day = offsetOnOffer(now, params.get('day'))
+  const day = dayOnOffer(now, params.get('day'))
   const asked = params.get('time')
   // A time with no day is for today.
   const time = asked !== null && timeChoices(now, day ?? 0).includes(asked) ? asked : null
@@ -64,13 +64,4 @@ export function readPlanLink(params: URLSearchParams, now: Date): PlanLink | nul
     start,
     stopCount: stops >= MIN_STOPS && stops <= MAX_STOPS ? stops : null,
   }
-}
-
-/** Where /nye leads: a friends night on the next 31 December, or the friends
- * planner as it is while that is too far ahead to plan. */
-export function newYearsEvePath(now: Date): string {
-  const day = `${now.getFullYear()}-12-31`
-  return offsetOnOffer(now, day) === null
-    ? '/?plan=friends'
-    : `/?plan=friends&day=${day}&time=20:00&stops=3`
 }

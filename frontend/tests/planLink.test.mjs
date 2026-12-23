@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadSource } from './loadSource.mjs'
 
-const { PLAN_LINK_PARAMS, newYearsEvePath, readPlanLink } = await loadSource('lib/planLink.ts')
+const { PLAN_LINK_PARAMS, readPlanLink } = await loadSource('lib/planLink.ts')
 
 // Wednesday 23 December 2026, 3:10 pm on the device.
 const now = new Date(2026, 11, 23, 15, 10)
@@ -76,21 +76,4 @@ test('stops are one to four, or ignored', () => {
 
 test('every part of the link leaves the address', () => {
   assert.deepEqual([...PLAN_LINK_PARAMS], ['plan', 'day', 'time', 'stops'])
-})
-
-test("/nye is a friends night on New Year's Eve while that can be planned", () => {
-  const filled = (year) => `/?plan=friends&day=${year}-12-31&time=20:00&stops=3`
-  assert.equal(newYearsEvePath(now), filled(2026))
-  assert.equal(newYearsEvePath(new Date(2026, 11, 18, 0, 1)), filled(2026))
-  assert.equal(newYearsEvePath(new Date(2026, 11, 31, 21, 0)), filled(2026))
-  // Too far ahead, over for the night, and a year away.
-  assert.equal(newYearsEvePath(new Date(2026, 11, 17, 23, 59)), '/?plan=friends')
-  assert.equal(newYearsEvePath(new Date(2026, 11, 31, 22, 5)), '/?plan=friends')
-  assert.equal(newYearsEvePath(new Date(2027, 0, 1, 9)), '/?plan=friends')
-  // And what it leads to is a link the planner reads in full.
-  assert.deepEqual(read(newYearsEvePath(now).slice(2)), {
-    occasion: 'friends',
-    start: { offset: 8, time: '20:00' },
-    stopCount: 3,
-  })
 })

@@ -9690,6 +9690,8 @@ a.explore-edit-filters {
     display: block;
     flex: 0 0 100%;
     font-size: 13px;
+    /* The site's extra spacing is what sent "Friends" to a second line at 360. */
+    letter-spacing: 0;
     line-height: 1.5;
     text-align: left;
     color: var(--text);
