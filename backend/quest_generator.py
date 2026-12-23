@@ -1325,6 +1325,8 @@ _LAST_BAR_MIN_EXTRA: int = 15
 # A bar that would shut on them more than this much too soon gives way to one
 # that would not, of those already found.
 _LAST_BAR_SHUTS_EARLY_MIN: int = 30
+# A place to go on to from there has to be open for this long at the least.
+_WORTH_GOING_MIN: int = 30
 
 
 class _OpenTo(NamedTuple):
@@ -1371,21 +1373,45 @@ def _held_late(tmpl: TemplateStop, last: Stop, start_min: int) -> Stop:
     return last.model_copy(update={"time_block_end": _add_min(last.time_block_end, extra)})
 
 
+def _open_from(place: PlaceItem, calendar: _Calendar, start: time, minutes: int) -> bool:
+    """Whether a place is open from `start` for that long, by its usual hours.
+    None are looked up: a place without any counts as open."""
+    periods, weekday_g = place.opening_periods, calendar.weekday_g(place, start)
+    return (
+        not periods
+        or hours_for_weekday(periods, weekday_g).open_24h_today
+        or _week_window(periods, weekday_g, start, _add_min(start, minutes)) is not None
+    )
+
+
 def _stay_at_bar(place: PlaceItem, calendar: _Calendar, start: time, stay_min: int) -> int:
     """How long to stay at a bar that is swapped in for the one an evening
     ended at: as long as at that one, or until this one shuts, but its usual
-    length at the least. No hours are looked up: without any it is as long."""
-    periods, weekday_g = place.opening_periods, calendar.weekday_g(place, start)
-    if not periods or hours_for_weekday(periods, weekday_g).open_24h_today:
-        return stay_min
+    length at the least."""
     usual = min(stay_min, _DWELL[StopCategory.bar])
     return next(
         (
             stay for stay in range(stay_min, usual, -_LINGER_STEP_MIN)
-            if _week_window(periods, weekday_g, start, _add_min(start, stay)) is not None
+            if _open_from(place, calendar, start, stay)
         ),
         usual,
     )
+
+
+def _still_open(
+    places: Sequence[PlaceItem], last: Stop, calendar: _Calendar, stay_min: int
+) -> list[PlaceItem]:
+    """The places to go on to when a night out is over, in the order they came.
+    That can be at 23:30, when much has shut: a place that has is left out, and
+    one that is about to comes after the others."""
+
+    def _open_for(place: PlaceItem, minutes: int) -> bool:
+        away_m = haversine_m(last.place.lat, last.place.lng, place.lat, place.lng)
+        there = _add_min(last.time_block_end, _travel_time(away_m)[0])
+        return _open_from(place, calendar, there, minutes)
+
+    worth_going = [p for p in places if _open_for(p, _WORTH_GOING_MIN)]
+    return sorted(worth_going, key=lambda p: not _open_for(p, stay_min))
 
 
 # Open ground with no gate. Google lists no hours for most beaches, seafronts

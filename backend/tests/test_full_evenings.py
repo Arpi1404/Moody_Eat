@@ -23,6 +23,7 @@ from models import (
     Occasion,
     PlaceItem,
     QuestGenerationRequest,
+    StopCategory,
     StopKind,
 )
 from quest_generator import (
@@ -34,7 +35,7 @@ from quest_generator import (
     assemble_quest,
 )
 from quest_templates import INDOOR_FUN
-from routes import stop_alternatives
+from routes import stop_additions, stop_alternatives
 from services.nearby_places_service import NearbyPlacesService
 from services.places_provider import PlaceHours
 from tests.test_new_years_eve import (
@@ -267,6 +268,75 @@ def test_a_bar_swapped_in_for_the_last_is_stayed_at_until_it_shuts(bar, ends, ki
     assert (other.time_block_start, other.time_block_end) == (time(21, 1), ends)
     held = 120 - (ends.hour * 60 + ends.minute - (21 * 60 + 1))
     assert other.delta.time_change_minutes == -held
+
+
+def _sweet(name: str, closes: str | None = None, *, hours=None, **extra):
+    """A place for something sweet, open every day from 10:00. When it closes
+    before that, it is on the next day."""
+    if closes is not None:
+        hour, minute = int(closes[:2]), int(closes[3:])
+        hours = [
+            {"open": {"day": day, "hour": 10, "minute": 0},
+             "close": {"day": (day + (hour < 10)) % 7, "hour": hour, "minute": minute}}
+            for day in range(7)
+        ]
+    return _raw(name, name, "dessert_shop", types=["bakery"], hours=hours, **extra)
+
+
+def _to_add(quest, *places) -> list[str]:
+    """What the page offers for something sweet after the last stop."""
+    service = NearbyPlacesService(_town(bakery=list(places)))
+    return [
+        other.place.name for other in
+        asyncio.run(stop_additions(quest.id, len(quest.stops) - 1, quest, StopKind.dessert, service))
+    ]
+
+
+@pytest.mark.parametrize("day", [A_WEDNESDAY, None])
+def test_what_is_added_after_the_last_bar_is_still_open_then(day) -> None:
+    quest = _friends(_town()).model_copy(update={"outing_date": day})
+    assert _times(quest)[-1] == "21:01-23:01"
+
+    assert _to_add(
+        quest,
+        _sweet("Shut At Eleven", "23:00", reviews=900),
+        _sweet("Shuts In Twenty Minutes", "23:22", reviews=800),
+        _sweet("Shuts On The Way There", "23:35", reviews=750, lat=TWO_AND_A_HALF_KM),
+        _sweet("Shuts Before They Are Done", "23:35", reviews=700),
+        _sweet("Open Late", "01:00", reviews=600),
+        _sweet("Never Shuts", hours=[{"open": {"day": 0, "hour": 0, "minute": 0}}], reviews=500),
+        _sweet("No Hours", hours=[], reviews=400),
+    ) == ["Open Late", "Never Shuts", "No Hours", "Shuts Before They Are Done"]
+
+
+def test_it_is_open_on_the_night_they_get_there() -> None:
+    """After midnight that is the day after the one the plan is for."""
+    quest = _friends(_town(), day=NEW_YEARS_EVE)  # a Saturday
+    assert _times(quest)[-1] == "21:01-00:15"
+
+    def _hours(day: int) -> list[dict]:
+        return [{"open": {"day": day, "hour": 18, "minute": 0},
+                 "close": {"day": (day + 1) % 7, "hour": 2, "minute": 0}}]
+
+    assert _to_add(
+        quest, _sweet("Friday Nights", hours=_hours(5)), _sweet("Saturday Nights", hours=_hours(6))
+    ) == ["Saturday Nights"]
+
+
+def test_so_is_what_is_added_after_that() -> None:
+    quest = _friends(_town())
+    late = quest.stops[-1].model_copy(update={
+        "category": StopCategory.cafe, "time_block_start": time(23, 2), "time_block_end": time(23, 42),
+    })
+    quest = quest.model_copy(update={"stops": [*quest.stops, late]})
+
+    assert _to_add(
+        quest, _sweet("Shut At Eleven", "23:00"), _sweet("Open Late", "01:00")
+    ) == ["Open Late"]
+
+
+def test_nothing_open_after_the_bar_is_an_empty_list() -> None:
+    assert _to_add(_friends(_town()), _sweet("Shut At Eleven", "23:00")) == []
 
 
 # ── Before dinner when it gets dark ───────────────────────────────────────────

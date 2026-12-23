@@ -1534,6 +1534,12 @@ events unchanged.
       unknown, when it is a plain restaurant standing in for a bar, or when a
       length in hours was asked for. A bar swapped in for it is stayed at as
       long, or until that one shuts (`_stay_at_bar`, used in `routes.py`).
+    - **"Add a stop" at the end of a plan with a bar in it leaves out what is
+      shut by then** (`_still_open`, used in `routes.py`): at 23:30 that was
+      half of what it offered. A place has to be open for another 30 minutes,
+      and one that shuts before the stay is over comes last. It can leave
+      nothing, and the page then says that none was found nearby. A place
+      looked up by name is found all the same.
     - **No park once it is dark**, for a date and for a family
       (`DARK_EVENINGS`, `_openings_after_dark`). It is dark from 20 minutes
       after sunset. When that would catch more than the last fifth of the
@@ -1562,7 +1568,10 @@ events unchanged.
       any hour, and changes only what a shuffle has to draw from.
     - Cost: on saved places an evening takes 9% fewer searches than before.
       About one plan in 25 takes one more, or a few.
-    - Still to do: a solo evening begins in a dark park as before; where
+    - Still to do: "Swap" and "Add a stop" anywhere else do not look at
+      opening hours, and never did. The page keeps the length of each stop, so
+      one put in before a long last bar moves the bar later, sometimes past
+      its closing time. A solo evening begins in a dark park as before; where
       nobody serves drinks, the friends' stop for drinks is a second
       restaurant; and when the time chosen is already past, a plan before
       17:00 can say that it starts at the next quarter hour and start later,
