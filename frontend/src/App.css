@@ -1699,6 +1699,15 @@ a.explore-edit-filters {
 .curated-quests-section {
   position: relative;
   min-width: 0;
+  /* "More ready-made quests" stops with the heading in view: it begins 14px
+     lower (.fade-up), and wide screens have a bar across the top. */
+  scroll-margin-top: 34px;
+}
+
+@media (min-width: 768px) {
+  .curated-quests-section {
+    scroll-margin-top: 98px;
+  }
 }
 
 .curated-quests-outer {
