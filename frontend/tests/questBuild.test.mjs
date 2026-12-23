@@ -13,6 +13,7 @@ const {
   removeStop,
   reorderStops,
   replaceStop,
+  searchedOption,
   travelLeg,
 } = await loadSource('lib/questBuild.ts')
 
@@ -327,4 +328,56 @@ test('a cinema whose other tags come first still gets the length of a film', () 
   const [film] = quest.stops
   assert.equal(film.category, 'activity')
   assert.equal(durationMinutes(film.time_block_start, film.time_block_end), FILM_MINUTES)
+})
+
+// ── Places someone searched for ─────────────────────────────────────────────
+
+test('a searched place takes the slot, the time the old stop had, and its own kind', () => {
+  const quest = handMade()
+  // 3 km out, between b's neighbours at 0 and 4 km: a 9 and a 3 minute drive.
+  const option = searchedOption(quest, 1, false, place('found', 3))
+  assert.equal(option.category, 'cafe')
+  assert.equal(option.time_block_start, '17:39:00')
+  assert.equal(durationMinutes(option.time_block_start, option.time_block_end), 60)
+  assert.equal(option.travel_to_next_minutes, 3)
+  // Was 6 (worked out) + 60 + 22 (as written); is 9 + 60 + 3.
+  assert.equal(option.delta.time_change_minutes, -16)
+  // On the straight line between its neighbours: no detour either way.
+  assert.ok(Math.abs(option.delta.distance_change_meters) < 1)
+})
+
+test('a searched place of another kind takes its own time', () => {
+  const dinner = searchedOption(handMade(), 0, false, place('r', 0, ['restaurant']))
+  assert.equal(dinner.category, 'restaurant')
+  assert.equal(durationMinutes(dinner.time_block_start, dinner.time_block_end), 60)
+  assert.equal(dinner.time_block_start, '17:00:00')
+  const film = searchedOption(handMade(), 1, false, place('m', 2, ['movie_theater']))
+  assert.equal(durationMinutes(film.time_block_start, film.time_block_end), FILM_MINUTES)
+})
+
+test('a searched place can be added in the middle or at the end', () => {
+  const quest = handMade()
+  const middle = searchedOption(quest, 0, true, place('found', 1))
+  // 3 + 40 + 3 minutes, in place of the 21 minute walk.
+  assert.equal(middle.delta.time_change_minutes, 25)
+  assert.ok(Math.abs(middle.delta.distance_change_meters) < 1)
+  const end = searchedOption(quest, 3, true, place('last', 7))
+  assert.equal(end.travel_to_next_minutes, null)
+  assert.equal(end.time_block_start, '20:49:00')
+  assert.equal(end.delta.time_change_minutes, 43)
+  assert.equal(insertStopAfter(quest, 3, end).stops.length, 5)
+})
+
+test('a searched place is priced like any other, and says nothing it does not know', () => {
+  const quest = handMade()
+  quest.stops[1] = {
+    ...quest.stops[1],
+    est_cost_per_person_min_inr: 200,
+    est_cost_per_person_max_inr: 400,
+  }
+  const priced = { ...place('p', 2), price_range_start_inr: 400, price_range_end_inr: 800 }
+  assert.equal(searchedOption(quest, 1, false, priced).delta.cost_change, 300)
+  const unpriced = searchedOption(quest, 1, false, place('u', 2))
+  assert.equal(unpriced.delta.cost_change, 0)
+  assert.equal(unpriced.est_cost_per_person_min_inr, null)
 })

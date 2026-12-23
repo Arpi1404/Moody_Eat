@@ -5,7 +5,15 @@ import assert from 'node:assert/strict'
 import test, { afterEach } from 'node:test'
 import { loadSource } from './loadSource.mjs'
 
-const { InboxError, failureFrom, inboxRequest, isDeadKey, parseEntry, parseInbox } =
+const {
+  InboxError,
+  failureFrom,
+  inboxRequest,
+  isDeadKey,
+  parseEntry,
+  parseInbox,
+  parseReport,
+} =
   await loadSource('lib/inboxApi.ts')
 
 const realFetch = globalThis.fetch
@@ -136,8 +144,8 @@ test('places are read defensively', () => {
 })
 
 test('an inbox with odd content still opens', () => {
-  assert.deepEqual(parseInbox(null), { entries: [], more: false })
-  assert.deepEqual(parseInbox({ entries: 'x' }), { entries: [], more: false })
+  assert.deepEqual(parseInbox(null), { entries: [], more: false, reports: [], reportsMore: false })
+  assert.deepEqual(parseInbox({ entries: 'x' }), { entries: [], more: false, reports: [], reportsMore: false })
   const inbox = parseInbox({
     more: true,
     entries: [{ feedback_id: 'a', rating: 5 }, { nope: 1 }, { feedback_id: 'b', rating: 1 }],
@@ -152,4 +160,36 @@ test('visited is true only for a real true, and a missing field is false', () =>
   assert.equal(visited({ visited: true }), true)
   assert.equal(visited({}), false)
   for (const odd of [false, 'true', 1, null, [], {}]) assert.equal(visited({ visited: odd }), false)
+})
+
+test('reports are read defensively, and a missing list is empty', () => {
+  const good = {
+    report_id: 'r1',
+    kind: 'quest',
+    target: 'abc123',
+    reason: 'spam',
+    message: 'an advert',
+    created_at: '2026-12-20T10:00:00',
+    taken_down_at: null,
+    target_exists: true,
+  }
+  assert.deepEqual(parseReport(good), {
+    reportId: 'r1',
+    kind: 'quest',
+    target: 'abc123',
+    reason: 'spam',
+    message: 'an advert',
+    createdAt: '2026-12-20T10:00:00',
+    takenDownAt: null,
+    targetExists: true,
+  })
+  assert.equal(parseReport({ ...good, kind: 'user' }), null)
+  assert.equal(parseReport({ ...good, target: '' }), null)
+  assert.equal(parseReport(null), null)
+  assert.equal(parseReport({ ...good, target_exists: false }).targetExists, false)
+  assert.equal(parseReport({ ...good, taken_down_at: 'now' }).takenDownAt, 'now')
+  const inbox = parseInbox({ reports: [good, { nope: 1 }], reports_more: true })
+  assert.equal(inbox.reports.length, 1)
+  assert.equal(inbox.reportsMore, true)
+  assert.deepEqual(parseInbox({}).reports, [])
 })

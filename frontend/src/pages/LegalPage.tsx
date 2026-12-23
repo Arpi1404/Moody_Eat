@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { CONTACT_EMAIL, CONTACT_MAILTO, CONTACT_URL } from '../lib/contact'
 import '../App.css'
 
@@ -67,8 +68,9 @@ export function PrivacyPage() {
         </li>
         <li>
           <strong>Search by name.</strong> When you search for a place by name
-          while building your own quest, what you typed and the area you chose
-          are sent to our server, and on to Google, to find matching places.
+          while building your own quest, or when you swap or add a stop, what
+          you typed and the area to look in are sent to our server, and on to
+          Google, to find matching places.
           We do not store what you typed or link it to you.
         </li>
         <li>
@@ -129,6 +131,18 @@ export function PrivacyPage() {
         </li>
       </ul>
 
+      <h2>Reports</h2>
+      <p>
+        When you report a shared quest or a creator page, we get the quest's
+        code or the page's address, the reason you picked, any words you add,
+        and when you sent it. We keep nothing else about you with it. Only our
+        team reads it, in a private inbox, and other visitors never see it.
+        Because you choose to send it, it is recorded even if your browser
+        sends a Do Not Track or Global Privacy Control signal. To have a
+        report you sent removed, <a href={CONTACT_MAILTO}>contact us</a> with
+        roughly when you sent it and what it said.
+      </p>
+
       <h2>Third-party data</h2>
       <p>
         Place details, ratings, photos, opening hours and the map on a quest
@@ -154,7 +168,8 @@ export function PrivacyPage() {
       <p>
         Changing a quest on your device does not change a link you have already
         sent; sharing again makes a new one. We keep shared quests until they
-        are removed. To have one removed, or to report one,{' '}
+        are removed. To report one, tap "Report this quest" at the bottom of it.
+        To have one of yours removed,{' '}
         <a href={CONTACT_URL} target="_blank" rel="noopener noreferrer">
           message us on Instagram
         </a>{' '}
@@ -178,8 +193,9 @@ export function PrivacyPage() {
         the key to a page. Our server keeps only a one-way hash of the key.
         Once the link is opened, the browser keeps the key in its local storage
         and sends it to our server when the owner uses their page. The
-        browser's own history may also keep the link that was opened. To have
-        a page removed, or to replace a lost or leaked link,{' '}
+        browser's own history may also keep the link that was opened. To report
+        a page, tap "Report this page" on it. To have your own page removed, or
+        to replace a lost or leaked link,{' '}
         <a href={CONTACT_URL} target="_blank" rel="noopener noreferrer">
           message us on Instagram
         </a>
@@ -200,6 +216,11 @@ export function PrivacyPage() {
 }
 
 export function TermsPage() {
+  const { hash } = useLocation()
+  // A link to #sharing-rules lands on that part: the router does not scroll.
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
+  }, [hash])
   return (
     <LegalShell title="Terms" updated="December 2026">
       <h2>What MoodyEat is</h2>
@@ -207,6 +228,29 @@ export function TermsPage() {
         MoodyEat suggests multi-stop outings built from public place data. It
         is a planning aid, not a booking service — we have no relationship
         with the venues we suggest.
+      </p>
+
+      <h2 id="sharing-rules">What you can share</h2>
+      <p>
+        Anything you share is public to anyone who has the link. That means a
+        quest's title, notes and intro, the "Made by" name, and what you put
+        on a creator page.
+      </p>
+      <p>Don't share:</p>
+      <ul>
+        <li>hateful, rude or threatening words</li>
+        <li>sexual or violent content</li>
+        <li>
+          other people's private details, such as phone numbers or home
+          addresses
+        </li>
+        <li>spam or adverts</li>
+        <li>anything that pretends to be someone else, or breaks the law</li>
+      </ul>
+      <p>
+        We may take down any shared quest or creator page that breaks these
+        rules, without telling you first. To report something, tap "Report this
+        quest" or "Report this page" on it.
       </p>
 
       <h2>Booking links</h2>

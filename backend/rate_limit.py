@@ -111,6 +111,7 @@ _SEARCH_BUCKET = "search"
 _SUGGEST_BUCKET = "suggest"
 _SWAP_LOG_BUCKET = "swap_log"
 _FEEDBACK_BUCKET = "feedback"
+_REPORT_BUCKET = "report"
 _GENERATE_BUCKET = "generate"
 _PHOTO_BUCKET = "photo"
 _BLURBS_BUCKET = "blurbs"
@@ -129,6 +130,7 @@ _LIMITED_ENDPOINTS = {
     ("GET", "/api/places/autocomplete/location"): _SUGGEST_BUCKET,
     ("POST", "/api/quest/swap-log"): _SWAP_LOG_BUCKET,
     ("POST", "/api/quest/feedback"): _FEEDBACK_BUCKET,
+    ("POST", "/api/report"): _REPORT_BUCKET,
 }
 
 # Nobody confirms more than a few swaps a minute, so the swap log gets a
@@ -141,6 +143,11 @@ _SWAP_LOG_MAX_PER_MINUTE = 20
 # the faces, and the hourly number keeps a script from filling the collection.
 _FEEDBACK_MAX_PER_MINUTE = 20
 _FEEDBACK_MAX_PER_HOUR = 60
+
+# A person reports one thing, perhaps two. The hourly number keeps a script
+# from filling the team's inbox, which shows only the newest 200.
+_REPORT_MAX_PER_MINUTE = 10
+_REPORT_MAX_PER_HOUR = 30
 
 # One generated quest is 8 to 15 or more billed Google calls.
 _GENERATE_MAX_PER_MINUTE = 10
@@ -161,6 +168,7 @@ _PHOTO_MAX_PER_MINUTE = 120
 _CEILINGS = {
     _SWAP_LOG_BUCKET: _SWAP_LOG_MAX_PER_MINUTE,
     _FEEDBACK_BUCKET: _FEEDBACK_MAX_PER_MINUTE,
+    _REPORT_BUCKET: _REPORT_MAX_PER_MINUTE,
     _GENERATE_BUCKET: _GENERATE_MAX_PER_MINUTE,
     _BLURBS_BUCKET: _BLURBS_MAX_PER_MINUTE,
     _NAME_SEARCH_BUCKET: _NAME_SEARCH_MAX_PER_MINUTE,
@@ -171,7 +179,11 @@ _CEILINGS = {
 
 # A per-minute number alone still lets one address make 14,400 quests a day,
 # so these buckets have an hourly ceiling as well. A request must pass both.
-_HOURLY_CEILINGS = {_GENERATE_BUCKET: 40, _FEEDBACK_BUCKET: _FEEDBACK_MAX_PER_HOUR}
+_HOURLY_CEILINGS = {
+    _GENERATE_BUCKET: 40,
+    _FEEDBACK_BUCKET: _FEEDBACK_MAX_PER_HOUR,
+    _REPORT_BUCKET: _REPORT_MAX_PER_HOUR,
+}
 
 # Wrong creator keys, and wrong inbox keys, each counted on its own. A key is
 # always checked first, so a working one is never refused for them: only a

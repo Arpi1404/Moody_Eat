@@ -445,6 +445,10 @@ function ProfileForm({
         >
           Save
         </button>
+        <p className="cm-small cm-rules">
+          By saving, you agree to our{' '}
+          <Link to="/terms#sharing-rules">rules for what you share</Link>.
+        </p>
         <p className={message?.bad ? 'cq-error' : 'cq-hint'} role="status">
           {message?.text}
         </p>

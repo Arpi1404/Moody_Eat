@@ -5,7 +5,7 @@ from datetime import date, datetime, time, timedelta
 from enum import Enum
 from typing import Annotated, Any, Literal, Optional
 
-from pydantic import BaseModel, Field, StrictBool, StringConstraints, field_validator, model_validator
+from pydantic import BaseModel, Field, StrictBool, StrictStr, StringConstraints, field_validator, model_validator
 
 # The two texts a quest's creator can write: a note on each stop and an intro.
 # Mirrored in frontend/src/lib/creatorText.ts: change one, change both.
@@ -664,6 +664,60 @@ class QuestFeedback(BaseModel):
     @classmethod
     def _tidy_message(cls, v: str) -> str:
         return _fitting_text(v, QUEST_FEEDBACK_MESSAGE_MAX)
+
+
+REPORT_MESSAGE_MAX = 500
+_REPORT_QUEST_TARGET = re.compile(r"[a-z0-9]{4,16}")
+
+
+class ReportKind(str, Enum):
+    quest = "quest"
+    page = "page"
+
+
+class ReportReason(str, Enum):
+    hateful = "hateful"
+    sexual_or_violent = "sexual_or_violent"
+    private_details = "private_details"
+    spam = "spam"
+    impersonation = "impersonation"
+    other = "other"
+
+
+class ContentReport(BaseModel):
+    """A visitor's report of a shared quest or a creator page, as sent by the
+    site's "Report this" form.
+
+    report_id is made by the page: posting the same id again replaces that
+    report. `target` is a /q/ short id for a quest and a creator handle for a
+    page (lowercased). Nothing about the sender is part of it. Fields the model
+    does not know are ignored.
+    """
+
+    report_id: uuid.UUID
+    kind: ReportKind
+    target: StrictStr
+    reason: ReportReason
+    message: str = ""
+
+    @field_validator("message")
+    @classmethod
+    def _tidy_message(cls, v: str) -> str:
+        return _fitting_text(v, REPORT_MESSAGE_MAX)
+
+    @model_validator(mode="after")
+    def _target_fits_kind(self) -> "ContentReport":
+        if self.kind == ReportKind.quest:
+            if not _REPORT_QUEST_TARGET.fullmatch(self.target):
+                raise ValueError("Not a quest id.")
+            return self
+        # Imported here so this module does not depend on the stores.
+        from creator_store import handle_problem
+
+        self.target = self.target.strip().lower()
+        if handle_problem(self.target) is not None:
+            raise ValueError("Not a page handle.")
+        return self
 
 
 class StoredQuestCreateResponse(BaseModel):

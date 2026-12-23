@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { fetchStopAdditions, fetchStopAlternatives, getApiBase } from '../api'
+import {
+  NameSearchError,
+  fetchStopAdditions,
+  fetchStopAlternatives,
+  getApiBase,
+  searchPlacesByName,
+} from '../api'
 import type { Quest, Stop, StopAlternative, StopKind } from '../types/quest'
 import { CoachMark } from '../components/CoachMark'
 import { PlaceLink } from '../components/PlaceLink'
@@ -17,6 +23,7 @@ import {
   removeStop,
   reorderStops,
   replaceStop,
+  searchedOption,
 } from '../lib/questBuild'
 import { logSwap } from '../lib/swapLog'
 import { SwapSheet } from './SwapSheet'
@@ -81,6 +88,16 @@ type OptionSearch =
 
 /** What a search is remembered under: a kind, or the stop's type as it is. */
 const searchKey = (kind: StopKind | null): string => kind ?? 'similar'
+
+/** The same for words someone typed. */
+const typedKey = (query: string): string => `typed:${query.toLowerCase()}`
+
+const TYPED_SEARCH_ERRORS = {
+  // Only a search near a typed area gives this one; ours is near a stop.
+  area_not_found: 'Search isn\'t working right now. Your quest is unchanged.',
+  too_many: 'That\'s a lot of searches at once. Wait a minute, then try again.',
+  unavailable: 'Search isn\'t working right now. Your quest is unchanged.',
+}
 
 const NO_ALTERNATIVES: StopAlternative[] = []
 
@@ -467,14 +484,21 @@ export function QuestCard({
   const [activeStopIndex, setActiveStopIndex] = useState<number | null>(null)
   const [adding, setAdding] = useState(false)
   const [kind, setKind] = useState<StopKind | null>(null)
+  // What was searched for, while its results show instead of our suggestions.
+  const [query, setQuery] = useState<string | null>(null)
   // Every search made since the sheet opened. Each one is a paid places
   // search, so going back to a kind shows what it found before.
   const [searches, setSearches] = useState<Record<string, OptionSearch>>({})
   const [selectedAlternative, setSelectedAlternative] =
     useState<StopAlternative | null>(null)
 
-  const searched = !adding || kind != null
-  const search = searched ? searches[searchKey(kind)] : undefined
+  const searched = query != null || !adding || kind != null
+  const suggested = searches[searchKey(kind)]
+  const search = !searched
+    ? undefined
+    : query != null
+      ? searches[typedKey(query)]
+      : suggested
   const alternatives =
     search?.status === 'done' ? search.options : NO_ALTERNATIVES
   const loadingAlternatives = search?.status === 'loading'
@@ -513,6 +537,7 @@ export function QuestCard({
     setActiveStopIndex(null)
     setAdding(false)
     setKind(null)
+    setQuery(null)
     setSearches({})
     setSelectedAlternative(null)
   }, [])
@@ -551,6 +576,7 @@ export function QuestCard({
       setActiveStopIndex(index)
       setAdding(isAdding)
       setKind(null)
+      setQuery(null)
       setSearches({})
       setSelectedAlternative(null)
     },
@@ -580,15 +606,67 @@ export function QuestCard({
   const chooseKind = useCallback(
     (wanted: StopKind | null) => {
       if (activeStopIndex == null) return
-      if (wanted !== kind) setSelectedAlternative(null)
+      if (wanted !== kind || query != null) setSelectedAlternative(null)
+      setQuery(null)
       setKind(wanted)
       const known = searches[searchKey(wanted)]
       if (!known || known.status === 'error') {
         runSearch(activeStopIndex, adding, wanted)
       }
     },
-    [activeStopIndex, adding, kind, runSearch, searches],
+    [activeStopIndex, adding, kind, query, runSearch, searches],
   )
+
+  // Runs when it is asked for, never on a keystroke: each one is paid for.
+  const searchTyped = useCallback(
+    (wanted: string) => {
+      if (activeStopIndex == null) return
+      const key = typedKey(wanted)
+      if (query == null || typedKey(query) !== key) setSelectedAlternative(null)
+      setQuery(wanted)
+      const known = searches[key]
+      if (known && known.status !== 'error') return
+
+      const session = sheetSession.current
+      const remember = (result: OptionSearch) => {
+        if (sheetSession.current !== session) return
+        setSearches((current) => ({ ...current, [key]: result }))
+      }
+      remember({ status: 'loading' })
+      const { lat, lng } = quest.stops[activeStopIndex].place
+      searchPlacesByName({ q: wanted, lat, lng })
+        .then(({ places }) => {
+          // The count only: what was typed never goes to analytics.
+          track('stop_search', {
+            mode: adding ? 'add' : 'swap',
+            result_count: places.length,
+          })
+          remember({
+            status: 'done',
+            options: places.map((place) =>
+              searchedOption(quest, activeStopIndex, adding, place),
+            ),
+          })
+        })
+        .catch((err) =>
+          remember({
+            status: 'error',
+            message:
+              TYPED_SEARCH_ERRORS[
+                err instanceof NameSearchError ? err.reason : 'unavailable'
+              ],
+          }),
+        )
+    },
+    [activeStopIndex, adding, query, quest, searches],
+  )
+
+  /** Back to our suggestions, as they were. */
+  const clearTyped = useCallback(() => {
+    if (query == null) return
+    setQuery(null)
+    setSelectedAlternative(null)
+  }, [query])
 
   const handleRemove = useCallback(
     (index: number, byKeyboard: boolean) => {
@@ -605,7 +683,7 @@ export function QuestCard({
     if (!previewQuest || activeStopIndex == null || !selectedAlternative) return
     track('stop_swapped', {
       stop_index: activeStopIndex,
-      kind: searchKey(kind),
+      kind: query != null ? 'search' : searchKey(kind),
     })
     onQuestChange(previewQuest)
     // After the swap is applied: logging never holds it up.
@@ -613,30 +691,31 @@ export function QuestCard({
       quest,
       stopIndex: activeStopIndex,
       chosen: selectedAlternative,
-      shown: alternatives,
+      shown: suggested?.status === 'done' ? suggested.options : NO_ALTERNATIVES,
     })
     closeSheet()
   }, [
     activeStopIndex,
-    alternatives,
     closeSheet,
     kind,
     onQuestChange,
     previewQuest,
+    query,
     quest,
     selectedAlternative,
+    suggested,
   ])
 
   const confirmAdd = useCallback(() => {
-    if (!previewQuest || activeStopIndex == null || kind == null) return
+    if (!previewQuest || activeStopIndex == null) return
     track('stop_added', {
-      kind,
+      kind: query != null ? 'search' : searchKey(kind),
       stop_index: activeStopIndex + 1,
       stop_count: previewQuest.stops.length,
     })
     onQuestChange(previewQuest)
     closeSheet()
-  }, [activeStopIndex, closeSheet, kind, onQuestChange, previewQuest])
+  }, [activeStopIndex, closeSheet, kind, onQuestChange, previewQuest, query])
 
   const moveStop = useCallback(
     (from: number, to: number) => {
@@ -758,13 +837,17 @@ export function QuestCard({
         <SwapSheet
           mode={adding ? 'add' : 'swap'}
           stop={quest.stops[activeStopIndex]}
+          planned={quest.stops}
           kind={kind}
+          query={query}
           searched={searched}
           alternatives={alternatives}
           selected={selectedAlternative}
           loading={loadingAlternatives}
           error={swapError}
           onChooseKind={chooseKind}
+          onSearch={searchTyped}
+          onClearSearch={clearTyped}
           onPreview={setSelectedAlternative}
           onConfirm={adding ? confirmAdd : confirmSwap}
           onCancel={closeSheet}

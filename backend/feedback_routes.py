@@ -26,9 +26,13 @@ from typing import Any, Callable, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Response
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+import creator_store
 import feedback_store
+import quest_store
+import report_store
 from config import get_settings
 from curated_quests import find_quest
 
@@ -38,6 +42,7 @@ logger = logging.getLogger(__name__)
 # The most entries one page load reads. One more is asked for, to know whether
 # there were others.
 INBOX_LIMIT = 500
+REPORTS_LIMIT = 200
 _MESSAGE_SHOWN_MAX = 2_000
 
 _HASH = re.compile(r"[0-9a-f]{64}")
@@ -67,6 +72,20 @@ class InboxEntry(BaseModel):
     places: list[InboxPlace]
 
 
+class InboxReport(BaseModel):
+    report_id: str
+    kind: str
+    # A quest's short id, or a page's handle.
+    target: str
+    reason: str
+    message: str
+    created_at: str
+    # Null until the team took down what the report points at.
+    taken_down_at: Optional[str] = None
+    # Whether that quest or page is still there. Checked without counting a view.
+    target_exists: bool
+
+
 class Inbox(BaseModel):
     total: int
     average: Optional[float] = None
@@ -77,6 +96,9 @@ class Inbox(BaseModel):
     # True when there is more feedback than the 500 newest shown here.
     more: bool
     entries: list[InboxEntry]
+    # Reports of quests and pages, newest first, at most REPORTS_LIMIT.
+    reports: list[InboxReport] = []
+    reports_more: bool = False
 
 
 def _fail(status: int, code: str, message: str, **headers: str) -> HTTPException:
@@ -200,6 +222,38 @@ def _build(records: list[dict[str, Any]]) -> Inbox:
     )
 
 
+def _build_reports(records: list[dict[str, Any]]) -> list[InboxReport]:
+    """The newest reports as the page shows them. Quests are looked up in one
+    batch and each handle once; none of it counts a view."""
+    shown = records[:REPORTS_LIMIT]
+    quest_ids = sorted({r["target"] for r in shown if r.get("kind") == "quest"})
+    handles = sorted({r["target"] for r in shown if r.get("kind") == "page"})
+    quests = quest_store.fetch_quests(quest_ids)
+    pages = {h: creator_store.get_creator(h, count_view=False) is not None for h in handles}
+    reports: list[InboxReport] = []
+    for record in shown:
+        try:
+            target = str(record["target"])
+            exists = target in quests if record["kind"] == "quest" else pages.get(target, False)
+            message = record.get("message")
+            reports.append(
+                InboxReport(
+                    report_id=str(record["report_id"]),
+                    kind=str(record["kind"]),
+                    target=target,
+                    reason=str(record["reason"]),
+                    message=message[:_MESSAGE_SHOWN_MAX] if isinstance(message, str) else "",
+                    created_at=_text(record.get("created_at")) or "",
+                    taken_down_at=_text(record.get("taken_down_at")),
+                    target_exists=exists,
+                )
+            )
+        except Exception:
+            # One odd record must not break the page. Nothing from it is logged.
+            continue
+    return reports
+
+
 @router.get(
     "/api/feedback/inbox",
     response_model=Inbox,
@@ -207,7 +261,11 @@ def _build(records: list[dict[str, Any]]) -> Inbox:
 )
 async def get_inbox() -> Inbox:
     records = await _store_call(feedback_store.load_feedback, INBOX_LIMIT + 1)
-    return await run_in_threadpool(_build, records)
+    inbox = await run_in_threadpool(_build, records)
+    reports = await _store_call(report_store.load_reports, REPORTS_LIMIT + 1)
+    inbox.reports = await _store_call(_build_reports, reports)
+    inbox.reports_more = len(reports) > REPORTS_LIMIT
+    return inbox
 
 
 @router.delete(
@@ -224,3 +282,51 @@ async def delete_inbox_entry(feedback_id: str = Path(max_length=64)) -> Response
         raise _fail(422, "bad_id", "That isn't a feedback id.") from None
     await _store_call(feedback_store.delete_feedback, wanted)
     return Response(status_code=204, headers=_NO_STORE)
+
+
+def _report_id(value: str) -> str:
+    try:
+        return str(uuid.UUID(value))
+    except ValueError:
+        raise _fail(422, "bad_id", "That isn't a report id.") from None
+
+
+@router.delete(
+    "/api/feedback/inbox/reports/{report_id}",
+    status_code=204,
+    dependencies=[Depends(inbox_reader)],
+)
+async def delete_inbox_report(report_id: str = Path(max_length=64)) -> Response:
+    """Deletes one report for good. 204 also when it was already gone."""
+    await _store_call(report_store.delete_report, _report_id(report_id))
+    return Response(status_code=204, headers=_NO_STORE)
+
+
+def _take_down(report: dict[str, Any]) -> bool:
+    """Delete what the report points at. A page that lists a deleted quest
+    leaves it out when it is read, so nothing else needs removing."""
+    if report["kind"] == "quest":
+        return quest_store.delete_quest(report["target"])
+    return creator_store.delete_creator(report["target"])
+
+
+def _take_down_and_mark(report_id: str) -> Optional[bool]:
+    report = report_store.get_report(report_id)
+    if report is None:
+        return None
+    gone = _take_down(report)
+    report_store.mark_taken_down(report_id)
+    return gone
+
+
+@router.post(
+    "/api/feedback/inbox/reports/{report_id}/take-down",
+    dependencies=[Depends(inbox_reader)],
+)
+async def take_down_reported(report_id: str = Path(max_length=64)) -> JSONResponse:
+    """Takes down the quest or page a report points at and keeps the report,
+    marked with when. `taken_down` is false when it was already gone."""
+    taken = await _store_call(_take_down_and_mark, _report_id(report_id))
+    if taken is None:
+        raise _fail(404, "report_not_found", "There is no such report.")
+    return JSONResponse({"taken_down": taken}, headers=_NO_STORE)

@@ -36,7 +36,9 @@ export function logSwap(opts: {
   stopIndex: number
   /** The alternative that was confirmed. */
   chosen: StopAlternative
-  /** Every alternative the sheet offered, in the order shown. */
+  /** Every alternative the sheet suggested, in the order shown. For a place
+   * the person searched for, still our suggestions: that none of them would do
+   * is the useful part, and what they typed is never sent. */
   shown: StopAlternative[]
 }): void {
   try {
