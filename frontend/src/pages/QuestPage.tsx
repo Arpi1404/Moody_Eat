@@ -24,6 +24,7 @@ import {
 import { TooManyQuestsError } from '../lib/tooManyQuests'
 import { isSavedQuestId, useSavedQuests } from '../hooks/useSavedQuests'
 import { useBackCloses } from '../hooks/useBackCloses'
+import { useGiftWrap } from '../hooks/useGiftWrap'
 import { useJournal } from '../hooks/useJournal'
 import { useQuestHints } from '../hooks/useQuestHints'
 import { ChangePlanSheet } from '../components/ChangePlanSheet'
@@ -32,21 +33,26 @@ import { PageBackBar } from '../components/PageBackBar'
 import { SheetClose, SheetHandle } from '../components/SheetControls'
 import {
   ChatIcon,
+  GiftIcon,
   LinkIcon,
   MoreIcon,
   PictureIcon,
 } from '../components/ShareIcons'
 import { QuestFeedback } from '../components/QuestFeedback'
+import { GiftPlanStrip } from '../components/gift/GiftStrip'
+import { WrapSheet } from '../components/gift/WrapSheet'
 import { ErrorState, LoadingState } from '../components/states'
 import { track } from '../lib/analytics'
 import { backMode, backTarget } from '../lib/backMode'
 import { budgetLabel, questPriceLabel } from '../lib/budget'
 import { drawCard } from '../lib/cardPicture'
 import { durationText } from '../lib/catalogue'
+import { copyToClipboard } from '../lib/clipboard'
 import { closedNotice, indiaWeekday } from '../lib/closedDays'
 import { CONTACT_URL } from '../lib/contact'
 import { addMyQuest, CreatorError, isDeadKey } from '../lib/creatorApi'
 import { forgetKeys, storedKey } from '../lib/creatorKey'
+import { defaultPaper } from '../lib/gift'
 import { withoutLinks } from '../lib/creatorText'
 import { OCCASION_LABELS } from '../lib/occasions'
 import { QUEST_HINTS, QUEST_HINTS_REPLAY_ORDER } from '../lib/onboarding'
@@ -210,24 +216,6 @@ type IosShareImage =
   | { status: 'ready'; file: File }
   | { status: 'error' }
 
-/** Whether the text really reached the clipboard: a browser refuses when the
- * tap that asked for it was too long ago. */
-async function copyToClipboard(text: string): Promise<boolean> {
-  if (!navigator.clipboard?.writeText) return false
-
-  const timeout = new Promise<boolean>((resolve) => {
-    window.setTimeout(() => resolve(false), 800)
-  })
-
-  return Promise.race([
-    navigator.clipboard.writeText(text).then(
-      () => true,
-      () => false,
-    ),
-    timeout,
-  ])
-}
-
 const noPictureText = (copied: boolean): string =>
   copied
     ? "Couldn't make the picture, so we copied the plan instead."
@@ -295,6 +283,8 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       direct?: boolean
       /** Present only right after generation — enables "Shuffle". */
       request?: QuestGenerationRequest
+      /** Opened from a present: no prices. */
+      gift?: boolean
     } | null
   }
   const backTo = state?.from ?? '/'
@@ -358,6 +348,8 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   const [linking, setLinking] = useState<'copy' | 'more' | null>(null)
   const shareRun = useRef(0)
   const shareCardRef = useRef<HTMLDivElement | null>(null)
+  const gift = useGiftWrap()
+  const shareButtonRef = useRef<HTMLButtonElement>(null)
   const iosShareImageKeyRef = useRef<string | null>(null)
   const sharePreviewUrlRef = useRef<string | null>(null)
   const toastTimer = useRef<number | null>(null)
@@ -593,6 +585,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       journalOpen ||
       shareMenuOpen ||
       changePlanOpen ||
+      gift.opened != null ||
       toast != null,
     replaying ? QUEST_HINTS_REPLAY_ORDER : QUEST_HINTS,
     // A replay scrolls to each hint instead.
@@ -671,6 +664,10 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   }
 
   const totalEstimateLabel = questPriceLabel(quest)
+  const fromGift = Boolean(state?.gift)
+  // Not offered on a plan someone else sent.
+  const canWrap = !shortId && !fromGift && !choosingVersion
+  const barWraps = canWrap && gift.intent
 
   const daysNotice = closedNotice(quest, indiaWeekday())
 
@@ -1385,7 +1382,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   const dayLabel = questDayLabel(quest.outing_date, new Date())
 
   return (
-    <main className="qp-page qp-page--bar">
+    <main className={`qp-page qp-page--bar${fromGift ? ' qp-page--gift' : ''}`}>
       {backBar}
       <div className="qp-inner">
         <div className="qp-back">
@@ -1448,12 +1445,14 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                 {durationText(quest.total_duration_minutes)}
               </span>
               {/* On a phone the line has room for one price: the estimate. */}
-              <span
-                className={`qp-chip${totalEstimateLabel ? ' qp-chip--tier' : ''}`}
-              >
-                {budgetLabel(quest)}
-              </span>
-              {totalEstimateLabel && (
+              {!fromGift && (
+                <span
+                  className={`qp-chip${totalEstimateLabel ? ' qp-chip--tier' : ''}`}
+                >
+                  {budgetLabel(quest)}
+                </span>
+              )}
+              {!fromGift && totalEstimateLabel && (
                 <span className="qp-chip" title="Estimated spend per person">
                   {totalEstimateLabel}/person
                 </span>
@@ -1630,6 +1629,13 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
           revealHints={replaying}
         />
 
+        {canWrap && (
+          <GiftPlanStrip
+            paper={defaultPaper(quest, new Date())}
+            onClick={(event) => gift.open('plan', event.currentTarget)}
+          />
+        )}
+
         {/* People are not asked to rate a plan they built themselves; their
             friends, opening it from the share link, are. */}
         {(quest.origin !== 'custom' || shortId) && (
@@ -1665,9 +1671,14 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                 : 'Save'}
           </button>
           <button
+            ref={shareButtonRef}
             type="button"
             className="qp-action-btn qp-action-btn--share"
-            onClick={handleShare}
+            onClick={
+              barWraps
+                ? (event) => gift.open('bar', event.currentTarget)
+                : handleShare
+            }
             disabled={sharing}
             aria-busy={sharing}
           >
@@ -1676,12 +1687,14 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                 <span className="qp-action-spinner" aria-hidden />
                 Sharing...
               </>
+            ) : barWraps ? (
+              'Wrap it'
             ) : (
               '↑ Share'
             )}
           </button>
           {/* Hangs off the bar itself: Share is its middle button. */}
-          {hint === 'share' && (
+          {hint === 'share' && !barWraps && (
             <CoachMark
               placement="above"
               title="Worth passing on?"
@@ -1714,6 +1727,18 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
             error={redrawError}
             onSubmit={handlePlanChange}
             onClose={closeChangePlan}
+          />
+        )}
+
+        {gift.opened && (
+          <WrapSheet
+            quest={{ ...quest, title: title.trim() || quest.title }}
+            opener={gift.opened.opener}
+            onClose={gift.close}
+            onSent={(message) => {
+              gift.close()
+              showToast(message)
+            }}
           />
         )}
 
@@ -1778,6 +1803,27 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                       </span>
                       <span className="qp-share-option-subtitle">
                         Send the plan straight to the group.
+                      </span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="qp-share-option"
+                    onClick={() => {
+                      closeShareMenu()
+                      gift.open('share', shareButtonRef.current)
+                    }}
+                    disabled={sharing}
+                  >
+                    <span className="qp-share-option-icon">
+                      <GiftIcon />
+                    </span>
+                    <span>
+                      <span className="qp-share-option-title">
+                        Wrap it as a gift
+                      </span>
+                      <span className="qp-share-option-subtitle">
+                        They unwrap it on their phone.
                       </span>
                     </span>
                   </button>
