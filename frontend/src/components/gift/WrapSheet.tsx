@@ -15,7 +15,9 @@ import {
   noteIdeas,
   rise,
 } from '../../lib/gift'
+import { readDraft, saveDraft } from '../../lib/giftStore'
 import { makeGiftUrl } from '../../lib/questShare'
+import { whatsAppFromTap } from '../../lib/whatsapp'
 import type { Quest } from '../../types/quest'
 import { GiftCard } from './GiftCard'
 import { GiftScene } from './GiftScene'
@@ -45,11 +47,12 @@ export function WrapSheet({
   onSent: (message: string) => void
 }) {
   const [now] = useState(() => new Date())
-  const [to, setTo] = useState('')
-  const [from, setFrom] = useState('')
-  const [note, setNote] = useState('')
-  const [paper, setPaper] = useState(() => defaultPaper(quest, now))
-  const [surprise, setSurprise] = useState(false)
+  const [draft] = useState(() => readDraft(quest.id))
+  const [to, setTo] = useState(draft?.to ?? '')
+  const [from, setFrom] = useState(draft?.from ?? '')
+  const [note, setNote] = useState(draft?.note ?? '')
+  const [paper, setPaper] = useState(() => draft?.paper ?? defaultPaper(quest, now))
+  const [surprise, setSurprise] = useState(draft?.surprise ?? false)
   const [trying, setTrying] = useState(false)
   const [linking, setLinking] = useState(false)
   // A link the browser would not copy by itself, waiting for one more tap.
@@ -66,6 +69,10 @@ export function WrapSheet({
 
   useBackCloses(true, onClose)
   useBackCloses(trying, () => setTrying(false))
+
+  useEffect(() => {
+    saveDraft(quest.id, { to, from, note, paper, surprise })
+  }, [quest.id, to, from, note, paper, surprise])
 
   // The page behind stands still and out of reach while this is up.
   useEffect(() => {
@@ -139,17 +146,17 @@ export function WrapSheet({
   }
 
   const handleWhatsApp = async () => {
-    // Opened inside the tap: making the link takes a network call, and Safari
-    // blocks a window opened after one.
-    const popup = window.open('about:blank', '_blank')
-    if (popup) popup.opener = null
+    const whatsApp = whatsAppFromTap()
     setLinking(true)
     const url = await makeGiftUrl(quest, wrap)
-    const waUrl = `https://wa.me/?text=${encodeURIComponent(giftMessage(wrap, url))}`
-    if (popup) popup.location.href = waUrl
-    else window.open(waUrl, '_blank', 'noopener,noreferrer')
+    // Closed while the link was being made: a change of mind. A window that is
+    // open already still gets its message.
+    if (!open.current && !whatsApp.ownWindow) return
+    setLinking(false)
     sent('whatsapp')
-    if (open.current) onSent('Wrapped. Pick who gets it in WhatsApp.')
+    whatsApp.send(giftMessage(wrap, url))
+    // Left open when WhatsApp takes the page's place: it is here on the way back.
+    if (whatsApp.ownWindow && open.current) onSent('Wrapped. Pick who gets it in WhatsApp.')
   }
 
   const handleCopy = async () => {
