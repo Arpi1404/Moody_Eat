@@ -155,6 +155,8 @@ export function HomePage() {
   const [stopCount, setStopCount] = useState(DEFAULT_STOPS)
   // null = the occasion's usual start, today (or tomorrow once it is past).
   const [startChoice, setStartChoice] = useState<Start | null>(null)
+  // The start and the stops came with a link, for the plan it opened only.
+  const filledByLink = useRef(false)
   // First visit: 'nudge' is the small "New here?" card, 'open' the one-card
   // "How it works" sheet it leads to.
   const [tour, setTour] = useState<'hidden' | 'nudge' | 'open'>('hidden')
@@ -353,6 +355,7 @@ export function HomePage() {
       setActiveOccasion(link.occasion)
       if (link.start) setStartChoice(link.start)
       if (link.stopCount) setStopCount(link.stopCount)
+      filledByLink.current = Boolean(link.start || link.stopCount)
       // ✦ on this page replaces the address; anything else came to the page.
       // In a new tab there is nothing before the page for Back to return to.
       setPlannerIsStep(
@@ -451,6 +454,11 @@ export function HomePage() {
     setActiveOccasion(null)
     setSubmitting(false)
     setSubmitError(null)
+    if (filledByLink.current) {
+      filledByLink.current = false
+      setStartChoice(null)
+      setStopCount(DEFAULT_STOPS)
+    }
   }, [])
   useBackCloses(activeOccasion !== null && plannerIsStep, closeSheet)
 
@@ -939,8 +947,13 @@ export function HomePage() {
                 )}
               </div>
 
-              {start && (
-                <WhenField now={now} start={start} onChange={setStartChoice} />
+              {start && activeOccasion && (
+                <WhenField
+                  now={now}
+                  occasion={activeOccasion}
+                  start={start}
+                  onChange={setStartChoice}
+                />
               )}
               <BudgetField value={budget} onChange={setBudget} />
               <StopsField

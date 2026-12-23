@@ -5,9 +5,8 @@
 // Pure functions of a clock, so `npm test` can check them.
 
 import type { OccasionKey } from './occasions'
-import { DAY_PART_DEFAULT_BY_OCCASION, MIN_STOPS } from './planOptions'
+import { DAY_PART_DEFAULT_BY_OCCASION, MIN_STOPS, usualStart } from './planOptions'
 import {
-  DAY_PART_START,
   MAX_STOPS,
   PLAN_AHEAD_DAYS,
   type Start,
@@ -55,7 +54,7 @@ export function readPlanLink(params: URLSearchParams, now: Date): PlanLink | nul
       ? null
       : keepStartValid(now, {
           offset: day ?? 0,
-          time: time ?? DAY_PART_START[DAY_PART_DEFAULT_BY_OCCASION[occasion]],
+          time: time ?? usualStart(now, occasion, day ?? 0).time,
         })
 
   const stops = /^\d$/.test(params.get('stops') ?? '') ? Number(params.get('stops')) : 0

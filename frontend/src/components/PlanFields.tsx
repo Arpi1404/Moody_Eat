@@ -8,13 +8,13 @@ import {
   DAY_PART_OPTIONS,
   MIN_STOPS,
   type Budget,
+  startOnDay,
 } from '../lib/planOptions'
 import {
   DAY_PART_START,
   MAX_STOPS,
   type Start,
   dayChoices,
-  keepStartValid,
   spokenDayPart,
   startForDayPart,
   timeChoices,
@@ -52,10 +52,12 @@ export function OccasionField({
  * on show, already one that can be had; `now` is the clock it was read at. */
 export function WhenField({
   now,
+  occasion,
   start,
   onChange,
 }: {
   now: Date
+  occasion: OccasionKey
   start: Start
   onChange: (start: Start) => void
 }) {
@@ -89,12 +91,7 @@ export function WhenField({
           aria-label="Day"
           value={start.offset}
           onChange={(e) =>
-            onChange(
-              keepStartValid(now, {
-                offset: Number(e.target.value),
-                time: start.time,
-              }),
-            )
+            onChange(startOnDay(now, occasion, start, Number(e.target.value)))
           }
         >
           {dayChoices(now).map((d) => (

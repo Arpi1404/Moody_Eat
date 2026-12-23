@@ -89,17 +89,44 @@ export interface ResolvedPlan {
   fields: PlanFields
 }
 
-/** The start on show for a choice: as chosen, or the occasion's usual part of
- * the day, and either way one that can still be had. */
+const isNewYearsEve = (now: Date, offset: number): boolean =>
+  isoDay(now, offset).endsWith('-12-31')
+
+/** The occasion's usual start on a day, moved on once that is over. A date on
+ * New Year's Eve starts at eight and not at half past five: an evening that is
+ * over by nine misses midnight. */
+export function usualStart(now: Date, occasion: OccasionKey, offset: number): Start {
+  if (occasion === 'date' && isNewYearsEve(now, offset)) {
+    const night = startForDayPart(now, offset, 'night')
+    if (night.offset === offset) return night
+  }
+  return startForDayPart(now, offset, DAY_PART_DEFAULT_BY_OCCASION[occasion])
+}
+
+/** The start on show for a choice: as chosen, or the occasion's usual one, and
+ * either way one that can still be had. */
 export function startOnShow(
   now: Date,
   occasion: OccasionKey,
   start: Start | null,
 ): Start {
-  return keepStartValid(
-    now,
-    start ?? startForDayPart(now, 0, DAY_PART_DEFAULT_BY_OCCASION[occasion]),
-  )
+  return keepStartValid(now, start ?? usualStart(now, occasion, 0))
+}
+
+/** The start when another day is picked: the same time on that day. Only a
+ * date's usual time, which nobody chose, changes to New Year's Eve's and back. */
+export function startOnDay(
+  now: Date,
+  occasion: OccasionKey,
+  start: Start,
+  offset: number,
+): Start {
+  const changes =
+    occasion === 'date' &&
+    isNewYearsEve(now, offset) !== isNewYearsEve(now, start.offset) &&
+    start.time === usualStart(now, occasion, start.offset).time
+  const time = changes ? usualStart(now, occasion, offset).time : start.time
+  return keepStartValid(now, { offset, time })
 }
 
 /** What a choice becomes when it is sent, read from the clock at that moment.
