@@ -20,6 +20,7 @@ import type { QuestHint } from '../lib/onboarding'
 import {
   MAX_STOPS,
   insertStopAfter,
+  optionsWithMinutes,
   removeStop,
   reorderStops,
   replaceStop,
@@ -562,7 +563,12 @@ export function QuestCard({
           ? fetchStopAdditions(quest, index, wanted)
           : fetchStopAlternatives(quest, index, wanted)
       request
-        .then((options) => remember({ status: 'done', options }))
+        .then((found) =>
+          remember({
+            status: 'done',
+            options: optionsWithMinutes(quest, index, isAdding, found),
+          }),
+        )
         .catch((err) =>
           remember({
             status: 'error',
@@ -647,8 +653,13 @@ export function QuestCard({
           })
           remember({
             status: 'done',
-            options: places.map((place) =>
-              searchedOption(quest, activeStopIndex, adding, place),
+            options: optionsWithMinutes(
+              quest,
+              activeStopIndex,
+              adding,
+              places.map((place) =>
+                searchedOption(quest, activeStopIndex, adding, place),
+              ),
             ),
           })
         })

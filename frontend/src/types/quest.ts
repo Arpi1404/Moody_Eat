@@ -21,6 +21,10 @@ export interface Stop {
   time_block_start: string
   /** HH:MM (24-hour) */
   time_block_end: string
+  /** Only on a bar that a night out was planned to end at, once an edit has
+   * given it other times: the ones it was planned with. The page's own
+   * (lib/questBuild.ts): the server drops it. */
+  time_block_planned?: { start: string; end: string }
   /** null on the final stop */
   travel_to_next_minutes: number | null
   /** null on the final stop */
