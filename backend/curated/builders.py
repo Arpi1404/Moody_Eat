@@ -13,9 +13,7 @@ def place(
     address: str,
     lat: float,
     lng: float,
-    rating: float,
     types: list[str],
-    user_ratings_total: int = 250,
 ) -> PlaceItem:
     return PlaceItem(
         provider_id=provider_id,
@@ -24,8 +22,6 @@ def place(
         lat=lat,
         lng=lng,
         distance_meters=0,
-        rating=rating,
-        user_ratings_total=user_ratings_total,
         business_status="OPERATIONAL",
         types=types,
     )

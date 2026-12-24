@@ -5,8 +5,7 @@ Usage
     python -m scripts.lookup_place "Toit, Indiranagar, Bangalore" "MTR, Lalbagh Road, Bangalore"
 
 Each query prints the best match as a block ready to paste into
-`curated/<city>.py`, with the real Place ID, coordinates, rating and review
-count, plus opening hours and a warning when the venue is closed or rated
+`curated/<city>.py`, with the real Place ID, coordinates, plus opening hours and a warning when the venue is closed or rated
 under 4.0. Check the
 printed name and address — a vague query can match the wrong branch.
 
@@ -65,9 +64,7 @@ async def _lookup(client: httpx.AsyncClient, query: str, api_key: str) -> str:
         f'    "{c.get("formatted_address")}",',
         f"    {loc.get('lat'):.4f},",
         f"    {loc.get('lng'):.4f},",
-        f"    {rating if rating is not None else 0.0},",
         f"    {types!r},".replace("'", '"'),
-        f"    {c.get('user_ratings_total') or 0},",
         "),",
     ]
     hours = c.get("weekday_hours") or []

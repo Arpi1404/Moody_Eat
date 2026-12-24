@@ -106,7 +106,7 @@ def test_periods_that_meet_at_midnight_are_one_stretch() -> None:
 def a_quest(*times: tuple[time, time], closed_days=None) -> Quest:
     stops = [
         stop(
-            place(f"ChIJplace-{i:04d}", f"Place {i}", "Somewhere", 17.4, 78.4, 4.5, ["cafe"]),
+            place(f"ChIJplace-{i:04d}", f"Place {i}", "Somewhere", 17.4, 78.4, ["cafe"]),
             StopCategory.cafe,
             start,
             end,

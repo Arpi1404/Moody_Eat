@@ -74,7 +74,7 @@ backend/
   price_inference.py        # price signal chain + INR band tables
   curated_quests.py         # city registry: 3 cities x 6 hand-authored quests, lookups by name / quest id
   curated/<city>.py         # the quests themselves (hyderabad, bangalore, gurgaon) + builders.py
-  scripts/lookup_place.py   # venue name -> ready-to-paste place(...) with real Place ID, rating, hours
+  scripts/lookup_place.py   # venue name -> ready-to-paste place(...) with real Place ID and hours
   scripts/verify_curated.py # asks Google: every curated stop still open, 4.0+, pin within 500 m
   scripts/export_curated.py # writes frontend/scripts/curated-snapshot.json for the guide pages
   scripts/swap_report.py    # most replaced / most chosen places from the swap log
