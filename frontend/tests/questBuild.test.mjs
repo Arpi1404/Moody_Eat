@@ -10,12 +10,12 @@ const {
   buildCustomQuest,
   durationMinutes,
   insertStopAfter,
+  optionsWithMinutes,
   removeStop,
   reorderStops,
   replaceStop,
   searchedOption,
   travelLeg,
-  withMinutesAdded,
 } = await loadSource('lib/questBuild.ts')
 
 /** A place `km` north of the origin. */
@@ -326,7 +326,7 @@ test('the sheet says a night that ends at a long stay ends when it did', () => {
     delta: { cost_change: 0, time_change_minutes: 43, distance_change_meters: 0 },
   }
   const added = (quest, index, adding) =>
-    withMinutesAdded(quest, index, adding, [option])[0].delta.time_change_minutes
+    optionsWithMinutes(quest, index, adding, [option])[0].delta.time_change_minutes
 
   assert.equal(added(nightOut(), 0, true), 0)
   assert.equal(added(nightOut(), 0, false), 0)

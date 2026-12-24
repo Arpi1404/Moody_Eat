@@ -20,11 +20,11 @@ import type { QuestHint } from '../lib/onboarding'
 import {
   MAX_STOPS,
   insertStopAfter,
+  optionsWithMinutes,
   removeStop,
   reorderStops,
   replaceStop,
   searchedOption,
-  withMinutesAdded,
 } from '../lib/questBuild'
 import { logSwap } from '../lib/swapLog'
 import { SwapSheet } from './SwapSheet'
@@ -562,7 +562,7 @@ export function QuestCard({
         .then((found) =>
           remember({
             status: 'done',
-            options: withMinutesAdded(quest, index, isAdding, found),
+            options: optionsWithMinutes(quest, index, isAdding, found),
           }),
         )
         .catch((err) =>
@@ -649,7 +649,7 @@ export function QuestCard({
           })
           remember({
             status: 'done',
-            options: withMinutesAdded(
+            options: optionsWithMinutes(
               quest,
               activeStopIndex,
               adding,

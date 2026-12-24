@@ -376,7 +376,7 @@ export function insertStopAfter(quest: Quest, index: number, stop: Stop): Quest 
 /** Options for the swap sheet, each with the minutes it really adds. The server
  * counts on every later stop moving along. A long stay at a bar does not: it
  * takes the minutes up, and the night ends when it did. */
-export function withMinutesAdded(
+export function optionsWithMinutes(
   quest: Quest,
   index: number,
   adding: boolean,
