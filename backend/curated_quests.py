@@ -20,7 +20,8 @@ Curation rules (enforced by tests/test_curated_quests.py and the verifier):
       friends quest has no brewery or bar stop, and at least one date does not
       start in the early evening.
     * No venue appears twice within a city.
-    * No place rated under 4.0, none permanently closed.
+    * No place rated under 4.0, none permanently closed. Google's rating and
+      review count are not stored: the verifier reads them live.
     * Each `why_this_place` justifies *this* venue over nearby alternatives.
 """
 

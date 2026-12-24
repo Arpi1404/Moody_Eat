@@ -193,7 +193,7 @@ def test_a_morning_plan_walks_in_the_park_not_the_top_rated_temple() -> None:
 
 
 def test_swaps_and_added_stops_offer_no_place_of_worship() -> None:
-    dinner = place("d", "Village Kitchen", "Road", 0.0, 0.0, 4.5, ["restaurant"])
+    dinner = place("d", "Village Kitchen", "Road", 0.0, 0.0, ["restaurant"])
     quest = Quest(
         id=uuid.uuid4(), title="A Date", occasion=Occasion.date, total_duration_minutes=60,
         total_cost_estimate=CostEstimate.mid, narrative="A test quest.", created_at=CREATED_AT,
