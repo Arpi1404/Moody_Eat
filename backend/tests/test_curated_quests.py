@@ -102,12 +102,14 @@ def test_no_venue_appears_twice_and_every_id_is_real(city: CuratedCity) -> None:
 
 
 @per_city
-def test_stops_are_in_town_and_well_rated(city: CuratedCity) -> None:
+def test_stops_are_in_town_and_hold_no_google_rating(city: CuratedCity) -> None:
     for quest in city.quests:
         for s in quest.stops:
             away = _km(city.lat, city.lng, s.place.lat, s.place.lng)
             assert away <= MAX_KM_FROM_CENTRE, f"{s.place.name} is {away:.0f} km from {city.name}"
-            assert s.place.rating is not None and s.place.rating >= 4.0, s.place.name
+            # Google's rating may not be kept; verify_curated checks it live.
+            assert s.place.rating is None, s.place.name
+            assert s.place.user_ratings_total is None, s.place.name
             assert len(s.why_this_place) >= 40, s.place.name
 
 

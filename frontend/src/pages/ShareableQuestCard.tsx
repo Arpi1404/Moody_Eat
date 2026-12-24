@@ -3,6 +3,7 @@ import { getApiBase } from '../api'
 import { budgetLabel, questPriceLabel } from '../lib/budget'
 import { durationText } from '../lib/catalogue'
 import { OCCASION_LABELS as SHARED_OCCASION_LABELS } from '../lib/occasions'
+import { shownRating } from '../lib/shownRating'
 import { pictureDayLine } from '../lib/startTime'
 import type { Quest, Stop, StopCategory } from '../types/quest'
 
@@ -113,9 +114,10 @@ function shorten(text: HTMLElement) {
   }
 }
 
-function stopMeta(stop: Stop): string {
+function stopMeta(quest: Quest, stop: Stop): string {
   const parts: string[] = [CATEGORY_LABELS[stop.category] ?? 'Spot']
-  if (stop.place.rating != null) parts.push(`★ ${stop.place.rating.toFixed(1)}`)
+  const rating = shownRating(quest, stop)
+  if (rating != null) parts.push(`★ ${rating.toFixed(1)}`)
   return parts.join('  ·  ')
 }
 
@@ -229,7 +231,7 @@ export const ShareableQuestCard = forwardRef<HTMLDivElement, { quest: Quest }>(
                     <div className="share-stop-copy">
                       {clock && <p className="share-stop-time">{clock}</p>}
                       <p className="share-stop-name">{stop.place.name}</p>
-                      <p className="share-stop-meta">{stopMeta(stop)}</p>
+                      <p className="share-stop-meta">{stopMeta(quest, stop)}</p>
                       <p className="share-stop-vibe">{stop.why_this_place}</p>
                     </div>
                     <ShareableStopThumbnail stop={stop} />

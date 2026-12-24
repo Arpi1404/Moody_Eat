@@ -16,6 +16,7 @@ import { phoneLink, websiteLink } from '../lib/placeContact'
 import { EmptyState } from '../components/states'
 import { track } from '../lib/analytics'
 import { stopPriceLabel } from '../lib/budget'
+import { shownRating } from '../lib/shownRating'
 import type { QuestHint } from '../lib/onboarding'
 import {
   MAX_STOPS,
@@ -162,6 +163,7 @@ function SwapIcon() {
 
 function StopCard({
   stop,
+  rating,
   index,
   previewing,
   onSwap,
@@ -178,6 +180,8 @@ function StopCard({
   revealHint = false,
 }: {
   stop: Stop
+  /** Null where there is none we may show: see shownRating. */
+  rating: number | null
   index: number
   previewing: boolean
   onSwap: () => void
@@ -300,9 +304,9 @@ function StopCard({
           <p className="qp-stop-name">
             <PlaceLink place={stop.place} surface="quest" />
           </p>
-          {stop.place.rating != null && (
+          {rating != null && (
             <p className="qp-stop-rating">
-              ★ {stop.place.rating.toFixed(1)}
+              ★ {rating.toFixed(1)}
               {stop.place.user_ratings_total != null && (
                 <span className="qp-stop-rating-count">
                   {' '}
@@ -764,6 +768,7 @@ export function QuestCard({
             <StopCard
               key={`${stop.place.provider_id}-${i}`}
               stop={stop}
+              rating={shownRating(displayQuest, stop)}
               index={i}
               previewing={previewIndex === i}
               onSwap={() => (locked ? onLockedSwap?.() : openSwapSheet(i))}
