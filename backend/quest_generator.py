@@ -3181,10 +3181,20 @@ async def assemble_quest(
             early_intro = None
 
     if not slots:
-        raise ValueError(
-            f"No places could be found for any stop in {where!r}. "
-            "Check that the location is recognisable and the Places API key is valid."
+        # A failed search counts as an empty one, so a bad key or a spent
+        # quota ends here too.
+        logger.warning(
+            "quest_no_places location=%r: if the area is a real one, check the "
+            "Places API key, its quota and the search failures logged above",
+            where,
         )
+        # A position shared from the device has no spelling to check.
+        advice = (
+            "try typing the name of a bigger area nearby"
+            if _COORDS_RE.match(req.location)
+            else "check the spelling or try a bigger area nearby"
+        )
+        raise ValueError(f"We couldn't find any places for a quest in {where}, so {advice}.")
 
     stops = _scheduled()
 
