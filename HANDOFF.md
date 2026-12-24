@@ -1501,6 +1501,16 @@ events unchanged.
       `_held_for_midnight`, `NEW_YEARS_EVE_PLANS`). The bar is filled last,
       and what comes before it is over by 23:45, so a late start can have
       fewer stops than were asked for. Family and solo plans are as usual.
+    - **On the page a long last bar goes by the clock** (`staysIn` in
+      `lib/questBuild.ts`): in a plan we generated, a bar over 45 minutes, or
+      one they are at when the year turns. It ends when it did, whatever is
+      added before it; when something before it is removed, only the countdown
+      gets longer. Moved off the end it takes 45 minutes until it is last
+      again. It is always worked out from the times it was planned with
+      (`time_block_planned`, kept by the page only), so an edit and its
+      opposite change nothing. Every other stop keeps its length, as before.
+      Until this, a bar moved to the front kept its three hours and dinner
+      began at eleven.
     - Only a place's usual weekly hours are known. So every plan for 24, 25,
       31 December and 1 January says to call first, and one that ends before
       midnight says that too (`lib/specialDays.ts`). Never promise more.

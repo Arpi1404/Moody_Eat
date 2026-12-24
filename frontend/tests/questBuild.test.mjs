@@ -15,6 +15,7 @@ const {
   replaceStop,
   searchedOption,
   travelLeg,
+  withMinutesAdded,
 } = await loadSource('lib/questBuild.ts')
 
 /** A place `km` north of the origin. */
@@ -216,6 +217,133 @@ test('an edit leaves the quest it was made from untouched', () => {
   insertStopAfter(before, 0, newStop('new', 1))
   replaceStop(before, 1, newStop('other', 2.5))
   reorderStops(before, 0, 2)
+
+  assert.deepEqual(before, copy)
+})
+
+// ── A night out that ends at a bar and stays there ───────────────────────────
+
+/** Dinner, then a bar 6 minutes away for far longer than a bar usually takes. */
+const nightOut = (from = '21:06', until = '00:15') => ({
+  ...handMade(),
+  occasion: 'friends',
+  origin: 'generated',
+  outing_date: '2026-12-31',
+  stops: [
+    { ...stop('dinner', 0, '20:00', '21:00', 6, 'driving'), category: 'restaurant' },
+    { ...stop('bar', 2, from, until), category: 'bar' },
+  ],
+  total_duration_minutes: durationMinutes('20:00', until),
+})
+
+const times = (quest) =>
+  quest.stops.map(
+    (s) =>
+      `${s.place.provider_id} ${s.time_block_start.slice(0, 5)}-${s.time_block_end.slice(0, 5)}`,
+  )
+
+test('a bar moved off the end takes a bar’s usual time, and gets its long stay back', () => {
+  const planned = nightOut()
+
+  for (const moved of [reorderStops(planned, 1, 0), reorderStops(planned, 0, 1)]) {
+    assert.deepEqual(times(moved), ['bar 20:00-20:45', 'dinner 20:51-21:51'])
+    assert.equal(moved.total_duration_minutes, 111)
+    // Either arrow undoes it, to the minute and with nothing left behind.
+    assert.deepEqual(reorderStops(moved, 0, 1).stops, planned.stops)
+    assert.deepEqual(reorderStops(moved, 1, 0).stops, planned.stops)
+    assert.deepEqual(times(removeStop(moved, 1)), ['bar 20:00-00:15'])
+  }
+})
+
+test('a stop put in before a long stay at a bar does not move its end', () => {
+  const cafe = insertStopAfter(nightOut(), 0, newStop('cafe', 1))
+  assert.deepEqual(times(cafe), ['dinner 20:00-21:00', 'cafe 21:03-21:43', 'bar 21:46-00:15'])
+
+  // Moved up and down again with the cafe there, it still ends when it did.
+  assert.deepEqual(times(reorderStops(reorderStops(cafe, 2, 1), 1, 2)), times(cafe))
+
+  // A film that ends when the bar did leaves the usual time for the bar.
+  const film = insertStopAfter(nightOut(), 0, stop('film', 1, '00:00', '03:10'))
+  assert.deepEqual(times(film).slice(1), ['film 21:03-00:13', 'bar 00:16-01:01'])
+
+  // Taken out again, whatever it was, the bar is as it was planned.
+  for (const night of [cafe, film]) {
+    assert.deepEqual(removeStop(night, 1).stops, nightOut().stops)
+  }
+})
+
+test('what goes before the bar takes no midnight away, and makes no other night longer', () => {
+  assert.deepEqual(times(removeStop(nightOut(), 0)), ['bar 20:00-00:15'])
+  assert.deepEqual(times(removeStop(nightOut('21:06', '00:00'), 0)), ['bar 20:00-00:00'])
+
+  // From nine the usual time at a bar is enough to be there at midnight.
+  const late = nightOut('23:20', '00:05')
+  assert.deepEqual(times(removeStop(late, 0)), ['bar 20:00-00:05'])
+
+  const anotherDay = { ...late, outing_date: '2026-12-29' }
+  assert.deepEqual(times(removeStop(anotherDay, 0)), ['bar 20:00-20:45'])
+  const usualNight = { ...nightOut('21:06', '23:06'), outing_date: '2026-12-29' }
+  assert.deepEqual(times(removeStop(usualNight, 0)), ['bar 20:00-22:00'])
+  const cafe = insertStopAfter(usualNight, 0, newStop('cafe', 1))
+  assert.deepEqual(times(cafe).slice(1), ['cafe 21:03-21:43', 'bar 21:46-23:06'])
+  // Two hours again without the cafe, and with another dinner before it.
+  assert.deepEqual(times(removeStop(cafe, 1))[1], 'bar 21:06-23:06')
+  const barOnly = removeStop(usualNight, 0)
+  const dinner = stop('dinner', 0, '00:00', '01:00')
+  assert.deepEqual(times(reorderStops(insertStopAfter(barOnly, 0, dinner), 1, 0)), [
+    'dinner 20:00-21:00',
+    'bar 21:06-23:06',
+  ])
+})
+
+test('a stop added after a long stay at a bar leaves it alone until it is moved before it', () => {
+  const late = insertStopAfter(nightOut(), 1, newStop('late', 3))
+  assert.deepEqual(times(late).slice(1), ['bar 21:06-00:15', 'late 00:18-00:58'])
+  assert.deepEqual(times(removeStop(late, 2)), times(nightOut()))
+  assert.deepEqual(times(reorderStops(late, 2, 1)).slice(1), [
+    'late 21:09-21:49',
+    'bar 21:52-00:15',
+  ])
+})
+
+test('a bar swapped in stays as long as the server says it can', () => {
+  const other = { ...stop('other', 2, '21:06', '23:00'), category: 'bar' }
+  assert.deepEqual(times(replaceStop(nightOut(), 1, other))[1], 'other 21:06-23:00')
+})
+
+test('a bar on a quest made by hand keeps the time it was given', () => {
+  for (const origin of ['curated', 'custom', undefined]) {
+    const quest = { ...nightOut(), origin }
+    assert.deepEqual(times(reorderStops(quest, 1, 0)), ['bar 20:00-23:09', 'dinner 23:15-00:15'])
+    assert.deepEqual(times(removeStop(quest, 0)), ['bar 20:00-23:09'])
+  }
+})
+
+test('the sheet says a night that ends at a long stay ends when it did', () => {
+  // The server starts one that is swapped in where the old one started.
+  const option = {
+    ...stop('cafe', 1, '20:00', '20:40'),
+    delta: { cost_change: 0, time_change_minutes: 43, distance_change_meters: 0 },
+  }
+  const added = (quest, index, adding) =>
+    withMinutesAdded(quest, index, adding, [option])[0].delta.time_change_minutes
+
+  assert.equal(added(nightOut(), 0, true), 0)
+  assert.equal(added(nightOut(), 0, false), 0)
+  // After the bar, on a night with a bar like any other and on a quest made by
+  // hand, the server's minutes are right.
+  assert.equal(added(nightOut(), 1, true), 43)
+  assert.equal(added(nightOut('21:06', '21:51'), 0, true), 43)
+  assert.equal(added({ ...nightOut(), origin: 'curated' }, 0, true), 43)
+})
+
+test('editing a night out leaves the plan it was made from untouched', () => {
+  const before = nightOut()
+  const copy = structuredClone(before)
+
+  reorderStops(reorderStops(before, 1, 0), 0, 1)
+  removeStop(before, 0)
+  insertStopAfter(before, 0, newStop('cafe', 1))
 
   assert.deepEqual(before, copy)
 })

@@ -82,19 +82,29 @@ export function travelLeg(
 
 type Leg = { minutes: number; mode: TravelMode }
 
+const dwellOf = (stop: Stop): number =>
+  durationMinutes(stop.time_block_start, stop.time_block_end)
+
+/** The stop from another time on, for as long as before. */
+const startingAt = (stop: Stop, start: string): Stop => ({
+  ...stop,
+  time_block_start: start,
+  time_block_end: addMinutes(start, dwellOf(stop)),
+})
+
 // Re-time a stop list: each stop keeps its dwell and the first stop's start
 // anchors the chain. `legFor` says how long each hop takes; by default every
 // one is worked out from geometry, which is right for a quest being assembled.
-// An edit passes keptLegs() instead.
+// An edit passes keptLegs() instead, timedIn() for what another start does to a
+// stop, and the start that whatever is first now gets.
 export function rescheduleStops(
   stops: Stop[],
   legFor: (from: Stop, to: Stop) => Leg = travelLeg,
+  timed: (stop: Stop, start: string, isLast: boolean) => Stop = startingAt,
+  startsAt: string = stops[0].time_block_start,
 ): Stop[] {
+  let start = startsAt
   for (let i = 0; i < stops.length; i += 1) {
-    const dwell = durationMinutes(
-      stops[i].time_block_start,
-      stops[i].time_block_end,
-    )
     if (i > 0) {
       const leg = legFor(stops[i - 1], stops[i])
       stops[i - 1] = {
@@ -102,13 +112,9 @@ export function rescheduleStops(
         travel_to_next_minutes: leg.minutes,
         travel_mode: leg.mode,
       }
-      const nextStart = addMinutes(stops[i - 1].time_block_end, leg.minutes)
-      stops[i] = {
-        ...stops[i],
-        time_block_start: nextStart,
-        time_block_end: addMinutes(nextStart, dwell),
-      }
+      start = addMinutes(stops[i - 1].time_block_end, leg.minutes)
     }
+    stops[i] = timed(stops[i], start, i === stops.length - 1)
   }
   const last = stops.length - 1
   stops[last] = { ...stops[last], travel_to_next_minutes: null, travel_mode: null }
@@ -144,6 +150,75 @@ function keptLegs(before: Stop[]): (from: Stop, to: Stop) => Leg {
     stored.get(JSON.stringify([stopKey(to), stopKey(from)])) ??
     travelLeg(from, to)
 }
+
+type TimeBlock = { start: string; end: string }
+
+/** The times a stop was planned with: its own, or those an edit moved it from. */
+const plannedBlock = (stop: Stop): TimeBlock =>
+  stop.time_block_planned ?? {
+    start: stop.time_block_start,
+    end: stop.time_block_end,
+  }
+
+/** Whether someone there at these times is there when the year turns. */
+const isCountdown = (quest: Quest, { start, end }: TimeBlock): boolean =>
+  !!quest.outing_date?.endsWith('-12-31') && toMinutes(end) < toMinutes(start)
+
+/** A bar that a plan of ours stays at because the night ends there: longer than
+ * a bar usually takes, or until the year has turned (_held_for_midnight in
+ * backend/quest_generator.py). A quest made by hand means the times it has. */
+function isLongStay(quest: Quest, stop: Stop): boolean {
+  const planned = plannedBlock(stop)
+  return (
+    quest.origin === 'generated' &&
+    stop.category === 'bar' &&
+    (durationMinutes(planned.start, planned.end) > DWELL_BY_CATEGORY.bar ||
+      isCountdown(quest, planned))
+  )
+}
+
+/** What an edit that has a stop begin at `start` does to it: it takes as long
+ * as before. Only a long stay at a bar goes by the clock instead, and always by
+ * the times it was planned with, so an edit and its opposite change nothing. It
+ * ends then at the latest: a stop added before it does not keep people there
+ * past closing time. And it gets longer only to be there at midnight still, when
+ * what came before it is gone. */
+const timedIn =
+  (quest: Quest) =>
+  (stop: Stop, start: string, isLast: boolean): Stop => {
+    const usual = DWELL_BY_CATEGORY.bar
+    // One that something was moved behind stays short until it is last again.
+    const isCutShort = !isLast && dwellOf(stop) === usual
+    if (!isLongStay(quest, stop) || isCutShort) return startingAt(stop, start)
+
+    const { time_block_planned: planned = plannedBlock(stop), ...rest } = stop
+    const day = 24 * 60
+    // Later than planned, or earlier when negative: never by half a day.
+    const later =
+      ((toMinutes(start) - toMinutes(planned.start) + 1.5 * day) % day) - day / 2
+    const wholeStay = durationMinutes(planned.start, planned.end)
+    const left = wholeStay - (isCountdown(quest, planned) ? later : Math.max(later, 0))
+    const stay = Math.max(left, usual)
+    const isAsPlanned = later === 0 && stay === wholeStay
+    return {
+      ...rest,
+      time_block_start: start,
+      time_block_end: addMinutes(start, stay),
+      ...(isAsPlanned ? {} : { time_block_planned: planned }),
+    }
+  }
+
+/** A bar that something now follows which came before it: people are there for
+ * as long as a bar usually takes. Kept at three hours, the bar of a New Year's
+ * Eve that someone moved to the front put dinner at eleven. */
+const cutShort = (quest: Quest, stop: Stop): Stop =>
+  isLongStay(quest, stop)
+    ? {
+        ...stop,
+        time_block_end: addMinutes(stop.time_block_start, DWELL_BY_CATEGORY.bar),
+        time_block_planned: plannedBlock(stop),
+      }
+    : stop
 
 /** The notes about distance that _why() in backend/quest_generator.py writes
  * into why_this_place. Each describes the leg from the stop before. */
@@ -216,33 +291,38 @@ function withTimedStops(quest: Quest, timed: Stop[]): Quest {
   }
 }
 
-/** The quest with a new stop list, re-timed from its first stop. Everything an
- * edit can change is recomputed here except the narrative, which the quest page
- * owns. Hops between stops that were already neighbours are left as they were. */
-export function withStops(quest: Quest, stops: Stop[]): Quest {
+/** The quest with a new stop list, re-timed from its first stop, which starts
+ * at `startsAt`. Everything an edit can change is recomputed here except the
+ * narrative, which the quest page owns. Hops between stops that were already
+ * neighbours are left as they were. */
+export function withStops(
+  quest: Quest,
+  stops: Stop[],
+  startsAt: string = stops[0].time_block_start,
+): Quest {
   const timed = rescheduleStops(
-    stops.map((stop) => ({ ...stop })),
+    [...stops],
     keptLegs(quest.stops),
+    timedIn(quest),
+    startsAt,
   )
   return withTimedStops(quest, timed)
 }
 
-/** Whatever lands first keeps the quest's start time (and its own dwell). */
-function startingAt(stops: Stop[], start: string): Stop[] {
-  const dwell = durationMinutes(stops[0].time_block_start, stops[0].time_block_end)
-  return [
-    { ...stops[0], time_block_start: start, time_block_end: addMinutes(start, dwell) },
-    ...stops.slice(1),
-  ]
-}
-
-/** The quest with the stop at `from` moved to `to`. */
+/** The quest with the stop at `from` moved to `to`. Whatever lands first keeps
+ * the quest's start time. */
 export function reorderStops(quest: Quest, from: number, to: number): Quest {
   if (from === to || to < 0 || to >= quest.stops.length) return quest
   const stops = [...quest.stops]
   const [moved] = stops.splice(from, 1)
   stops.splice(to, 0, moved)
-  return withStops(quest, startingAt(stops, quest.stops[0].time_block_start))
+  // The ones with a stop after them that they used to come after.
+  const passed = from > to ? [moved] : quest.stops.slice(from + 1, to + 1)
+  return withStops(
+    quest,
+    stops.map((stop) => (passed.includes(stop) ? cutShort(quest, stop) : stop)),
+    quest.stops[0].time_block_start,
+  )
 }
 
 /** The same quest without one stop. A quest keeps at least one, so removing the
@@ -253,15 +333,17 @@ export function removeStop(quest: Quest, index: number): Quest {
   }
   const rest = quest.stops.filter((_, i) => i !== index)
   if (index === rest.length) {
-    // The last stop: nothing before it moves.
+    // The last stop: nothing before it moves. The one that is last now can be a
+    // bar that gets its long stay back.
+    const last = rest[index - 1]
     rest[index - 1] = {
-      ...rest[index - 1],
+      ...timedIn(quest)(last, last.time_block_start, true),
       travel_to_next_minutes: null,
       travel_mode: null,
     }
     return withTimedStops(quest, rest)
   }
-  return withStops(quest, startingAt(rest, quest.stops[0].time_block_start))
+  return withStops(quest, rest, quest.stops[0].time_block_start)
 }
 
 // Mirrors OUTDOOR_TYPES in backend/services/weather_service.py.
@@ -289,6 +371,24 @@ export function insertStopAfter(quest: Quest, index: number, stop: Stop): Quest 
     ...quest.stops.slice(index + 1),
   ]
   return withHonestRainNote(withStops(quest, stops), stop)
+}
+
+/** Options for the swap sheet, each with the minutes it really adds. The server
+ * counts on every later stop moving along. A long stay at a bar does not: it
+ * takes the minutes up, and the night ends when it did. */
+export function withMinutesAdded(
+  quest: Quest,
+  index: number,
+  adding: boolean,
+  options: StopAlternative[],
+): StopAlternative[] {
+  const later = quest.stops.slice(index + 1)
+  if (!later.some((stop) => isLongStay(quest, stop))) return options
+  return options.map((option) => {
+    const next = (adding ? insertStopAfter : replaceStop)(quest, index, option)
+    const minutes = next.total_duration_minutes - quest.total_duration_minutes
+    return { ...option, delta: { ...option.delta, time_change_minutes: minutes } }
+  })
 }
 
 // ── Custom quest assembly ─────────────────────────────────────────────────────

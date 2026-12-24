@@ -17,13 +17,14 @@ function formatMinuteDelta(value: number): string {
  * the other, so the badges carry no colour. */
 function AdditionBadges({ option }: { option: StopAlternative }) {
   const price = stopPriceLabel(option)
+  const minutes = option.delta.time_change_minutes
   return (
     <span className="swap-delta-row">
       <span className="swap-delta-badge">
         {distanceText(option.place.distance_meters, option.place)} away
       </span>
       <span className="swap-delta-badge">
-        {formatMinuteDelta(option.delta.time_change_minutes)} longer
+        {minutes === 0 ? 'Same end time' : `${formatMinuteDelta(minutes)} longer`}
       </span>
       {price && <span className="swap-delta-badge">{price}</span>}
     </span>
