@@ -2,8 +2,9 @@
 
 A friends plan for 31 December used to end at 22:20 or so. That night a date
 or a friends plan ends at a bar, and the bar is held until a quarter past
-midnight when its usual hours say it is open. Every other day, and everybody
-else's plan, is as it was.
+midnight when its usual hours say it is open. Everybody else's plan is as on
+any day. (On the others a friends night is held until 23:30 at the latest:
+see test_full_evenings.py.)
 """
 
 import asyncio
@@ -190,13 +191,13 @@ def test_every_length_has_its_dinner_and_ends_at_the_bar(occasion, stops) -> Non
     assert _ends(quest) >= time(0, 15) and _ends(quest) < time(2, 0)
 
 
-def test_the_same_request_the_night_before_is_as_it_was() -> None:
+def test_the_same_request_the_night_before_is_over_before_midnight() -> None:
     date_night = _run(_city(), occasion=Occasion.date, stops=2, day=THE_30TH)
     assert _names(date_night) == ["Sea Kitchen", "Counter Coffee"]
     assert _times(date_night) == ["20:00-21:00", "21:01-21:41"]
 
     friends = _run(_city(), day=THE_30TH)
-    assert _times(friends) == ["20:00-21:00", "21:01-22:01", "22:02-22:47"]
+    assert _times(friends) == ["20:00-21:00", "21:01-22:01", "22:02-23:30"]
 
 
 def test_an_evening_start_and_other_company_change_only_the_title() -> None:
@@ -376,12 +377,8 @@ def test_the_only_bar_is_worth_a_ride_that_night() -> None:
 # ── What comes before it ──────────────────────────────────────────────────────
 
 def test_a_spare_stop_goes_in_before_the_bar() -> None:
-    """No game and no film: the dessert makes up the number, and any other
-    night it comes after the bar."""
-    city = {"bowling_alley": []}
-
-    assert _names(_run(_city(**city))) == ["Sea Kitchen", "Counter Coffee", "Low Light"]
-    assert _names(_run(_city(**city), day=THE_30TH)) == ["Sea Kitchen", "Low Light", "Counter Coffee"]
+    """No game and no film: the dessert makes up the number."""
+    assert _names(_run(_city(bowling_alley=[]))) == ["Sea Kitchen", "Counter Coffee", "Low Light"]
 
 
 def test_with_no_bar_at_all_the_dessert_is_the_first_spare() -> None:

@@ -72,7 +72,7 @@ def test_with_no_game_the_spare_stop_makes_up_the_number() -> None:
     city = _night_out()
     city.pools["cafe"] = [FIRST_CAFE]
 
-    assert _friends(city, start="20:30") == ["Sea Kitchen", "Low Light", "Counter Coffee"]
+    assert _friends(city, start="20:30") == ["Sea Kitchen", "Counter Coffee", "Low Light"]
 
 
 def test_a_film_that_ends_in_the_evening_stays() -> None:
@@ -117,7 +117,7 @@ def test_the_spare_stop_makes_up_for_a_stop_with_nothing_near() -> None:
     city = _night_out(far_bowling=True)
     city.pools["cafe"] = [FIRST_CAFE]
 
-    assert _friends(city) == ["Sea Kitchen", "Low Light", "Counter Coffee"]
+    assert _friends(city) == ["Sea Kitchen", "Counter Coffee", "Low Light"]
 
 
 def test_the_first_stop_may_be_a_ride_from_the_middle_of_the_area() -> None:

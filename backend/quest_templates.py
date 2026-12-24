@@ -16,7 +16,7 @@ All values in places_types must be in ALLOWED_NEARBY_TYPES (models.py).
 import re
 import unicodedata
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from models import COURT_TYPES, PLAY_TYPES, DayPart, Occasion, StopCategory
 
@@ -181,11 +181,25 @@ class TemplateStop:
     # Places whose name matches are passed over in the same way: for what the
     # primary type cannot tell (Google files a children's park under `park`).
     avoid_names: re.Pattern[str] | None = None
+    # Looked for in the area that was asked for and no farther, in one search
+    # for each type: a stop that is good to have and not worth a ride, or the
+    # searches of a wider look.
+    area_only: bool = False
+    # Places that are mainly for small children are passed over.
+    all_ages: bool = False
+    # A table that is a splurge goes first (_is_splurge_table in the generator).
+    splurge: bool = False
 
     def suits(self, name: str, primary_type: str | None, types: Iterable[str] | None) -> bool:
         """True when a place is the kind this stop is for."""
         if self.avoid_names is not None and self.avoid_names.search(name):
             return False
+        if self.all_ages:
+            types = list(types or [])
+            if for_small_children(name, types) or (
+                "playground" in types and "bowling_alley" not in types
+            ):
+                return False
         return self.family.accepts(primary_type, types)
 
 
@@ -292,6 +306,7 @@ DINNER = TemplateStop(
     family=DINNER_FAMILY,
     avoid_names=_NOT_A_TABLE_RE,
 )
+SPLURGE_DINNER = replace(DINNER, splurge=True)
 CAFE = TemplateStop(
     category=StopCategory.cafe,
     places_types=("cafe", "bakery"),
@@ -425,6 +440,37 @@ FAMILY_MORE = TemplateStop(
     role="activity",
     family=FAMILY_FUN_FAMILY,
 )
+
+# ── Before dinner when it gets dark ───────────────────────────────────────────
+# The sun going down over the sea is a reason to be there, and a city's beach
+# is full and lit for an hour after it.
+SUNSET_WALK = replace(STROLL, places_types=("beach",), area_only=True)
+FAMILY_SUNSET = replace(FAMILY_FUN, places_types=("beach",), area_only=True)
+# Games and bowling under a roof, for a family with children of any age. Not a
+# soft play centre, which is for the smallest; not an escape room, which is
+# booked ahead and not for them; and a theme or water park is out of doors.
+_INDOOR_FUN_FAMILY = TypeFamily(
+    primary=frozenset({
+        "amusement_center", "video_arcade", "bowling_alley", "ice_skating_rink",
+    }),
+)
+INDOOR_FUN = TemplateStop(
+    category=StopCategory.activity,
+    places_types=("amusement_center",),
+    role="activity",
+    family=_INDOOR_FUN_FAMILY,
+    avoid_names=re.compile(
+        r"\bescape\b|\bmystery\b|\brage\s+rooms?\b|\b(?:theme|water|adventure)\s*park\b",
+        re.IGNORECASE,
+    ),
+    area_only=True,
+    all_ages=True,
+)
+# Tea and something to eat. Bakeries first: the treat after dinner asks for
+# them too, and the same search is not paid for twice.
+SNACK = replace(CAFE, places_types=("bakery", "cafe"), area_only=True)
+COFFEE_NEARBY = replace(CAFE, area_only=True)
+NIGHTCAP_NEARBY = replace(NIGHTCAP, area_only=True)
 
 # What a dessert stop's place mainly is, when it is not a cafe. Used to tell a
 # dessert stop from a coffee stop once both read as a café.
@@ -636,6 +682,40 @@ NEW_YEARS_EVE_PLANS: dict[Occasion, DayPlan] = {
         keep=(DINNER, NIGHTCAP, DESSERT, NIGHT_PLAY),
     ),
     Occasion.friends: PLANS[Occasion.friends][DayPart.night],
+}
+
+
+@dataclass(frozen=True)
+class DarkEvening:
+    """An evening on which the usual walk or park would run into the dark.
+
+    It begins with the first of `openers` to be found in the area, and `rest`,
+    one stop shorter, follows. With none to be had `rest` is the whole plan.
+    """
+
+    openers: tuple[TemplateStop, ...]
+    rest: DayPlan
+
+
+# In late December the sun is down by half past five or six, and an evening that
+# opened with a park held it until dinner at 19:00: 80 minutes in the dark, there
+# to fill the time (23 Dec 2026). Used only when the walk would not be over by
+# dark, so an evening in June is as it was. On average these ask for fewer
+# searches than the evenings they stand in for; one with no arcade in the area
+# has paid for one more, to find that out.
+DARK_EVENINGS: dict[Occasion, DarkEvening] = {
+    # A coffee, then dinner; then on, as a date night does.
+    Occasion.date: DarkEvening(
+        openers=(SUNSET_WALK, COFFEE_NEARBY),
+        rest=_plan(DINNER, DESSERT, NIGHTCAP_NEARBY),
+    ),
+    # Games, then dinner. Without them it is dinner and something sweet after.
+    # A bite before dinner is the last to be added, for three stops or more: it
+    # suits two people talking better than children who are about to eat.
+    Occasion.family: DarkEvening(
+        openers=(FAMILY_SUNSET, INDOOR_FUN),
+        rest=_plan(SNACK, DINNER, TREAT, keep=(DINNER, TREAT, SNACK)),
+    ),
 }
 
 MAX_STOPS = 4
