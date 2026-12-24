@@ -396,8 +396,8 @@ QUESTS: list[Quest] = [
             "A solo route built around two small luxuries Hyderabad does well: good coffee and "
             "public greenery. Roastery for an hour with a book — the garden tables are "
             "forgiving and nobody rushes you out. KBR is actual forest in the middle of the city; "
-            "peacocks if you're lucky. If you want Irani chai after, Cafe Niloufer is a 35-minute drive "
-            "across town and stays open till 1am."
+            "peacocks if you're lucky. If you want Irani chai after, Cafe Niloufer has a branch on "
+            "Road No. 12, here in Banjara Hills, open till 12:30am."
         ),
         created_at=CREATED_AT,
         stops=[

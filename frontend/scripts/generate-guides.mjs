@@ -226,7 +226,7 @@ function guidePage(entry, others) {
           : ''
       return `<article class="stop">
 <h2>${i + 1}. ${esc(s.place.name)}</h2>
-<p class="meta">${formatTime(s.time_block_start)} – ${formatTime(s.time_block_end)}${s.place.rating ? ` · ★ ${s.place.rating}` : ''}${s.place.address ? ` · ${esc(s.place.address)}` : ''}</p>
+<p class="meta">${formatTime(s.time_block_start)} – ${formatTime(s.time_block_end)}${s.place.address ? ` · ${esc(s.place.address)}` : ''}</p>
 <p>${esc(s.why_this_place)}</p>
 </article>${travel}`
     })
