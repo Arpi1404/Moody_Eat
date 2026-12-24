@@ -22,7 +22,9 @@
          src/lib/inboxKey.ts: change one, change all. Other paths: nothing.
          It also defines the function the tracker below calls before sending
          anything (data-before-send), which drops events about /inbox so the
-         team opening it is never counted as a visitor. It must never throw. -->
+         team opening it is never counted as a visitor. A group vote is counted
+         as /v/ without its code, which opens the names of those who voted. It
+         must never throw. -->
     <script>
       ;(function () {
         var path = location.pathname.replace(/\/+$/, '')
@@ -48,6 +50,11 @@
               var where = url.replace(/^[a-z][a-z0-9+.\-]*:\/\/[^\/?#]*/i, '')
               where = where.split(/[?#]/)[0].replace(/\/+$/, '').toLowerCase()
               if (where === '/inbox') return null
+            }
+            for (var field of ['url', 'referrer']) {
+              if (payload && typeof payload[field] === 'string') {
+                payload[field] = payload[field].replace(/(\/v\/)[^\/?#]+/i, '$1')
+              }
             }
           } catch (e) {}
           return payload

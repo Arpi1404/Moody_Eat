@@ -23,6 +23,7 @@ import { SavedQuestsPage } from './pages/SavedQuestsPage'
 import { JournalPage } from './pages/JournalPage'
 import { NewYearsEvePage } from './pages/NewYearsEvePage'
 import { PrivacyPage, TermsPage } from './pages/LegalPage'
+import { VotePage } from './pages/VotePage'
 
 // The team's feedback inbox: visitors never need its code.
 const InboxPage = lazy(() =>
@@ -52,10 +53,10 @@ import { SeasonDecor } from './components/SeasonDecor'
 import { TopNav } from './components/TopNav'
 import './App.css'
 
-const HIDE_TOPNAV_PREFIXES = ['/landing', '/nye', '/dev/']
+const HIDE_TOPNAV_PREFIXES = ['/landing', '/nye', '/v/', '/dev/']
 // Pages with a fixed bar of their own at the bottom: the nav would sit on it.
-const HIDE_BOTTOMNAV_PREFIXES = ['/create', '/quest/', '/q/', '/landing', '/nye', '/dev/']
-const HIDE_FOOTER_PREFIXES = ['/landing', '/nye', '/quest/', '/q/', '/dev/']
+const HIDE_BOTTOMNAV_PREFIXES = ['/create', '/quest/', '/q/', '/v/', '/landing', '/nye', '/dev/']
+const HIDE_FOOTER_PREFIXES = ['/landing', '/nye', '/quest/', '/q/', '/v/', '/dev/']
 
 // A page reached by a link starts at the top. Without this the new page opens
 // at the scroll position of the one before it. Only the path counts: a query
@@ -127,6 +128,8 @@ function App() {
         {/* A plan wrapped as a present, and the one anyone can unwrap. */}
         <Route path="/g/:shortId" element={<GiftPage />} />
         <Route path="/gift" element={<GiftPage />} />
+        {/* A group choosing between two or three plans. */}
+        <Route path="/v/:code" element={<VotePage />} />
         {/* Creator pages: the public list, and the owner's view of it. */}
         <Route path="/by/:handle" element={<CreatorPage />} />
         <Route path="/manage" element={<ManagePage />} />

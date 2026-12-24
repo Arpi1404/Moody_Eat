@@ -102,6 +102,8 @@ _CREATOR_PAGE_PATH = re.compile(r"/api/creators/[^/]+")
 # The team's feedback inbox, opened with the key in its private link. The
 # visitor's own POST to /api/quest/feedback is not under this prefix.
 _FEEDBACK_INBOX_PREFIX = "/api/feedback/"
+# A group vote: looking at one, and voting in it or ending it.
+_VOTE_PATH = re.compile(r"/api/vote/[^/]+(/ballot|/close)?")
 
 
 # Endpoints that spend money (Google or the model API) or write to disk, and
@@ -119,6 +121,9 @@ _NAME_SEARCH_BUCKET = "name_search"
 _CREATOR_KEY_BUCKET = "creator_key"
 _CREATOR_PAGE_BUCKET = "creator_page"
 _FEEDBACK_INBOX_BUCKET = "feedback_inbox"
+_VOTE_START_BUCKET = "vote_start"
+_VOTE_CAST_BUCKET = "vote_cast"
+_VOTE_SEE_BUCKET = "vote_see"
 _LIMITED_ENDPOINTS = {
     ("POST", "/api/quest/generate"): _GENERATE_BUCKET,
     ("GET", "/api/places/photo"): _PHOTO_BUCKET,
@@ -131,6 +136,7 @@ _LIMITED_ENDPOINTS = {
     ("POST", "/api/quest/swap-log"): _SWAP_LOG_BUCKET,
     ("POST", "/api/quest/feedback"): _FEEDBACK_BUCKET,
     ("POST", "/api/report"): _REPORT_BUCKET,
+    ("POST", "/api/vote"): _VOTE_START_BUCKET,
 }
 
 # Nobody confirms more than a few swaps a minute, so the swap log gets a
@@ -160,9 +166,20 @@ _NAME_SEARCH_MAX_PER_MINUTE = 20
 _CREATOR_KEY_MAX_PER_MINUTE = 60
 _CREATOR_PAGE_MAX_PER_MINUTE = 60
 _FEEDBACK_INBOX_MAX_PER_MINUTE = 60
+# Each new vote stores up to three plans.
+_VOTE_START_MAX_PER_MINUTE = 10
+_VOTE_START_MAX_PER_HOUR = 30
+# A phone network puts many phones behind one address, so a whole group can
+# count as one caller here. What one browser may do in one vote is limited in
+# vote_store.py.
+_VOTE_CAST_MAX_PER_MINUTE = 60
+_VOTE_CAST_MAX_PER_HOUR = 300
 # A page asks for many photos at once (curated cards, stops, swap options), so
 # this one is above the general allowance on purpose.
 _PHOTO_MAX_PER_MINUTE = 120
+# So is this one: an open vote asks again a few times a minute, on every phone
+# in the group.
+_VOTE_SEE_MAX_PER_MINUTE = 120
 
 # Buckets held below the general allowance (PLACES_RATE_LIMIT_PER_MINUTE).
 _CEILINGS = {
@@ -175,6 +192,8 @@ _CEILINGS = {
     _CREATOR_KEY_BUCKET: _CREATOR_KEY_MAX_PER_MINUTE,
     _CREATOR_PAGE_BUCKET: _CREATOR_PAGE_MAX_PER_MINUTE,
     _FEEDBACK_INBOX_BUCKET: _FEEDBACK_INBOX_MAX_PER_MINUTE,
+    _VOTE_START_BUCKET: _VOTE_START_MAX_PER_MINUTE,
+    _VOTE_CAST_BUCKET: _VOTE_CAST_MAX_PER_MINUTE,
 }
 
 # A per-minute number alone still lets one address make 14,400 quests a day,
@@ -183,6 +202,8 @@ _HOURLY_CEILINGS = {
     _GENERATE_BUCKET: 40,
     _FEEDBACK_BUCKET: _FEEDBACK_MAX_PER_HOUR,
     _REPORT_BUCKET: _REPORT_MAX_PER_HOUR,
+    _VOTE_START_BUCKET: _VOTE_START_MAX_PER_HOUR,
+    _VOTE_CAST_BUCKET: _VOTE_CAST_MAX_PER_HOUR,
 }
 
 # Wrong creator keys, and wrong inbox keys, each counted on its own. A key is
@@ -198,6 +219,8 @@ def _allowance(bucket: str, settings) -> int:
         return settings.suggest_rate_limit_per_minute
     if bucket == _PHOTO_BUCKET:
         return _PHOTO_MAX_PER_MINUTE
+    if bucket == _VOTE_SEE_BUCKET:
+        return _VOTE_SEE_MAX_PER_MINUTE
     general = settings.rate_limit_per_minute
     return min(general, _CEILINGS.get(bucket, general))
 
@@ -264,6 +287,9 @@ def _bucket_for(method: str, path: str) -> str | None:
         return _FEEDBACK_INBOX_BUCKET
     if method == "GET" and _CREATOR_PAGE_PATH.fullmatch(path):
         return _CREATOR_PAGE_BUCKET
+    vote = _VOTE_PATH.fullmatch(path)
+    if vote and method == ("POST" if vote[1] else "GET"):
+        return _VOTE_CAST_BUCKET if vote[1] else _VOTE_SEE_BUCKET
     return _LIMITED_ENDPOINTS.get((method, path))
 
 

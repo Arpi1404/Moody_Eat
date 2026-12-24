@@ -83,3 +83,17 @@ test('a browser that refuses the window sends the page on as well', () => {
   whatsApp.send(text)
   assert.deepEqual(seen.here, [link])
 })
+
+test('with no message to send, the window that waited for it is closed', () => {
+  let closed = 0
+  const popup = { opener: 'us', location: { href: 'about:blank' }, close: () => (closed += 1) }
+  const seen = browser(SAFARI, popup)
+  whatsAppFromTap().cancel()
+  assert.equal(closed, 1)
+  assert.equal(popup.location.href, 'about:blank')
+  assert.deepEqual(seen.here, [])
+  // Inside another app there is none: the page stays as it is.
+  const inside = browser(INSTAGRAM, null)
+  whatsAppFromTap().cancel()
+  assert.deepEqual([inside.asked, inside.here], [0, []])
+})

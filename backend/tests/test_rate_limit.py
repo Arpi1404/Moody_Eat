@@ -196,9 +196,15 @@ def test_refused_requests_count_against_neither_ceiling(client, clock):
 
 
 def test_only_some_buckets_have_an_hourly_ceiling(client, clock):
-    # The feedback and report hourly numbers are tested in
-    # test_quest_feedback.py and test_content_reports.py.
-    assert rate_limit._HOURLY_CEILINGS == {"generate": 40, "feedback": 60, "report": 30}
+    # The feedback, report and vote hourly numbers are tested in
+    # test_quest_feedback.py, test_content_reports.py and test_group_votes.py.
+    assert rate_limit._HOURLY_CEILINGS == {
+        "generate": 40,
+        "feedback": 60,
+        "report": 30,
+        "vote_start": 30,
+        "vote_cast": 300,
+    }
     for _ in range(5):
         _use_up(client, BLURBS, _xff(CALLER))
         clock.value += 61
