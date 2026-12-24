@@ -1,4 +1,4 @@
-// What the home page says about a catalogue quest, and which one it shows
+// What the home page says about a catalogue quest, and which ones it shows
 // first. Run with `npm test`.
 
 import assert from 'node:assert/strict'
@@ -12,12 +12,14 @@ const {
   durationText,
   heroQuests,
   leadStop,
-  pickHeroQuest,
+  lengthText,
+  readyLine,
   shortStopName,
   startText,
   stopNames,
 } = await loadSource('lib/catalogue.ts')
 const { closedTodayLine, indiaWeekday } = await loadSource('lib/closedDays.ts')
+const { shownTimes } = await loadSource('lib/startTime.ts')
 
 // The real catalogue, as the API serves it.
 const snapshot = JSON.parse(
@@ -39,6 +41,12 @@ const quest = (id, start, names = ['Cafe', 'Park'], extra = {}) => ({
 
 /** A moment given on India's clock. 28 Nov 2026 is a Saturday. */
 const india = (day, time) => new Date(`2026-11-${day}T${time}:00+05:30`)
+const tomorrowOf = (now) => new Date(now.getTime() + 24 * 60 * 60 * 1000)
+/** The minute of the day a quest starts at. */
+const startsAt = (q) => {
+  const [hour, minute] = q.stops[0].time_block_start.split(':').map(Number)
+  return hour * 60 + minute
+}
 
 test('cost is the rupee range per person when there is one, else the tier', () => {
   const q = quest('a', '18:00')
@@ -60,6 +68,23 @@ test('durations and start times read plainly', () => {
   assert.equal(startText(quest('a', '07:05')), '7:05 am')
   assert.equal(startText(quest('a', '12:00')), '12 pm')
   assert.equal(startText({ ...quest('a', '12:00'), stops: [] }), null)
+})
+
+test('the length is the one the times on show add up to', () => {
+  const planned = (...blocks) => ({
+    ...quest('a', '18:00'),
+    total_duration_minutes: 999,
+    stops: blocks.map(([start, end]) => ({ time_block_start: start, time_block_end: end })),
+  })
+  assert.equal(lengthText(planned(['17:30:00', '18:57:00'], ['19:00:00', '20:57:00'])), '3h 25m')
+  assert.equal(lengthText(planned(['17:32:00', '20:57:00'])), '3h 20m')
+  assert.equal(lengthText(planned(['21:00:00', '23:10:00'], ['23:20:00', '00:33:00'])), '3h 30m')
+  // Without readable times it is the stored length, in fives as well.
+  assert.equal(lengthText({ ...quest('a', '18:00'), total_duration_minutes: 207 }), '3h 25m')
+  assert.equal(lengthText({ ...quest('a', '18:00'), stops: [], total_duration_minutes: 60 }), '1h')
+  for (const q of snapshot.cities.flatMap((c) => c.quests)) {
+    assert.equal(lengthText(q), durationText(Math.floor(q.total_duration_minutes / 5) * 5), q.title)
+  }
 })
 
 test('a stop list drops a bracket that repeats the name, and nothing else', () => {
@@ -98,10 +123,32 @@ test('a card is read out in the order it is seen', () => {
       'Stops in order: Lake, then MTR. 3h 30m, ₹ Cheap. Not on Mondays.',
   )
   assert.equal(
-    cardLabel(q, 'monday', { withAudience: false, withStart: true }),
-    'Quest a. Date quest. Stops in order: Lake, then MTR. Starts 6 pm. 3h 30m, ₹ Cheap. ' +
+    cardLabel(q, 'monday'),
+    'Quest a. Date quest. For a date that wants a plan, not a queue. ' +
+      'Stops in order: Lake, then MTR. 3h 30m, ₹ Cheap. ' +
       'MTR (Mavalli Tiffin Rooms) is closed today. Not on Mondays.',
   )
+  // The preview says the day it is ready for, and never that a stop is shut on
+  // a day it is not offered for.
+  assert.equal(
+    cardLabel(q, null, {
+      withAudience: false,
+      when: readyLine({ quest: q, day: 'tomorrow' }, ', '),
+    }),
+    'Quest a. Date quest. Stops in order: Lake, then MTR. Ready for tomorrow, starts 6 pm. ' +
+      '3h 30m, ₹ Cheap. Not on Mondays.',
+  )
+})
+
+test('the first card says which day it is ready for', () => {
+  const line = (start, day) => readyLine({ quest: quest('a', start), day })
+  assert.equal(line('19:00', 'today'), 'Ready for tonight · starts 7 pm')
+  assert.equal(line('17:00', 'today'), 'Ready for tonight · starts 5 pm')
+  assert.equal(line('16:30', 'today'), 'Ready for today · starts 4:30 pm')
+  assert.equal(line('07:30', 'today'), 'Ready for today · starts 7:30 am')
+  assert.equal(line('19:00', 'tomorrow'), 'Ready for tomorrow · starts 7 pm')
+  const unread = { ...quest('a', '19:00'), stops: [{ place: { name: 'Cafe' } }] }
+  assert.equal(readyLine({ quest: unread, day: 'today' }), 'Ready for today')
 })
 
 const mixed = [
@@ -112,57 +159,108 @@ const mixed = [
   quest('late', '19:30'),
 ]
 
-test('the first quest suits the time the visitor arrives, on the India clock', () => {
-  const pickedAt = (time) => {
-    const seen = new Set()
-    for (const day of ['23', '24', '25', '26', '27', '28', '29']) {
-      seen.add(pickHeroQuest(mixed, india(day, time)).id)
-    }
-    return [...seen].sort()
+/** "evening today", for each first card a week of arrivals at this time sees. */
+const firstCards = (quests, time) => {
+  const seen = new Set()
+  for (const day of ['23', '24', '25', '26', '27', '28', '29']) {
+    const [first] = heroQuests(quests, india(day, time))
+    seen.add(`${first.quest.id} ${first.day}`)
   }
-  assert.deepEqual(pickedAt('08:00'), ['morning'])
-  assert.deepEqual(pickedAt('12:00'), ['late-afternoon', 'noon'])
-  assert.deepEqual(pickedAt('16:00'), ['evening', 'late', 'late-afternoon'])
-  assert.deepEqual(pickedAt('19:00'), ['evening', 'late'])
-  assert.deepEqual(pickedAt('22:00'), ['late'])
-  assert.deepEqual(pickedAt('02:00'), ['late'])
+  return [...seen].sort()
+}
+
+test('the first card can still happen today, or is one for tomorrow', () => {
+  const at = (time) => firstCards(mixed, time)
+  assert.deepEqual(at('07:00'), ['morning today'])
+  assert.deepEqual(at('07:30'), ['morning today'])
+  // Half an hour late for the morning one.
+  assert.deepEqual(at('08:00'), ['late-afternoon today', 'noon today'])
+  assert.deepEqual(at('12:00'), ['late-afternoon today', 'noon today'])
+  assert.deepEqual(at('16:00'), ['evening today', 'late today', 'late-afternoon today'])
+  assert.deepEqual(at('19:00'), ['late today'])
+  // Nothing is left tonight: an evening again, and it says tomorrow.
+  const tomorrow = ['evening tomorrow', 'late tomorrow', 'late-afternoon tomorrow']
+  assert.deepEqual(at('19:31'), tomorrow)
+  assert.deepEqual(at('23:53'), tomorrow)
+  // Past midnight that evening is today's.
+  assert.deepEqual(at('02:00'), ['late today'])
 })
 
-test('when nothing suits the hour, another open quest is shown', () => {
-  const evenings = [quest('x', '16:30'), quest('y', '18:00')]
-  assert.equal(pickHeroQuest(evenings, india('28', '07:00')).stops.length, 2)
-  assert.equal(pickHeroQuest([quest('m', '07:30')], india('28', '19:00')).id, 'm')
-  assert.equal(pickHeroQuest([], india('28', '19:00')), null)
-  assert.equal(pickHeroQuest([{ ...quest('e', '18:00'), stops: [] }], india('28', '19:00')), null)
+test('when nothing suits the hour, another quest is shown', () => {
+  const first = (quests, now) => {
+    const [pick] = heroQuests(quests, now)
+    return pick && `${pick.quest.id} ${pick.day}`
+  }
+  const evening = [quest('y', '18:00')]
+  assert.equal(first(evening, india('28', '07:00')), 'y today')
+  assert.equal(first([quest('m', '07:30')], india('28', '19:00')), 'm tomorrow')
+  assert.equal(first([], india('28', '19:00')), undefined)
+  assert.equal(first([{ ...quest('e', '18:00'), stops: [] }], india('28', '19:00')), undefined)
 })
 
-test('everyone gets the same quest through that part of a day, whatever the order', () => {
+test('everyone gets the same first card through that part of a day', () => {
   const evenings = [quest('x', '18:00'), quest('y', '18:15'), quest('z', '18:30')]
-  const first = pickHeroQuest(evenings, india('28', '15:00')).id
-  assert.equal(pickHeroQuest([...evenings].reverse(), india('28', '17:59')).id, first)
+  const first = (quests, now) => heroQuests(quests, now)[0].quest.id
+  const pick = first(evenings, india('28', '15:00'))
+  assert.equal(first([...evenings].reverse(), india('28', '17:59')), pick)
   // The same instant from a device in another time zone.
-  assert.equal(pickHeroQuest(evenings, new Date('2026-11-28T04:30:00-05:00')).id, first)
+  assert.equal(first(evenings, new Date('2026-11-28T04:30:00-05:00')), pick)
   // It moves on the next day.
-  assert.notEqual(pickHeroQuest(evenings, india('29', '15:00')).id, first)
+  assert.notEqual(first(evenings, india('29', '15:00')), pick)
 })
 
-test('it never shows a quest with a stop shut that day', () => {
-  const shutMondays = quest('shut', '18:00', ['Museum'], {
-    closed_days: [{ day: 'monday', stop_index: 0, place_id: 'shut-Museum' }],
-  })
-  const open = quest('open', '07:30')
-  assert.equal(pickHeroQuest([shutMondays, open], india('30', '18:30')).id, 'open')
-  assert.equal(pickHeroQuest([shutMondays], india('30', '18:30')), null)
+test('the first card stays put until its own start goes by', () => {
+  const evenings = [quest('x', '18:00'), quest('y', '19:00'), quest('z', '20:00')]
+  for (const day of ['23', '24', '25']) {
+    let was = null
+    for (let minute = 16 * 60; minute < 20 * 60; minute += 5) {
+      const clock = `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, '0')}`
+      const [{ quest: now }] = heroQuests(evenings, india(day, clock))
+      if (was && was.id !== now.id) {
+        assert.ok(startsAt(was) < minute, `day ${day} ${clock}: ${was.id} to ${now.id}`)
+      }
+      was = now
+    }
+  }
 })
 
-test('with the real catalogue, every city has an open pick at every hour of a week', () => {
+test('a quest with a stop shut today is offered for tomorrow, or not at all', () => {
+  const shutOn = (id, ...days) =>
+    quest(id, '18:00', ['Museum'], {
+      closed_days: days.map((day) => ({ day, stop_index: 0, place_id: `${id}-Museum` })),
+    })
+  const list = (quests, now) => heroQuests(quests, now).map((p) => `${p.quest.id} ${p.day}`)
+  // The 30th is a Monday.
+  const monday = india('30', '17:00')
+  assert.deepEqual(list([shutOn('mon', 'monday'), quest('open', '18:00')], monday), [
+    'open today',
+    'mon tomorrow',
+  ])
+  assert.deepEqual(list([shutOn('both', 'monday', 'tuesday')], monday), [])
+  // Gone by today and shut tomorrow.
+  assert.deepEqual(list([shutOn('tue', 'tuesday')], india('30', '18:01')), [])
+  assert.deepEqual(list([{ ...quest('none', '18:00'), stops: [] }], monday), [])
+})
+
+test('with the real catalogue, no card is ever for a time gone by or a shut stop', () => {
   for (const city of snapshot.cities) {
     for (let day = 23; day <= 29; day++) {
       for (let hour = 0; hour < 24; hour++) {
-        const now = india(day, `${String(hour).padStart(2, '0')}:00`)
-        const pick = pickHeroQuest(city.quests, now)
-        assert.ok(pick, `${city.key} ${day} ${hour}:00`)
-        assert.equal(closedTodayLine(pick, indiaWeekday(now)), null, pick.title)
+        const now = india(day, `${String(hour).padStart(2, '0')}:53`)
+        const picks = heroQuests(city.quests, now)
+        const at = `${city.key} ${day} ${hour}:53`
+        assert.ok(picks.length >= 2, at)
+        assert.equal(new Set(picks.map((p) => p.quest.id)).size, picks.length, at)
+        for (const pick of picks) {
+          const on = pick.day === 'today' ? now : tomorrowOf(now)
+          assert.equal(closedTodayLine(pick.quest, indiaWeekday(on)), null, `${at} ${pick.quest.title}`)
+          if (pick.day === 'today') {
+            assert.ok(startsAt(pick.quest) >= hour * 60 + 53, `${at} ${pick.quest.title}`)
+          }
+        }
+        // Today's come before tomorrow's.
+        const days = picks.map((p) => p.day).join()
+        assert.match(days, /^(today,?)*(tomorrow,?)*$/, at)
       }
     }
   }
@@ -172,6 +270,10 @@ test('every real quest has what its card shows', () => {
   for (const q of snapshot.cities.flatMap((c) => c.quests)) {
     assert.ok(q.audience_line, q.title)
     assert.ok(startText(q), q.title)
+    // In fives, and each stop after the one before it.
+    const times = q.stops.flatMap((s) => Object.values(shownTimes(s)))
+    assert.ok(times.every((t) => /[05]$/.test(t)), q.title)
+    assert.deepEqual(times, [...times].sort(), q.title)
     assert.ok(leadStop(q), q.title)
     assert.ok(stopNames(q).length >= 2 && stopNames(q).length <= 4, q.title)
   }
@@ -182,7 +284,9 @@ test('every real quest has what its card shows', () => {
 const withOccasion = (id, start, occasion, extra = {}) =>
   quest(id, start, ['Cafe', 'Park'], { occasion, ...extra })
 
-test('the rotation opens on the pick and lists every open quest once', () => {
+const ids = (picks) => picks.map((p) => p.quest.id)
+
+test('the rotation lists every quest once, today first', () => {
   const quests = [
     withOccasion('a', '18:00', 'date'),
     withOccasion('b', '18:30', 'friends'),
@@ -191,22 +295,12 @@ test('the rotation opens on the pick and lists every open quest once', () => {
     withOccasion('e', '20:00', 'friends'),
   ]
   for (const day of ['23', '24', '25', '26', '27']) {
-    const now = india(day, '17:00')
-    const list = heroQuests(quests, now)
-    assert.equal(list[0].id, pickHeroQuest(quests, now).id)
-    assert.equal(new Set(list.map((q) => q.id)).size, list.length)
-    assert.deepEqual(list.map((q) => q.id).sort(), ['a', 'b', 'c', 'd', 'e'])
+    const picks = heroQuests(quests, india(day, '17:00'))
+    assert.deepEqual(ids(picks).sort(), ['a', 'b', 'c', 'd', 'e'])
+    assert.deepEqual(ids(picks.slice(0, 3)).sort(), ['a', 'b', 'e'])
+    assert.deepEqual(picks.map((p) => p.day), ['today', 'today', 'today', 'tomorrow', 'tomorrow'])
   }
   assert.deepEqual(heroQuests([], india('28', '19:00')), [])
-})
-
-test('quests with a stop shut today are left out of the rotation', () => {
-  const shut = quest('shut', '18:00', ['Museum'], {
-    closed_days: [{ day: 'monday', stop_index: 0, place_id: 'shut-Museum' }],
-  })
-  const list = heroQuests([shut, quest('open', '18:00'), { ...quest('none', '18:00'), stops: [] }], india('30', '18:30'))
-  assert.deepEqual(list.map((q) => q.id), ['open'])
-  assert.deepEqual(heroQuests([shut], india('30', '18:30')), [])
 })
 
 test('neighbours differ in occasion when that can be avoided', () => {
@@ -219,11 +313,25 @@ test('neighbours differ in occasion when that can be avoided', () => {
     withOccasion('f', '18:00', 'friends'),
   ]
   for (const day of ['23', '24', '25', '26', '27', '28']) {
-    const list = heroQuests(quests, india(day, '17:00'))
-    assert.equal(list.length, 6)
-    for (let i = 1; i < list.length; i++) {
-      assert.notEqual(list[i].occasion, list[i - 1].occasion, `day ${day} at ${i}`)
+    // All of them today, and all of them tomorrow.
+    for (const time of ['17:00', '18:30']) {
+      const picks = heroQuests(quests, india(day, time))
+      assert.equal(picks.length, 6)
+      for (let i = 1; i < picks.length; i++) {
+        assert.notEqual(picks[i].quest.occasion, picks[i - 1].quest.occasion, `${day} ${time} at ${i}`)
+      }
     }
+  }
+})
+
+test('the first card for tomorrow is not the occasion of the last one for today', () => {
+  const quests = [
+    withOccasion('tonight', '20:00', 'date'),
+    withOccasion('x', '10:00', 'date'),
+    withOccasion('y', '10:00', 'solo'),
+  ]
+  for (const day of ['23', '24']) {
+    assert.deepEqual(ids(heroQuests(quests, india(day, '19:00'))), ['tonight', 'y', 'x'])
   }
 })
 
@@ -231,20 +339,7 @@ test('the same inputs give the same rotation, whatever order the quests came in'
   const quests = ['a', 'b', 'c', 'd', 'e'].map((id, i) =>
     withOccasion(id, `${10 + i * 2}:00`, i % 2 ? 'date' : 'solo'),
   )
-  const now = india('26', '09:00')
-  const ids = (list) => list.map((q) => q.id)
-  assert.deepEqual(ids(heroQuests(quests, now)), ids(heroQuests(quests, now)))
+  const now = india('26', '13:00')
+  assert.deepEqual(heroQuests(quests, now), heroQuests(quests, now))
   assert.deepEqual(ids(heroQuests([...quests].reverse(), now)), ids(heroQuests(quests, now)))
-})
-
-test('with the real catalogue, every city has a rotation that opens on its pick', () => {
-  for (const city of snapshot.cities) {
-    for (const time of ['08:00', '13:00', '17:00', '19:00', '22:00']) {
-      const now = india('26', time)
-      const list = heroQuests(city.quests, now)
-      assert.ok(list.length > 0, `${city.key} ${time}`)
-      assert.equal(list[0].id, pickHeroQuest(city.quests, now).id, `${city.key} ${time}`)
-      assert.equal(new Set(list.map((q) => q.id)).size, list.length)
-    }
-  }
 })

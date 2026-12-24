@@ -48,6 +48,28 @@ export function timeLabel(hhmm: string): string {
   return m === 0 ? `${h12} ${suffix}` : `${h12}:${String(m).padStart(2, '0')} ${suffix}`
 }
 
+/** When a stop starts and ends, as it is shown to a visitor: in fives.
+ *
+ * The plan itself keeps its exact minutes. Walks and opening hours were worked
+ * out with them, every change re-times the plan from them, and plans saved or
+ * shared long ago have them too.
+ *
+ * A start goes up and an end goes down. So two stops never overlap, the walk
+ * between them still fits, and nobody is told to come before a place opens. */
+export function shownTimes(stop: {
+  time_block_start: string
+  /** Missing only from a damaged link. */
+  time_block_end?: string
+}): { start: string; end: string } {
+  const day = 24 * 60
+  const from = toMinutes(stop.time_block_start)
+  // Past midnight the end is a smaller number than the start.
+  const to = from + ((toMinutes(stop.time_block_end ?? stop.time_block_start) - from + day) % day)
+  const start = Math.ceil(from / 5) * 5
+  const end = Math.max(start, Math.floor(to / 5) * 5)
+  return { start: toHhmm(start % day), end: toHhmm(end % day) }
+}
+
 /** What a person calls a time: picks the highlighted day part button. */
 export function spokenDayPart(hhmm: string): DayPart {
   const t = toMinutes(hhmm)

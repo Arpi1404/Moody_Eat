@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { loadSource } from './loadSource.mjs'
 
+const { shownTimes } = await loadSource('lib/startTime.ts')
 const here = path.dirname(fileURLToPath(import.meta.url))
 const scriptPath = path.join(here, '..', 'scripts', 'generate-guides.mjs')
 const snapshot = JSON.parse(
@@ -51,6 +53,22 @@ test('every quest has a page with two links to its own preview and none to other
     const links = [...html.matchAll(/href="(\/quest\/preview\/[^"]*)"/g)].map((m) => m[1])
     assert.equal(links.length, 2, rel)
     for (const l of links) assert.equal(l, `/quest/preview/${quest.id}`, rel)
+  }
+})
+
+test('the times on a guide are the ones the app shows', () => {
+  const spoken = (hhmm) => {
+    const [hour, minute] = hhmm.split(':').map(Number)
+    const past = minute ? `:${String(minute).padStart(2, '0')}` : ''
+    return `${hour % 12 || 12}${past}${hour < 12 ? 'am' : 'pm'}`
+  }
+  for (const { quest, rel } of quests) {
+    const found = [...read(rel).matchAll(/<p class="meta">(\S+ – \S+)/g)].map((m) => m[1])
+    const expected = quest.stops.map((s) => {
+      const { start, end } = shownTimes(s)
+      return `${spoken(start)} – ${spoken(end)}`
+    })
+    assert.deepEqual(found, expected, rel)
   }
 })
 

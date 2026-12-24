@@ -20,7 +20,7 @@ async function preview(path) {
       JSON.stringify({
         title: 'Dinner at Olive',
         occasion: 'date',
-        total_duration_minutes: 130,
+        total_duration_minutes: 133,
         stops: [{ place: { name: 'Olive Bistro' } }],
       }),
     )
@@ -87,6 +87,8 @@ test('a shared quest still shows its title and stops', async () => {
   assert.equal(asked.length, 2)
   assert.match(body, /Dinner at Olive — MoodyEat/)
   assert.match(body, /Olive Bistro/)
+  // In fives, like the times on the page.
+  assert.match(meta(body, 'og:description'), / · 2h 10m /)
   assert.equal(headers['X-Robots-Tag'], 'noindex')
   assert.doesNotMatch(body, /og-gift|og-nye/)
 })

@@ -1544,6 +1544,27 @@ events unchanged.
     - Any link can open the planner filled in:
       `/?plan=friends&day=2026-12-31&time=20:00&stops=2` (`lib/planLink.ts`).
       What it filled in is forgotten when the planner is closed.
+40. **The first visit (Dec 2026).** Small things a stranger tripped over.
+    - **The plan at the top of the home page can always still happen**
+      (`heroQuests` in `lib/catalogue.ts`): first those whose start today has
+      not gone by, then the others for tomorrow, and the card says which day.
+      Its photo is the occasion's own picture: Google's first photo of a place
+      can be an advert. So the card makes no photo requests; the row does.
+    - The card is one height whatever is in it: `--hero-photo` plus
+      `--hero-words` in `App.css`. Under 750px high the photo gets what the
+      rest of the first screen leaves, which keeps "More ready-made quests"
+      clear of the round button. Adding a line up there means measuring again.
+    - **Times are exact in the plan and in fives on show.** Never print
+      `time_block_start` or `total_duration_minutes` as they are: use
+      `shownTimes` (`lib/startTime.ts`) and `lengthText` (`lib/catalogue.ts`).
+      A start goes up and an end goes down, so stops cannot overlap. Rounding
+      the plan itself would not last: every swap re-times it, to the minute.
+      `api/quest-og.js` and `scripts/generate-guides.mjs` cannot load
+      TypeScript, so they round by themselves.
+    - **`why_this_place` can be empty.** Show it with `stopLine`
+      (`lib/questBuild.ts`), which also leaves out "Rated 4.4★ by locals" in
+      plans saved or shared before this.
+    - Only the pin in the location box asks for the visitor's location.
 
 ---
 

@@ -6,7 +6,7 @@ import { useSavedQuests, type SavedQuest } from '../hooks/useSavedQuests'
 import { EmptyState, LoadingState } from '../components/states'
 import { track } from '../lib/analytics'
 import { budgetLabel } from '../lib/budget'
-import { durationText } from '../lib/catalogue'
+import { lengthText } from '../lib/catalogue'
 import { OCCASION_LABELS as SHARED_OCCASION_LABELS } from '../lib/occasions'
 import '../App.css'
 
@@ -19,9 +19,9 @@ const OCCASION_ICONS: Record<string, string> = {
 
 const OCCASION_LABELS: Record<string, string> = SHARED_OCCASION_LABELS
 
-function formatTotalDuration(minutes: number | undefined): string | null {
-  if (!minutes || !Number.isFinite(minutes)) return null
-  return durationText(minutes)
+function savedLength(quest: SavedQuest): string | null {
+  const minutes = quest.total_duration_minutes
+  return minutes && Number.isFinite(minutes) ? lengthText(quest) : null
 }
 
 function costLabel(quest: SavedQuest): string | null {
@@ -144,7 +144,7 @@ export function SavedQuestsPage() {
             const occasionIcon = OCCASION_ICONS[quest.occasion] ?? '✦'
             const occasionLabel = OCCASION_LABELS[quest.occasion] ?? 'Quest'
             const isPending = pendingDelete === quest.id
-            const duration = formatTotalDuration(quest.total_duration_minutes)
+            const duration = savedLength(quest)
             const cost = costLabel(quest)
             return (
               <li key={quest.id} className="saved-card-wrap">

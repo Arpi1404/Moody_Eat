@@ -65,6 +65,7 @@ export function occasionLabel(occasion: string | null | undefined): string | nul
     : null
 }
 
-export function occasionPhoto(occasion: OccasionKey): string {
-  return OCCASIONS.find((o) => o.key === occasion)!.photo
+/** The occasion's photograph, and which part of it a crop keeps. */
+export function occasionPicture(occasion: OccasionKey): { photo: string; focus: string } {
+  return OCCASIONS.find((o) => o.key === occasion) ?? OCCASIONS[0]
 }

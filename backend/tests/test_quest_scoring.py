@@ -178,17 +178,24 @@ def test_why_does_not_prefix_first_word_of_place_name() -> None:
 
     why = _why(place, CostEstimate.mid, 400)
 
-    assert why == "Rated 4.8★ by locals, just a short walk away."
+    assert why == "Just a short walk away."
     assert not why.startswith("Lock —")
 
 
-def test_why_falls_back_to_clean_sentence() -> None:
-    place = _place("plain", "Karachi Bakery", rating=4.0, reviews=120)
+def test_why_says_nothing_when_there_is_nothing_to_add() -> None:
+    # The rating is already on the page, right above this line.
+    for rating in (4.0, 4.8, None):
+        place = _place("plain", "Karachi Bakery", rating=rating, reviews=120)
 
-    why = _why(place, CostEstimate.mid, None)
+        assert _why(place, CostEstimate.mid, None) == ""
 
-    assert why == "A solid local choice."
-    assert not why.startswith("Karachi —")
+
+def test_why_names_a_big_place_only_when_its_rating_does_not_speak_for_it() -> None:
+    known = _place("known", "Shah Ghouse", rating=4.1, reviews=50_000)
+    loved = _place("loved", "Shah Ghouse", rating=4.5, reviews=50_000)
+
+    assert _why(known, CostEstimate.mid, None) == "One of the best-known places around here."
+    assert _why(loved, CostEstimate.mid, None) == ""
 
 
 def test_hours_reject_rule_requires_slot_to_fit_inside_opening_window() -> None:

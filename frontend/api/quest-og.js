@@ -44,8 +44,8 @@ async function fetchStoredQuestMeta(shortId) {
     const names = quest.stops
       .map((stop) => stop?.place?.name)
       .filter((name) => typeof name === 'string' && name)
-    // The same words as durationText in src/lib/catalogue.ts.
-    const minutes = Math.round(Number(quest.total_duration_minutes))
+    // The same words as lengthText in src/lib/catalogue.ts: in fives.
+    const minutes = Math.floor(Number(quest.total_duration_minutes) / 5) * 5
     const duration = Number.isFinite(minutes)
       ? [Math.floor(minutes / 60), minutes % 60]
           .map((count, i) => (count ? `${count}${'hm'[i]}` : ''))
