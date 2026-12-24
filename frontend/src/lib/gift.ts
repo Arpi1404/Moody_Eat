@@ -9,7 +9,7 @@ import type { CSSProperties } from 'react'
 import type { Occasion, Quest, Stop } from '../types/quest'
 import { base64UrlToBytes, bytesToBase64Url } from './base64url'
 import { tidyText, withoutLinks } from './creatorText'
-import { isoDay, spokenDayPart, timeLabel, toHhmm, toMinutes } from './startTime'
+import { isoDay, shownTimes, spokenDayPart, timeLabel, toMinutes } from './startTime'
 
 export type GiftPaper = 'kraft' | 'midnight' | 'berry' | 'confetti'
 
@@ -129,7 +129,8 @@ function daysAhead(day: Date, now: Date): number {
   return Math.round((day.getTime() - today.getTime()) / 86_400_000)
 }
 
-const startOf = (quest: Quest): string => quest.stops[0]?.time_block_start ?? '19:00'
+const startOf = (quest: Quest): string =>
+  quest.stops.length ? shownTimes(quest.stops[0]).start : '19:00'
 
 /** "24 December", or "Thursday 24 December". */
 function writtenDate(day: Date, withWeekday: boolean): string {
@@ -229,18 +230,13 @@ export function giftWords(quest: Quest, wrap: GiftWrap, now: Date): GiftWords {
     eyebrow: `${a} for ${wrap.to || 'you'}`,
     headline: wrap.surprise ? readyBy(start) : top.text,
     when,
-    stops: quest.stops.map((stop, index) => {
-      // "8:38 pm" reads like a train: the later stops go to the nearest five.
-      const at = toMinutes(stop.time_block_start)
-      const shown = index === 0 ? at : (Math.round(at / 5) * 5) % (24 * 60)
-      return {
-        time: timeLabel(toHhmm(shown)),
-        kind: stopKind(stop),
-        name: wrap.surprise
-          ? SURPRISE_NAMES[Math.min(index, SURPRISE_NAMES.length - 1)]
-          : stop.place.name,
-      }
-    }),
+    stops: quest.stops.map((stop, index) => ({
+      time: timeLabel(shownTimes(stop).start),
+      kind: stopKind(stop),
+      name: wrap.surprise
+        ? SURPRISE_NAMES[Math.min(index, SURPRISE_NAMES.length - 1)]
+        : stop.place.name,
+    })),
   }
 }
 

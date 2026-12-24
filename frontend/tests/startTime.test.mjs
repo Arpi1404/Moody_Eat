@@ -10,6 +10,7 @@ const {
   keepStartValid,
   maxStopsFor,
   planDayPart,
+  shownTimes,
   specialDay,
   spokenDayPart,
   startForDayPart,
@@ -131,4 +132,42 @@ test('the picture people post names the day, and says tonight only when it is', 
   assert.equal(line(null, '19:00'), "Tonight's food quest")
   assert.equal(line(undefined, '08:00:00'), "Today's food quest")
   assert.equal(line(undefined, undefined), "Tonight's food quest")
+})
+
+const block = (start, end) => ({ time_block_start: start, time_block_end: end })
+const minutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5))
+const clock = (n) =>
+  `${String(Math.floor(n / 60) % 24).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}:00`
+
+test('a stop is shown in fives: the start goes up, the end goes down', () => {
+  assert.deepEqual(shownTimes(block('18:53:00', '21:33:00')), { start: '18:55', end: '21:30' })
+  assert.deepEqual(shownTimes(block('19:00:00', '20:15:00')), { start: '19:00', end: '20:15' })
+  assert.deepEqual(shownTimes(block('19:01', '20:19')), { start: '19:05', end: '20:15' })
+})
+
+test('past midnight the shown times still follow each other', () => {
+  assert.deepEqual(shownTimes(block('22:41:00', '00:57:00')), { start: '22:45', end: '00:55' })
+  assert.deepEqual(shownTimes(block('23:58:00', '01:02:00')), { start: '00:00', end: '01:00' })
+  assert.deepEqual(shownTimes(block('22:00:00', '00:03:00')), { start: '22:00', end: '00:00' })
+  assert.deepEqual(shownTimes(block('22:00:00', '00:00:00')), { start: '22:00', end: '00:00' })
+})
+
+test('a stop of a few minutes never ends before it starts', () => {
+  assert.deepEqual(shownTimes(block('18:01:00', '18:04:00')), { start: '18:05', end: '18:05' })
+  assert.deepEqual(shownTimes(block('18:00:00', '18:00:00')), { start: '18:00', end: '18:00' })
+  assert.deepEqual(shownTimes({ time_block_start: '18:01:00' }), { start: '18:05', end: '18:05' })
+})
+
+test('whatever the exact minutes, two stops never overlap and the walk still fits', () => {
+  for (let from = 0; from < 5; from++) {
+    for (let stay = 30; stay < 40; stay++) {
+      for (let walk = 0; walk < 12; walk++) {
+        const end = 18 * 60 + from + stay
+        const first = shownTimes(block(clock(18 * 60 + from), clock(end)))
+        const next = shownTimes(block(clock(end + walk), clock(end + walk + 60)))
+        const gap = minutes(next.start) - minutes(first.end)
+        assert.ok(gap >= walk && gap < walk + 9, `${from} ${stay} ${walk}: ${gap}`)
+      }
+    }
+  }
 })

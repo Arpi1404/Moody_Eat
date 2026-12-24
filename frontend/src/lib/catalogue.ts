@@ -1,4 +1,4 @@
-// What the home page says about a catalogue quest, and which one it shows
+// What the home page says about a catalogue quest, and which ones it shows
 // first.
 
 import type { Quest, Stop, Weekday } from '../types/quest'
@@ -11,6 +11,7 @@ import {
   notOnLine,
 } from './closedDays'
 import { OCCASION_LABELS } from './occasions'
+import { shownTimes, timeLabel, toMinutes } from './startTime'
 
 // ── Text ──────────────────────────────────────────────────────────────────────
 
@@ -21,6 +22,16 @@ export function durationText(minutes: number): string {
   const rest = total % 60
   if (hours === 0) return `${rest}m`
   return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`
+}
+
+/** How long a quest takes, by the times its stops show: "3h 25m". The stored
+ * length only when those cannot be read. */
+export function lengthText({ stops, total_duration_minutes: stored }: Quest): string {
+  const day = 24 * 60
+  const shown = stops.length
+    ? toMinutes(shownTimes(stops[stops.length - 1]).end) - toMinutes(shownTimes(stops[0]).start)
+    : 0
+  return durationText((shown + day) % day || Math.floor(stored / 5) * 5)
 }
 
 /** The price range per person when the quest has one, else its budget tier. */
@@ -42,12 +53,7 @@ export function stopNames(quest: Quest): string[] {
 
 /** "6 pm", "4:30 pm", or null when the quest has no readable start. */
 export function startText(quest: Quest): string | null {
-  const minutes = startMinute(quest)
-  if (minutes === null) return null
-  const hour = Math.floor(minutes / 60)
-  const rest = minutes % 60
-  const clock = `${hour % 12 || 12}${rest ? `:${String(rest).padStart(2, '0')}` : ''}`
-  return `${clock} ${hour < 12 ? 'am' : 'pm'}`
+  return startMinute(quest) === null ? null : timeLabel(shownTimes(quest.stops[0]).start)
 }
 
 /** The stop whose photo leads the quest: the one it names, else the first. */
@@ -66,21 +72,21 @@ function sentence(text: string): string {
 }
 
 /** What a screen reader hears for a card or the preview: everything it shows,
- * in order, starting with the title. */
+ * in order, starting with the title. `today` is null for the preview, which only
+ * ever shows a quest for a day it works on, and says which day in `when`. */
 export function cardLabel(
   quest: Quest,
-  today: Weekday,
-  { withAudience = true, withStart = false } = {},
+  today: Weekday | null,
+  { withAudience = true, when = null }: { withAudience?: boolean; when?: string | null } = {},
 ): string {
-  const start = withStart ? startText(quest) : null
-  const shutToday = closedTodayLine(quest, today)
+  const shutToday = today && closedTodayLine(quest, today)
   return [
     quest.title,
     `${OCCASION_LABELS[quest.occasion] ?? 'Quest'} quest`,
     withAudience ? quest.audience_line : null,
     `Stops in order: ${stopNames(quest).join(', then ')}`,
-    start ? `Starts ${start}` : null,
-    `${durationText(quest.total_duration_minutes)}, ${costText(quest)}`,
+    when,
+    `${lengthText(quest)}, ${costText(quest)}`,
     shutToday,
     notOnLine(quest),
   ]
@@ -89,109 +95,111 @@ export function cardLabel(
     .join(' ')
 }
 
-// ── The quest shown first ─────────────────────────────────────────────────────
+// ── The quests shown first ────────────────────────────────────────────────────
+
+/** The day a quest at the top of the home page is offered for, in India. */
+export type HeroDay = 'today' | 'tomorrow'
+export type HeroPick = { quest: Quest; day: HeroDay }
+
+/** A range of start times, [from, before), in minutes. */
+type StartWindow = [number, number]
 
 const at = (hour: number, minute = 0): number => hour * 60 + minute
 
 /** When a quest should start to suit someone arriving at this time (India),
- * best first. Each is a window of start times, [from, before). */
-function suitableStarts(arrival: number): [number, number][] {
-  const morning: [number, number] = [at(4), at(12)]
-  const afternoon: [number, number] = [at(11), at(17)]
-  const evening: [number, number] = [at(16), at(24)]
-  // Past six, a 4 pm start has gone; offer what can still nearly be made.
-  const laterEvening: [number, number] = [at(17, 30), at(24)]
-  const lateStart: [number, number] = [at(19), at(24)]
+ * best first. */
+function suitableStarts(arrival: number): StartWindow[] {
+  const morning: StartWindow = [at(4), at(12)]
+  const afternoon: StartWindow = [at(11), at(17)]
+  const evening: StartWindow = [at(16), at(24)]
+  const lateStart: StartWindow = [at(19), at(24)]
 
   if (arrival >= at(4) && arrival < at(11)) return [morning, afternoon, evening]
   if (arrival >= at(11) && arrival < at(15)) return [afternoon, evening]
-  if (arrival >= at(15) && arrival < at(18)) return [evening, afternoon]
-  if (arrival >= at(18) && arrival < at(20)) return [laterEvening, evening]
-  return [lateStart, laterEvening, evening]
+  if (arrival >= at(15) && arrival < at(20)) return [evening]
+  return [lateStart, evening]
 }
+
+/** The same for tomorrow: an evening first, and an early morning last. */
+const TOMORROW_STARTS: StartWindow[] = [
+  [at(16), at(24)],
+  [at(11), at(17)],
+  [at(4), at(12)],
+]
 
 function startMinute(quest: Quest): number | null {
   const match = /^(\d{1,2}):(\d{2})/.exec(quest.stops[0]?.time_block_start ?? '')
   return match ? at(Number(match[1]), Number(match[2])) : null
 }
 
-/** The quest the home page shows as its example: one that suits the time the
- * visitor arrived and has no stop shut today. It is not random, so everyone
- * arriving in the same part of the same day sees the same one, and it moves on
- * from day to day where more than one suits. Null when none can be shown. */
-export function pickHeroQuest(quests: Quest[], arrivedAt: Date): Quest | null {
-  const today = indiaWeekday(arrivedAt)
-  const open = quests.filter(
-    (q) => q.stops.length > 0 && closedTodayLine(q, today) === null,
-  )
-  if (!open.length) return null
-
-  const fitting = suitableStarts(indiaMinuteOfDay(arrivedAt))
-    .map(([from, before]) =>
-      open.filter((q) => {
-        const start = startMinute(q)
-        return start !== null && start >= from && start < before
-      }),
-    )
-    .find((found) => found.length > 0)
-
-  // Ordered by id so the answer does not depend on the order they arrived in.
-  const pool = [...(fitting ?? open)].sort((a, b) => a.id.localeCompare(b.id))
-  return pool[indiaDayNumber(arrivedAt) % pool.length]
+/** Keeps two neighbours from sharing an occasion where it can, by moving up the
+ * nearest later quest of another one. `before` is the occasion they follow. */
+function apart(quests: Quest[], before?: Quest['occasion']): Quest[] {
+  const out = [...quests]
+  for (let i = 0; i < out.length; i++) {
+    const previous = i > 0 ? out[i - 1].occasion : before
+    if (out[i].occasion !== previous) continue
+    const next = out.findIndex((q, j) => j > i && q.occasion !== previous)
+    if (next !== -1) out.splice(i, 0, ...out.splice(next, 1))
+  }
+  return out
 }
 
-/** Every quest the highlight can rotate through, in the order it shows them.
+/** Every quest the top of the home page can show, in the order it shows them,
+ * each with the day it is offered for.
  *
- * It opens on what pickHeroQuest picks, so the first thing a visitor sees is
- * the same as before. After it come the quests that suit the hour, window by
- * window, then every other open one. Inside each group the order is by id,
- * turned by the day number: no randomness, so it holds still for a given day.
- * A last pass keeps two neighbours from sharing an occasion where it can. */
-export function heroQuests(quests: Quest[], arrivedAt: Date): Quest[] {
-  const first = pickHeroQuest(quests, arrivedAt)
-  if (!first) return []
+ * First the ones that can still happen today: every stop is open and the start
+ * has not gone by. Then, for tomorrow, the others that are open tomorrow. A
+ * quest that is neither is left out; the row further down still has it.
+ *
+ * Within a day, those that suit the hour come first, window by window. Each
+ * window is in order of id, turned by the day number: no randomness, so
+ * everyone sees the same one that day and another leads the next. It is turned
+ * before the ones gone by are dropped, so a pick holds until its own start. */
+export function heroQuests(quests: Quest[], arrivedAt: Date): HeroPick[] {
+  const minute = indiaMinuteOfDay(arrivedAt)
+  const dayNumber = indiaDayNumber(arrivedAt)
+  const picks: HeroPick[] = []
 
-  const today = indiaWeekday(arrivedAt)
-  const open = quests.filter(
-    (q) => q.stops.length > 0 && closedTodayLine(q, today) === null,
-  )
-  const day = indiaDayNumber(arrivedAt)
-  const taken = new Set<string>([first.id])
-
-  const turned = (group: Quest[]): Quest[] => {
-    const sorted = [...group].sort((a, b) => a.id.localeCompare(b.id))
-    if (!sorted.length) return sorted
-    const by = day % sorted.length
-    return [...sorted.slice(by), ...sorted.slice(0, by)]
-  }
-  // A quest belongs to the first group it fits, and is listed once.
-  const claim = (group: Quest[]): Quest[] => {
-    const fresh = group.filter((q) => !taken.has(q.id))
-    fresh.forEach((q) => taken.add(q.id))
-    return turned(fresh)
-  }
-
-  const ordered: Quest[] = [first]
-  for (const [from, before] of suitableStarts(indiaMinuteOfDay(arrivedAt))) {
-    ordered.push(
-      ...claim(
-        open.filter((q) => {
-          const start = startMinute(q)
-          return start !== null && start >= from && start < before
-        }),
-      ),
+  const add = (day: HeroDay, on: Date, windows: StartWindow[]) => {
+    const taken = new Set(picks.map((pick) => pick.quest.id))
+    let left = quests
+      .filter(
+        (q) =>
+          q.stops.length > 0 &&
+          !taken.has(q.id) &&
+          closedTodayLine(q, indiaWeekday(on)) === null,
+      )
+      .sort((a, b) => a.id.localeCompare(b.id))
+    const suited: Quest[] = []
+    // The last round takes whatever fits none of the windows.
+    for (const [from, before] of [...windows, [-1, Infinity]]) {
+      const fits = (q: Quest) => {
+        const start = startMinute(q) ?? -1
+        return start >= from && start < before
+      }
+      const group = left.filter(fits)
+      left = left.filter((q) => !fits(q))
+      const by = group.length ? dayNumber % group.length : 0
+      suited.push(...group.slice(by), ...group.slice(0, by))
+    }
+    const possible =
+      day === 'today' ? suited.filter((q) => (startMinute(q) ?? minute) >= minute) : suited
+    picks.push(
+      ...apart(possible, picks[picks.length - 1]?.quest.occasion).map((quest) => ({ quest, day })),
     )
   }
-  ordered.push(...claim(open))
 
-  // Swap in the nearest later quest of another occasion; the first stays put.
-  for (let i = 1; i < ordered.length; i++) {
-    if (ordered[i].occasion !== ordered[i - 1].occasion) continue
-    const next = ordered.findIndex(
-      (q, j) => j > i && q.occasion !== ordered[i - 1].occasion,
-    )
-    if (next === -1) continue
-    ordered.splice(i, 0, ...ordered.splice(next, 1))
-  }
-  return ordered
+  add('today', arrivedAt, suitableStarts(minute))
+  add('tomorrow', new Date(arrivedAt.getTime() + 24 * 60 * 60 * 1000), TOMORROW_STARTS)
+  return picks
+}
+
+/** "Ready for tonight · starts 7 pm". The day is always said: at midnight
+ * "starts 7 pm" alone reads as a plan already missed. */
+export function readyLine({ quest, day }: HeroPick, joiner = ' · '): string {
+  const tonight = (startMinute(quest) ?? 0) >= at(17)
+  const word = day === 'tomorrow' ? 'tomorrow' : tonight ? 'tonight' : 'today'
+  const start = startText(quest)
+  return `Ready for ${word}${start ? `${joiner}starts ${start}` : ''}`
 }

@@ -1423,6 +1423,31 @@ crawler preview function.
       are 40px high, small text on the guides pages has 3.8–4.2:1 contrast,
       and with text 30% larger two stop names on the home page and the
       title in a quest's top bar are shortened.
+40. **The wait while a plan is built (Dec 2026).** "Build my quest" folds the
+    planner down around a steaming dumpling and three lines, instead of
+    leaving the form on screen with a faded button. The wait is
+    `components/PlanWait.tsx`, the drawing `components/Dumpling.tsx` (plain
+    SVG, something of its own for each occasion), the words `lib/planWait.ts`.
+    - **The lines move by the clock**, at 1.6 and 3.2 seconds, with a note at
+      8. The server does each of those things but does not report how far it
+      has got, so none is ever ticked off. If the steps in `assemble_quest`
+      change, change the words.
+    - **It takes no time of its own.** The plan opens the moment it is ready,
+      and one just built no longer shows "Loading quest…" first
+      (`QuestPage.tsx`).
+    - **The form stays in the page, hidden.** A plan that fails brings it back
+      filled in, at the same scroll place, with the reason above the button.
+      One that fails at once (no signal) is held for 0.9 seconds, or the
+      panel would only blink.
+    - **A tap beside the panel does nothing during the wait.** More of the
+      page shows then, and a stray tap would throw the plan away. The ✕,
+      Back, Escape and pulling down still close it, and a plan that is ready
+      after that does not open.
+    - With `prefers-reduced-motion` only the small spinner on the current
+      line moves.
+    - Change plan and Shuffle keep the waits they had.
+    - A Vercel preview cannot show it: previews have no backend, so they
+      cannot build a plan.
 
 ### Analytics events added
 `quest_generated` (occasion, budget, day_part, stops_requested, stop_count),
@@ -1501,6 +1526,16 @@ events unchanged.
       `_held_for_midnight`, `NEW_YEARS_EVE_PLANS`). The bar is filled last,
       and what comes before it is over by 23:45, so a late start can have
       fewer stops than were asked for. Family and solo plans are as usual.
+    - **On the page a long last bar goes by the clock** (`timedIn` in
+      `lib/questBuild.ts`): in a plan we generated, a bar over 45 minutes, or
+      one they are at when the year turns. It ends when it did, whatever is
+      added before it; when something before it is removed, only the countdown
+      gets longer. Moved off the end it takes 45 minutes until it is last
+      again. It is always worked out from the times it was planned with
+      (`time_block_planned`, kept by the page only), so an edit and its
+      opposite change nothing. Every other stop keeps its length, as before.
+      Until this, a bar moved to the front kept its three hours and dinner
+      began at eleven.
     - Only a place's usual weekly hours are known. So every plan for 24, 25,
       31 December and 1 January says to call first, and one that ends before
       midnight says that too (`lib/specialDays.ts`). Never promise more.
@@ -1568,15 +1603,11 @@ events unchanged.
       any hour, and changes only what a shuffle has to draw from.
     - Cost: on saved places an evening takes 9% fewer searches than before.
       About one plan in 25 takes one more, or a few.
-    - **Still to do on the page, best before this is deployed:** an edited
-      plan keeps the length of each stop (`rescheduleStops` in
-      `questBuild.ts`), and the last bar is long now. A bar moved before
-      dinner puts dinner at about 22:00, and in 22% of saved cases the
-      restaurant shuts before they are done (2% with a 45-minute bar). With
-      three stops it is the game or the cafe that shuts on them, in 86% (18%).
-      A stop put in before the bar pushes the bar past closing in 36% (25%).
-      Plans for 31 December, held at the bar until 00:15 (item 39), have the
-      same fault already, and worse.
+    - **When a plan is edited, the page takes that long bar by the clock**
+      (`timedIn` in `lib/questBuild.ts`, item 39): it ends when it was planned
+      to, takes 45 minutes once something is moved behind it, and gets the
+      long stay back when it is last again. Kept at its length, a bar moved
+      before dinner put dinner at about 22:00, when much is about to shut.
     - Still to do: "Swap" and "Add a stop" anywhere else do not look at
       opening hours, and never did. A solo evening begins in a dark park as
       before; where nobody serves drinks, the friends' stop for drinks is a
@@ -1586,6 +1617,27 @@ events unchanged.
     - `backend/.data/full-evenings-2026-12-24/` (outside git, on the owner's
       Mac) compares two versions of the plan builder on 49,248 requests in a
       minute, with no paid search.
+43. **The first visit (Dec 2026).** Small things a stranger tripped over.
+    - **The plan at the top of the home page can always still happen**
+      (`heroQuests` in `lib/catalogue.ts`): first those whose start today has
+      not gone by, then the others for tomorrow, and the card says which day.
+      Its photo is the occasion's own picture: Google's first photo of a place
+      can be an advert. So the card makes no photo requests; the row does.
+    - The card is one height whatever is in it: `--hero-photo` plus
+      `--hero-words` in `App.css`. Under 750px high the photo gets what the
+      rest of the first screen leaves, which keeps "More ready-made quests"
+      clear of the round button. Adding a line up there means measuring again.
+    - **Times are exact in the plan and in fives on show.** Never print
+      `time_block_start` or `total_duration_minutes` as they are: use
+      `shownTimes` (`lib/startTime.ts`) and `lengthText` (`lib/catalogue.ts`).
+      A start goes up and an end goes down, so stops cannot overlap. Rounding
+      the plan itself would not last: every swap re-times it, to the minute.
+      `api/quest-og.js` and `scripts/generate-guides.mjs` cannot load
+      TypeScript, so they round by themselves.
+    - **`why_this_place` can be empty.** Show it with `stopLine`
+      (`lib/questBuild.ts`), which also leaves out "Rated 4.4★ by locals" in
+      plans saved or shared before this.
+    - Only the pin in the location box asks for the visitor's location.
 
 ---
 

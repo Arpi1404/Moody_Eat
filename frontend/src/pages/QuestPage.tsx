@@ -47,7 +47,7 @@ import { track } from '../lib/analytics'
 import { backMode, backTarget } from '../lib/backMode'
 import { budgetLabel, questPriceLabel } from '../lib/budget'
 import { drawCard } from '../lib/cardPicture'
-import { durationText } from '../lib/catalogue'
+import { lengthText } from '../lib/catalogue'
 import { copyToClipboard } from '../lib/clipboard'
 import { closedNotice, indiaWeekday } from '../lib/closedDays'
 import { addMyQuest, CreatorError, isDeadKey } from '../lib/creatorApi'
@@ -58,7 +58,7 @@ import { OCCASION_LABELS } from '../lib/occasions'
 import { QUEST_HINTS, QUEST_HINTS_REPLAY_ORDER } from '../lib/onboarding'
 import { onPanelStep } from '../lib/panelHistory'
 import { type PlanChange, shortfallMessage } from '../lib/planOptions'
-import { MAX_STOPS } from '../lib/questBuild'
+import { MAX_STOPS, stopLine } from '../lib/questBuild'
 import { recordQuestPlaces } from '../lib/questHistory'
 import { makeQuestShareUrl, readQuestFromLocationHash } from '../lib/questShare'
 import {
@@ -122,13 +122,13 @@ function makePngFileName(title: string): string {
 function makeQuestTextSummary(quest: Quest, url: string): string {
   // The title and the notes can be anyone's words: no links from them in chat.
   const stops = quest.stops
-    .map(
-      (stop, index) =>
-        `${index + 1}. ${stop.place.name} - ${withoutLinks(stop.why_this_place)}`,
-    )
+    .map((stop, index) => {
+      const why = withoutLinks(stopLine(stop))
+      return `${index + 1}. ${stop.place.name}${why && ` - ${why}`}`
+    })
     .join('\n')
 
-  return `${withoutLinks(quest.title)}\n${quest.occasion} quest · ${quest.total_duration_minutes} min\n\n${stops}\n\nPlan yours at ${url}`
+  return `${withoutLinks(quest.title)}\n${quest.occasion} quest · ${lengthText(quest)}\n\n${stops}\n\nPlan yours at ${url}`
 }
 
 function nextPaint(): Promise<void> {
@@ -387,7 +387,8 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       setQuestError(null)
 
       try {
-        await wait(200)
+        // A plan that was just built is already here, and its wait is over.
+        if (!state?.justCreated) await wait(200)
         let nextQuest: Quest | null = null
         let changedCopy: Quest | null = null
         // A reload keeps the history entry, which still holds the quest as it
@@ -1445,9 +1446,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                   {dayLabel}
                 </span>
               )}
-              <span className="qp-chip">
-                {durationText(quest.total_duration_minutes)}
-              </span>
+              <span className="qp-chip">{lengthText(quest)}</span>
               {/* On a phone the line has room for one price: the estimate. */}
               {!fromGift && (
                 <span

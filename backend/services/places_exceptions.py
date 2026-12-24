@@ -37,3 +37,10 @@ class FeatureUnavailableError(PlacesProviderError):
     """The configured provider API cannot do what was asked."""
 
     pass
+
+
+class SearchUnavailableError(PlacesProviderError):
+    """No plan could be built, and a search for it failed, so whether the area
+    has places is not known. The message is what the visitor reads."""
+
+    pass

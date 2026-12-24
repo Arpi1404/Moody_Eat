@@ -3,6 +3,8 @@ import os
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from creator_routes import router as creator_router
 from feedback_routes import router as feedback_router
@@ -38,6 +40,46 @@ if _sentry_dsn:
         max_request_body_size="never",
     )
 
+logger = logging.getLogger(__name__)
+
+_CRASH_MESSAGE = "Something went wrong on our side, so please try again in a moment."
+
+
+class CrashReplyMiddleware:
+    """Answers a request that ended in an exception nobody caught.
+
+    Left to Starlette, that reply is written outside CORSMiddleware and has no
+    CORS header, so the browser cannot read it and reports a lost connection.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started = False
+
+        async def watched_send(message: Message) -> None:
+            nonlocal started
+            started = started or message["type"] == "http.response.start"
+            await send(message)
+
+        try:
+            await self.app(scope, receive, watched_send)
+        except Exception:
+            # Half a reply is already on its way: nothing can replace it.
+            if started:
+                raise
+            # An ERROR with its traceback, which is also what Sentry picks up.
+            logger.exception(
+                "unhandled_error method=%s path=%s", scope["method"], scope["path"]
+            )
+            reply = JSONResponse({"detail": {"message": _CRASH_MESSAGE}}, status_code=500)
+            await reply(scope, receive, send)
+
+
 app = FastAPI(title="Travel Planner API")
 
 _DEV_ORIGINS = [
@@ -59,6 +101,8 @@ origins = (
 )
 
 app.add_middleware(NearbyPlacesRateLimitMiddleware)
+# Before CORS, so inside it: the reply to a crash gets the CORS header too.
+app.add_middleware(CrashReplyMiddleware)
 
 # Added last so that it wraps everything. A rate-limit reply without CORS
 # headers cannot be read by the browser, which then reports a network failure
