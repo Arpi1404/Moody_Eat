@@ -1501,7 +1501,7 @@ events unchanged.
       `_held_for_midnight`, `NEW_YEARS_EVE_PLANS`). The bar is filled last,
       and what comes before it is over by 23:45, so a late start can have
       fewer stops than were asked for. Family and solo plans are as usual.
-    - **On the page a long last bar goes by the clock** (`staysIn` in
+    - **On the page a long last bar goes by the clock** (`timedIn` in
       `lib/questBuild.ts`): in a plan we generated, a bar over 45 minutes, or
       one they are at when the year turns. It ends when it did, whatever is
       added before it; when something before it is removed, only the countdown
