@@ -64,7 +64,12 @@ from quest_templates import (
 )
 from services.nearby_places_service import NearbyPlacesService
 from services.place_blurbs_service import generate_quest_narrative
-from services.places_exceptions import PlacesProviderError
+from services.places_exceptions import (
+    FeatureUnavailableError,
+    LocationNotFoundError,
+    PlacesProviderError,
+    SearchUnavailableError,
+)
 from services.places_provider import PlaceHours, hours_for_weekday
 from services.weather_service import OUTDOOR_TYPES, rain_expected
 from services.weather_service import feels_like_by_hour as place_feels_like
@@ -2508,6 +2513,44 @@ def _for_review(
     return stops
 
 
+_SEARCH_FAILED_MESSAGE = (
+    "We couldn't build your quest just now, so please try again in a little while."
+)
+
+
+class _SearchWatch:
+    """The places service, noting each search that failed to get an answer.
+
+    A failed search counts as an empty one, so that a plan is still built from
+    the others. These notes are how a plan with no stops is told apart from an
+    area with nothing in it.
+    """
+
+    def __init__(self, service: NearbyPlacesService) -> None:
+        self._service = service
+        self.failures: set[str] = set()
+
+    def __getattr__(self, name: str):
+        return getattr(self._service, name)
+
+    async def search(self, *args, **kwargs):
+        return await self._noting_failure(self._service.search(*args, **kwargs))
+
+    async def search_by_intent(self, **kwargs):
+        return await self._noting_failure(self._service.search_by_intent(**kwargs))
+
+    async def _noting_failure(self, search):
+        try:
+            return await search
+        except (LocationNotFoundError, FeatureUnavailableError):
+            # An answer of its own: no such area, or a search that is switched
+            # off. Trying again later would change neither.
+            raise
+        except PlacesProviderError as exc:
+            self.failures.add(exc.__class__.__name__)
+            raise
+
+
 async def assemble_quest(
     req: QuestGenerationRequest,
     service: NearbyPlacesService,
@@ -2520,6 +2563,7 @@ async def assemble_quest(
         wanted = _DEFAULT_STOP_COUNT
     where = _display_location(req)
     start_hm = _quest_start(req)
+    service = _SearchWatch(service)
 
     # The place's own clock, from the forecast call the rain check makes
     # anyway (no Google call). Unknown when the forecast cannot be had; then
@@ -3180,9 +3224,15 @@ async def assemble_quest(
             early_intro.cancel()
             early_intro = None
 
+    if not slots and service.failures:
+        logger.warning(
+            "quest_search_failed location=%r errors=%s",
+            where, ",".join(sorted(service.failures)),
+        )
+        raise SearchUnavailableError(_SEARCH_FAILED_MESSAGE)
+
     if not slots:
-        # A failed search counts as an empty one, so a bad key or a spent
-        # quota ends here too.
+        # Every search was answered, and none had a place for any stop.
         logger.warning(
             "quest_no_places location=%r: if the area is a real one, check the "
             "Places API key, its quota and the search failures logged above",

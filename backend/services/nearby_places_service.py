@@ -33,6 +33,7 @@ from services.places_exceptions import (
     ProviderAuthError,
     ProviderQuotaError,
     ProviderTimeoutError,
+    SearchUnavailableError,
 )
 from services.places_provider import PlaceHours, PlacesProvider, RawPlace, ResolvedLocation
 
@@ -847,6 +848,8 @@ def map_provider_error(exc: PlacesProviderError) -> tuple[int, str]:
     if isinstance(exc, ProviderAuthError):
         return 503, str(exc)
     if isinstance(exc, ProviderQuotaError):
+        return 503, str(exc)
+    if isinstance(exc, SearchUnavailableError):
         return 503, str(exc)
     if isinstance(exc, FeatureUnavailableError):
         return 503, str(exc)
