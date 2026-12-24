@@ -1568,14 +1568,21 @@ events unchanged.
       any hour, and changes only what a shuffle has to draw from.
     - Cost: on saved places an evening takes 9% fewer searches than before.
       About one plan in 25 takes one more, or a few.
+    - **Still to do on the page, best before this is deployed:** an edited
+      plan keeps the length of each stop (`rescheduleStops` in
+      `questBuild.ts`), and the last bar is long now. A bar moved before
+      dinner puts dinner at about 22:00, and in 22% of saved cases the
+      restaurant shuts before they are done (2% with a 45-minute bar). With
+      three stops it is the game or the cafe that shuts on them, in 86% (18%).
+      A stop put in before the bar pushes the bar past closing in 36% (25%).
+      Plans for 31 December, held at the bar until 00:15 (item 39), have the
+      same fault already, and worse.
     - Still to do: "Swap" and "Add a stop" anywhere else do not look at
-      opening hours, and never did. The page keeps the length of each stop, so
-      one put in before a long last bar moves the bar later, sometimes past
-      its closing time. A solo evening begins in a dark park as before; where
-      nobody serves drinks, the friends' stop for drinks is a second
-      restaurant; and when the time chosen is already past, a plan before
-      17:00 can say that it starts at the next quarter hour and start later,
-      at lunch.
+      opening hours, and never did. A solo evening begins in a dark park as
+      before; where nobody serves drinks, the friends' stop for drinks is a
+      second restaurant; and when the time chosen is already past, a plan
+      before 17:00 can say that it starts at the next quarter hour and start
+      later, at lunch.
     - `backend/.data/full-evenings-2026-12-24/` (outside git, on the owner's
       Mac) compares two versions of the plan builder on 49,248 requests in a
       minute, with no paid search.
