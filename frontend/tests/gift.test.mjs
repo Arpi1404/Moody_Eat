@@ -164,12 +164,15 @@ test('a surprise hides the places and says when to be ready', () => {
   assert.equal(later.when, 'The places are a surprise.')
 })
 
-test('later stops are rounded to five minutes, the first is not', () => {
-  const card = words(
-    { stops: [stop('A', '19:02'), stop('B', '20:38'), stop('C', '23:58')] },
-    on('2026-12-23'),
+test('every time on the card is in fives, as on the plan', () => {
+  const stops = [stop('A', '19:02'), stop('B', '20:38'), stop('C', '23:58')]
+  const card = words({ stops }, on('2026-12-23'))
+  assert.deepEqual(card.stops.map((s) => s.time), ['7:05 pm', '8:40 pm', '12 am'])
+  assert.equal(card.when, '24 December, from 7:05 pm')
+  assert.equal(
+    words({ stops }, on('2026-12-23'), { surprise: true }).headline,
+    'Be ready by 7:05.',
   )
-  assert.deepEqual(card.stops.map((s) => s.time), ['7:02 pm', '8:40 pm', '12 am'])
 })
 
 test('what each stop is for', () => {

@@ -21,11 +21,14 @@ import type { QuestHint } from '../lib/onboarding'
 import {
   MAX_STOPS,
   insertStopAfter,
+  optionsWithMinutes,
   removeStop,
   reorderStops,
   replaceStop,
   searchedOption,
+  stopLine,
 } from '../lib/questBuild'
+import { shownTimes } from '../lib/startTime'
 import { logSwap } from '../lib/swapLog'
 import { SwapSheet } from './SwapSheet'
 
@@ -202,6 +205,8 @@ function StopCard({
   /** Scroll to the hint when it appears (a replay the person asked for). */
   revealHint?: boolean
 }) {
+  const shown = shownTimes(stop)
+  const why = stopLine(stop)
   const priceEstimate = stopPriceLabel(stop)
   const call = phoneLink(stop.place.phone)
   const website = websiteLink(stop.place.website)
@@ -299,7 +304,7 @@ function StopCard({
         <div className="qp-stop-content">
           {/* Above the name, so when and where are read together. */}
           <p className="qp-stop-when">
-            {formatTime(stop.time_block_start)} – {formatTime(stop.time_block_end)}
+            {formatTime(shown.start)} – {formatTime(shown.end)}
           </p>
           <p className="qp-stop-name">
             <PlaceLink place={stop.place} surface="quest" />
@@ -315,7 +320,7 @@ function StopCard({
               )}
             </p>
           )}
-          <p className="qp-stop-why">{stop.why_this_place}</p>
+          {why && <p className="qp-stop-why">{why}</p>}
           <div className="qp-stop-meta">
             {priceEstimate && (
               <span
@@ -562,7 +567,12 @@ export function QuestCard({
           ? fetchStopAdditions(quest, index, wanted)
           : fetchStopAlternatives(quest, index, wanted)
       request
-        .then((options) => remember({ status: 'done', options }))
+        .then((found) =>
+          remember({
+            status: 'done',
+            options: optionsWithMinutes(quest, index, isAdding, found),
+          }),
+        )
         .catch((err) =>
           remember({
             status: 'error',
@@ -647,8 +657,13 @@ export function QuestCard({
           })
           remember({
             status: 'done',
-            options: places.map((place) =>
-              searchedOption(quest, activeStopIndex, adding, place),
+            options: optionsWithMinutes(
+              quest,
+              activeStopIndex,
+              adding,
+              places.map((place) =>
+                searchedOption(quest, activeStopIndex, adding, place),
+              ),
             ),
           })
         })

@@ -5,7 +5,7 @@ import test from 'node:test'
 import { loadSource } from './loadSource.mjs'
 
 const { tidyText, withoutLinks } = await loadSource('lib/creatorText.ts')
-const { buildCustomQuest, insertStopAfter, removeStop, reorderStops, replaceStop } =
+const { buildCustomQuest, insertStopAfter, removeStop, reorderStops, replaceStop, stopLine } =
   await loadSource('lib/questBuild.ts')
 
 /** A place `km` north of the origin. */
@@ -70,6 +70,48 @@ test('an automatic line still loses a distance note that no longer holds', () =>
   // The check above means nothing unless this edit does trim automatic lines.
   const after = reorderStops(quest(), 1, 0)
   assert.equal(lineOf(after, 'b').why_this_place, 'Rated 4.5★ by locals.')
+  // One that said nothing else is left empty.
+  const only = quest()
+  only.stops[1] = { ...only.stops[1], why_this_place: 'Just a short walk away.' }
+  assert.equal(lineOf(reorderStops(only, 1, 0), 'b').why_this_place, '')
+})
+
+test('a stop picked by hand has no automatic line, except to book a court', () => {
+  const court = { ...place('court', 0.3), types: ['athletic_field'], primary_type: 'badminton_court' }
+  const built = buildCustomQuest({
+    places: [place('a', 0), court],
+    occasion: 'friends',
+    dayPart: 'evening',
+    area: 'Testville',
+  })
+  assert.deepEqual(built.stops.map((s) => s.why_this_place), ['', 'Call ahead to book a court.'])
+})
+
+test('the line under a stop never repeats its rating, in old plans either', () => {
+  const shown = (line, note_by_creator) => stopLine({ why_this_place: line, note_by_creator })
+  assert.equal(shown('Rated 4.8★ by locals.'), '')
+  assert.equal(
+    shown('Rated 4.8★ by locals, matches the budget well, just a short walk away.'),
+    'Matches the budget well, just a short walk away.',
+  )
+  assert.equal(shown('Rated 5.0★ by locals — your hand-picked stop.'), '')
+  assert.equal(
+    shown('Rated 4.6★ by locals — your hand-picked stop. Call ahead to book a court.'),
+    'Call ahead to book a court.',
+  )
+  assert.equal(shown('Hand-picked by you.'), '')
+  assert.equal(shown('Hand-picked by you. Call ahead to book a court.'), 'Call ahead to book a court.')
+  assert.equal(shown('A solid local choice.'), '')
+  assert.equal(shown(''), '')
+  // Everything else is left as it is, and so are words someone typed.
+  for (const line of [
+    'One of the best-known places around here, an easy walk from the previous stop.',
+    'Hand-picked by your aunt, who lives upstairs.',
+    'Smoky biryani, and a queue that moves.',
+  ]) {
+    assert.equal(shown(line), line)
+  }
+  assert.equal(shown('Rated 4.8★ by locals.', true), 'Rated 4.8★ by locals.')
 })
 
 test('a stop that replaces a noted one carries no creator marker', () => {

@@ -8,6 +8,7 @@ to the hours such places typically keep.
 """
 
 import asyncio
+from datetime import date
 
 import pytest
 
@@ -16,6 +17,7 @@ from quest_generator import _swap_kind, assemble_quest
 from quest_templates import (
     AREA_ONLY_TYPES,
     CAFE,
+    DARK_EVENINGS,
     DESSERT,
     MAX_STOPS,
     PLANS,
@@ -38,6 +40,7 @@ TYPICAL_HOURS = {
     "library": (9 * 60, 20 * 60),
     "book_store": (10 * 60, 21 * 60 + 30),
     "shopping_mall": (10 * 60, 22 * 60),
+    "amusement_center": (11 * 60, 22 * 60),
     "bowling_alley": (11 * 60, 23 * 60 + 30),
     "movie_theater": (9 * 60, 25 * 60),
     "cafe": (8 * 60, 23 * 60),
@@ -123,6 +126,42 @@ def test_a_night_plan_asks_for_nothing_that_keeps_daylight_hours(occasion) -> No
     plan = PLANS[occasion][DayPart.night]
     for tmpl in plan.sequence:
         assert not DAYLIGHT_TYPES & set(tmpl.places_types), (occasion.value, tmpl.places_types)
+
+
+@pytest.mark.parametrize("games", [True, False])
+@pytest.mark.parametrize("start", ["17:00", "17:30", "18:00"])
+@pytest.mark.parametrize("count", range(1, MAX_STOPS + 1))
+@pytest.mark.parametrize("occasion", list(DARK_EVENINGS))
+def test_an_evening_in_the_dark_asks_for_nothing_that_keeps_daylight_hours(
+    monkeypatch, occasion, count, start, games
+) -> None:
+    async def _offset(*args) -> int:
+        return 330
+
+    class Town(EverythingOpen):
+        async def nearby_by_type(self, *, place_type, **where):
+            if place_type == "amusement_center" and not games:
+                return []
+            return await super().nearby_by_type(place_type=place_type, **where)
+
+    monkeypatch.setattr("quest_generator.place_utc_offset", _offset)
+    monkeypatch.setattr("quest_generator._sunset_min", lambda *args: 17 * 60)
+    req = QuestGenerationRequest(
+        location="Somewhere", occasion=occasion, cost_estimate=CostEstimate.mid,
+        people=2, stop_count=count, start_time=start,
+    )
+    # Far ahead, so that no start is already past there.
+    req.start_date = date(2050, 12, 28)
+    quest = asyncio.run(assemble_quest(req, NearbyPlacesService(Town())))
+
+    # Without games a family's evening is three stops at most, as its night is.
+    assert len(quest.stops) == (count if games or occasion is Occasion.date else min(count, 3))
+    for stop in quest.stops:
+        kind = stop.place.provider_id.rstrip("0123456789")
+        opens, closes = TYPICAL_HOURS[kind]
+        begins, ends = _span(stop)
+        assert kind not in DAYLIGHT_TYPES
+        assert opens <= begins and ends <= closes, (kind, _span(stop))
 
 
 def test_two_stops_with_friends_in_the_evening_include_dinner() -> None:

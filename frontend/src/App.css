@@ -1699,6 +1699,15 @@ a.explore-edit-filters {
 .curated-quests-section {
   position: relative;
   min-width: 0;
+  /* "More ready-made quests" stops with the heading in view: it begins 14px
+     lower (.fade-up), and wide screens have a bar across the top. */
+  scroll-margin-top: 34px;
+}
+
+@media (min-width: 768px) {
+  .curated-quests-section {
+    scroll-margin-top: 98px;
+  }
 }
 
 .curated-quests-outer {
@@ -1713,6 +1722,8 @@ a.explore-edit-filters {
   gap: 16px;
   overflow-x: auto;
   padding: 4px clamp(20px, 5vw, 48px) 16px;
+  /* Cards snap to the page's margin, not to the edge of the screen. */
+  scroll-padding-inline: clamp(20px, 5vw, 48px);
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
@@ -8751,10 +8762,16 @@ a.explore-edit-filters {
   font-size: clamp(28px, 7.6vw, 56px);
 }
 
+/* One height for every card in the rotation, so that nothing below moves when
+   they turn or arrive: the photo's least height and, under it, two lines of
+   title and three stops. A plan with less to say leaves the rest to its
+   photo. */
 .hero-plan {
+  --hero-photo: calc((100vw - 42px) * 5 / 12);
+  --hero-words: 199px;
   align-self: stretch;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  /* The last 2px are the border. */
+  min-height: calc(var(--hero-photo) + var(--hero-words) + 2px);
   width: 100%;
   max-width: 760px;
   padding: 0;
@@ -8775,10 +8792,16 @@ a.explore-edit-filters {
   outline-offset: 2px;
 }
 
+.hero-plan,
+.hero-plan-card {
+  display: flex;
+  flex-direction: column;
+}
+
 .hero-plan-photo {
   position: relative;
   display: block;
-  aspect-ratio: 2 / 1;
+  flex: 1 0 var(--hero-photo);
   background: var(--border);
   overflow: hidden;
 }
@@ -8795,15 +8818,16 @@ a.explore-edit-filters {
   font-weight: 600;
 }
 
-/* The same height whatever is in it: two lines of title and four stops fit,
-   so nothing below moves when the quest arrives. */
 .hero-plan-body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  height: 216px;
   min-width: 0;
   padding: 12px 16px 14px;
+}
+
+.hero-plan--loading .hero-plan-body {
+  min-height: var(--hero-words);
 }
 
 .hero-plan-kicker {
@@ -8840,7 +8864,6 @@ a.explore-edit-filters {
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  margin-top: auto;
   padding-top: 10px;
   border-top: 1px solid var(--border);
   font-size: 13px;
@@ -8937,32 +8960,49 @@ a.explore-edit-filters {
   }
   .home-hero .home-cta-row {
     align-self: stretch;
+    row-gap: 0;
   }
   .home-hero .home-cta-primary {
     flex: 1 1 100%;
     justify-content: center;
   }
+  /* The words sit high in the 44px they are tapped by, clear of the round
+     button in the bottom bar. */
   .home-hero .home-hero-more {
     flex: 1 1 100%;
+    padding-bottom: 14px;
   }
   .home-hero .home-hero-note {
     align-self: center;
   }
 }
 
+/* On the narrowest phones these two still fit on one line. */
+@media (max-width: 359px) {
+  .home-hero .home-hero-sub {
+    font-size: 12px;
+  }
+  .hero-plan-kicker {
+    letter-spacing: 0.02em;
+  }
+}
+
 /* Wider screens have room to set the photo beside the plan. */
 @media (min-width: 720px) {
   .hero-plan {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-    align-items: stretch;
+    --hero-photo: 0px;
+    --hero-words: 213px;
+  }
+  .hero-plan,
+  .hero-plan-card {
+    flex-direction: row;
   }
   .hero-plan-photo {
-    aspect-ratio: 4 / 3;
-    align-self: center;
-    height: 100%;
+    flex: 5 1 0;
   }
   .hero-plan-body {
-    height: 236px;
+    flex: 6 1 0;
+    justify-content: center;
     padding: 18px 20px;
   }
   .hero-plan-title {
@@ -8999,7 +9039,6 @@ a.explore-edit-filters {
 }
 
 .hero-plan--frame {
-  display: block;
   transition: transform 0.22s ease, box-shadow 0.22s ease;
 }
 
@@ -9018,6 +9057,7 @@ a.explore-edit-filters {
 
 .hero-track {
   display: flex;
+  flex: 1;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
@@ -9042,8 +9082,6 @@ a.explore-edit-filters {
 }
 
 .hero-plan-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
   flex: 1;
   width: 100%;
   min-width: 0;
@@ -9202,25 +9240,13 @@ a.explore-edit-filters {
   .hero-controls {
     margin-top: 8px;
   }
-  .hero-plan-card {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-    align-items: stretch;
-  }
 }
 
-/* A phone loses its first screen to the new row, so the photo gives the space
-   back: at 375px wide it is 333 / 2.4, about 28px lower than 333 / 2. */
-@media (max-width: 719px) {
-  .hero-plan-photo {
-    aspect-ratio: 12 / 5;
-  }
-}
-
-/* The explanation line under the headline takes about 28px on a phone, so the
-   photo gives most of it back: at 375px wide it is 333 / 2.8, 20px lower. */
+/* A phone's first screen also has to hold the headline and "Build my quest":
+   at 375px wide the photo is 119px here, and 139px without this. */
 @media (max-width: 600px) {
-  .hero-plan-photo {
-    aspect-ratio: 14 / 5;
+  .hero-plan {
+    --hero-photo: calc((100vw - 42px) * 5 / 14);
   }
 }
 
@@ -10130,11 +10156,16 @@ a.explore-edit-filters {
   }
 }
 
-/* On a short phone the photo gives up some height, so that "Build my quest"
-   and the round button in the bottom bar stay apart. */
-@media (max-width: 600px) and (max-height: 700px) {
-  .hero-plan-photo {
-    aspect-ratio: 18 / 5;
+/* On most phones the photo gets what the rest of the first screen leaves:
+   "More ready-made quests" ends just above the round button in the bottom bar,
+   and the small print after it starts under the bar, not behind the button.
+   The 19vw is the headline, which grows with the width. Taller phones have
+   room for all of it, and one too old to know svh keeps the height above. */
+@supports (height: 100svh) {
+  @media (max-width: 600px) and (max-height: 750px) {
+    .hero-plan {
+      --hero-photo: max(48px, 100svh - max(19vw, 68px) - 488px);
+    }
   }
 }
 

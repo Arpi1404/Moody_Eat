@@ -194,6 +194,24 @@ def test_the_area_sweep_costs_no_search_where_the_area_has_the_place() -> None:
     assert counts["bakery"] == 1
 
 
+def test_a_later_stop_is_not_looked_for_where_it_could_not_be_taken() -> None:
+    """A stop outside the area has to be within 5 km of the one before. The
+    bowling is 8 km off: the search that reached it was paid for, and it could
+    never be on the plan."""
+    city = _colaba(cinema=False)
+    _run(city, Occasion.friends, 3, "20:00")
+
+    assert max(radius for kind, radius in city.searches if kind == "bowling_alley") == 6_000
+
+
+def test_a_first_stop_is_still_looked_for_everywhere() -> None:
+    city = City({"park": [_raw("lake", "Far Lake", "park", lat=FAR)]})
+    quest = _run(city, Occasion.solo, 1, "09:00")
+
+    assert _names(quest) == ["Far Lake"]
+    assert ("park", 10_000) in city.searches
+
+
 def test_the_first_stop_is_a_walk_from_the_spot_before_a_better_known_place_a_ride_away() -> None:
     """Hauz Khas Village opened at Rajinder Da Dhaba, 2 km off: 51,689
     reviews against a village restaurant's few thousand."""
@@ -269,8 +287,8 @@ def test_a_museum_on_a_plan_gets_its_hour() -> None:
 def test_a_long_ride_is_not_called_a_quick_one() -> None:
     place = _item("The Game", "bowling_alley")
 
-    assert "a quick ride" in _why(place, CostEstimate.mid, 2_000.0)
-    far = _why(place, CostEstimate.mid, 8_234.0)
+    assert "a quick ride" in _why(place, CostEstimate.mid, 2_000.0).lower()
+    far = _why(place, CostEstimate.mid, 8_234.0).lower()
     assert "quick" not in far
     assert "a longer ride from the previous stop" in far
 

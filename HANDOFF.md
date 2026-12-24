@@ -1526,6 +1526,16 @@ events unchanged.
       `_held_for_midnight`, `NEW_YEARS_EVE_PLANS`). The bar is filled last,
       and what comes before it is over by 23:45, so a late start can have
       fewer stops than were asked for. Family and solo plans are as usual.
+    - **On the page a long last bar goes by the clock** (`timedIn` in
+      `lib/questBuild.ts`): in a plan we generated, a bar over 45 minutes, or
+      one they are at when the year turns. It ends when it did, whatever is
+      added before it; when something before it is removed, only the countdown
+      gets longer. Moved off the end it takes 45 minutes until it is last
+      again. It is always worked out from the times it was planned with
+      (`time_block_planned`, kept by the page only), so an edit and its
+      opposite change nothing. Every other stop keeps its length, as before.
+      Until this, a bar moved to the front kept its three hours and dinner
+      began at eleven.
     - Only a place's usual weekly hours are known. So every plan for 24, 25,
       31 December and 1 January says to call first, and one that ends before
       midnight says that too (`lib/specialDays.ts`). Never promise more.
@@ -1544,6 +1554,90 @@ events unchanged.
     - Any link can open the planner filled in:
       `/?plan=friends&day=2026-12-31&time=20:00&stops=2` (`lib/planLink.ts`).
       What it filled in is forgotten when the planner is closed.
+42. **Fuller evenings (Dec 2026).** On 23 December the live site gave a
+    friends night that was over at 22:18, a park that was there only to pass
+    the time until dinner, after dark, and a splurge at ₹400 to ₹1,600 a
+    head. The changes are for a start from 17:00 on, or the evening and night
+    parts of the day. An earlier start gives the plan it gave before, stop for
+    stop. Tests: `backend/tests/test_full_evenings.py`.
+    - **Friends stay at their last bar for up to two hours, until 23:30 at
+      the latest**, and never past its closing time (`_held_late`). Of the
+      bars a search found, one that is open that late goes before one that is
+      not, so this costs no search. As on New Year's Eve the bar is filled
+      last, and a stop that makes up the number goes in before it, unless that
+      would make it too late for the bar. It is not held when its hours are
+      unknown, when it is a plain restaurant standing in for a bar, or when a
+      length in hours was asked for. A bar swapped in for it is stayed at as
+      long, or until that one shuts (`_stay_at_bar`, used in `routes.py`).
+    - **"Add a stop" at the end of a plan with a bar in it leaves out what is
+      shut by then** (`_still_open`, used in `routes.py`): at 23:30 that was
+      half of what it offered. A place has to be open for another 30 minutes,
+      and one that shuts before the stay is over comes last. It can leave
+      nothing, and the page then says that none was found nearby. A place
+      looked up by name is found all the same.
+    - **No park once it is dark**, for a date and for a family
+      (`DARK_EVENINGS`, `_openings_after_dark`). It is dark from 20 minutes
+      after sunset. When that would catch more than the last fifth of the
+      usual walk or park, a date begins with a coffee at 18:00, and a family
+      with games under a roof or, with none in the area, with dinner at 19:00.
+      In Delhi that is from late September to early March. The plan says why
+      it starts later than asked (`start_note`). A beach still comes first
+      while there is half an hour of light left and no rain. Sunset is worked
+      out from the day and the place (`_sunset_min`), not looked up. When the
+      forecast fails the place's clock is unknown, and the evening is as it was
+      before. So it is where too little is open to make an evening without the
+      park.
+    - **A splurge dinner is looked for by phrase, whoever it is for**
+      (`_SPLURGE_DINNER_QUERIES`; a date's always was), in place of the search
+      by type: the dear places of an area are not its busiest. A table is a
+      splurge when the middle of its price range is ₹1,300 a head or more
+      (`_is_splurge_table`; "expensive" where only a level is known, "fine
+      dining" where there is no price). A well rated one within 2 km goes
+      first, then one within 3, and one from a recent plan after those. A
+      shuffle draws from all of them. With none, the plan says so in front of
+      its intro, and its title, budget and reasons are not those of a splurge
+      (`_true_cost`).
+    - **No search is wider than a stop may go** (`reach_m`). A later stop has
+      to be within 2 km of the one before, or 5 when the plan would be short,
+      so looking 10 km out for it was paid for and thrown away. This holds at
+      any hour, and changes only what a shuffle has to draw from.
+    - Cost: on saved places an evening takes 9% fewer searches than before.
+      About one plan in 25 takes one more, or a few.
+    - **When a plan is edited, the page takes that long bar by the clock**
+      (`timedIn` in `lib/questBuild.ts`, item 39): it ends when it was planned
+      to, takes 45 minutes once something is moved behind it, and gets the
+      long stay back when it is last again. Kept at its length, a bar moved
+      before dinner put dinner at about 22:00, when much is about to shut.
+    - Still to do: "Swap" and "Add a stop" anywhere else do not look at
+      opening hours, and never did. A solo evening begins in a dark park as
+      before; where nobody serves drinks, the friends' stop for drinks is a
+      second restaurant; and when the time chosen is already past, a plan
+      before 17:00 can say that it starts at the next quarter hour and start
+      later, at lunch.
+    - `backend/.data/full-evenings-2026-12-24/` (outside git, on the owner's
+      Mac) compares two versions of the plan builder on 49,248 requests in a
+      minute, with no paid search.
+43. **The first visit (Dec 2026).** Small things a stranger tripped over.
+    - **The plan at the top of the home page can always still happen**
+      (`heroQuests` in `lib/catalogue.ts`): first those whose start today has
+      not gone by, then the others for tomorrow, and the card says which day.
+      Its photo is the occasion's own picture: Google's first photo of a place
+      can be an advert. So the card makes no photo requests; the row does.
+    - The card is one height whatever is in it: `--hero-photo` plus
+      `--hero-words` in `App.css`. Under 750px high the photo gets what the
+      rest of the first screen leaves, which keeps "More ready-made quests"
+      clear of the round button. Adding a line up there means measuring again.
+    - **Times are exact in the plan and in fives on show.** Never print
+      `time_block_start` or `total_duration_minutes` as they are: use
+      `shownTimes` (`lib/startTime.ts`) and `lengthText` (`lib/catalogue.ts`).
+      A start goes up and an end goes down, so stops cannot overlap. Rounding
+      the plan itself would not last: every swap re-times it, to the minute.
+      `api/quest-og.js` and `scripts/generate-guides.mjs` cannot load
+      TypeScript, so they round by themselves.
+    - **`why_this_place` can be empty.** Show it with `stopLine`
+      (`lib/questBuild.ts`), which also leaves out "Rated 4.4★ by locals" in
+      plans saved or shared before this.
+    - Only the pin in the location box asks for the visitor's location.
 
 ---
 

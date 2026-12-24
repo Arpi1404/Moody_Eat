@@ -5,6 +5,7 @@ import { SheetClose, SheetHandle } from '../components/SheetControls'
 import { costChange, stopPriceLabel } from '../lib/budget'
 import { distanceText, signedDistance } from '../lib/country'
 import { shortAddresses } from '../lib/placeAddress'
+import { stopLine } from '../lib/questBuild'
 import { STOP_KINDS } from '../lib/stopKinds'
 import type { Stop, StopAlternative, StopKind } from '../types/quest'
 
@@ -17,13 +18,14 @@ function formatMinuteDelta(value: number): string {
  * the other, so the badges carry no colour. */
 function AdditionBadges({ option }: { option: StopAlternative }) {
   const price = stopPriceLabel(option)
+  const minutes = option.delta.time_change_minutes
   return (
     <span className="swap-delta-row">
       <span className="swap-delta-badge">
         {distanceText(option.place.distance_meters, option.place)} away
       </span>
       <span className="swap-delta-badge">
-        {formatMinuteDelta(option.delta.time_change_minutes)} longer
+        {minutes === 0 ? 'Same end time' : `${formatMinuteDelta(minutes)} longer`}
       </span>
       {price && <span className="swap-delta-badge">{price}</span>}
     </span>
@@ -378,6 +380,7 @@ export function SwapSheet({
               const active =
                 selected?.place.provider_id === alternative.place.provider_id
               const { rating, user_ratings_total: reviews } = alternative.place
+              const line = typed ? addresses[i] : stopLine(alternative)
               // Our own suggestions never repeat a stop; a search can.
               const already =
                 typed && plannedIds.has(alternative.place.provider_id)
@@ -404,10 +407,8 @@ export function SwapSheet({
                       <span className="swap-alt-name">
                         {alternative.place.name}
                       </span>
-                      <span className="swap-alt-vibe">
-                        {typed ? addresses[i] : alternative.why_this_place}
-                      </span>
-                      {typed && rating != null && (
+                      {line && <span className="swap-alt-vibe">{line}</span>}
+                      {rating != null && (
                         <span className="swap-alt-rating">
                           ★ {rating.toFixed(1)}
                           {reviews != null && ` (${reviews.toLocaleString()})`}
