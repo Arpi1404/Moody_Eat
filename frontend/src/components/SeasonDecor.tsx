@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { useLocation } from 'react-router-dom'
 import { isGiftPath } from '../lib/gift'
 import { activeSeason } from '../lib/season'
+import { isVotePath } from '../lib/vote'
 import '../season.css'
 
 // left (%), size (px), opacity, seconds per fall, delay (s), sway (px), near.
@@ -100,8 +101,10 @@ export function SeasonDecor() {
     }
   }, [pathname])
 
-  // A present is its own page: no sky behind it.
-  if (activeSeason() !== 'christmas' || isGiftPath(pathname)) return null
+  // A present is its own page, and so is a vote: no sky behind them.
+  if (activeSeason() !== 'christmas' || isGiftPath(pathname) || isVotePath(pathname)) {
+    return null
+  }
 
   return (
     <div ref={scene} className="season-scene" aria-hidden="true">

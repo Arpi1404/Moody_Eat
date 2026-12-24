@@ -1473,6 +1473,11 @@ has_name) are the sender; `gift_unwrapped` (surprise), `gift_reply_tapped`,
 `gift_plan_opened` and `gift_make_own_tapped` are whoever got it. A sent one
 is also a `quest_shared` with share_method `gift_whatsapp` or `gift_copy`.
 `nye_for` (occasion; place: page or band; item 39) is a tap on New Year's Eve.
+A group vote (item 44): `vote_ask_tapped` (ready_made), `vote_plan_built`
+(fresh) and `vote_sent` (again, method, plans) are the sender; `vote_opened`
+(closed, votes, maker, voted), `vote_cast` (plan, moved), `vote_named`,
+`vote_plan_opened` (from) and `vote_build_own_tapped` are the group;
+`vote_ended` (votes, ahead) and `vote_result_sent` are the sender again.
 Pre-existing funnel
 events unchanged.
 37. **Search for anything in Swap and Add (Dec 2026).** A box above the kinds
@@ -1638,6 +1643,48 @@ events unchanged.
       (`lib/questBuild.ts`), which also leaves out "Rated 4.4★ by locals" in
       plans saved or shared before this.
     - Only the pin in the location box asks for the visitor's location.
+44. **A group decides (Dec 2026).** "Can't agree? Let them choose" on a plan
+    puts it next to one or two others behind one link, `/v/<code>`. Everyone
+    taps one, and the plan with the most votes wins. Server: `vote_store.py`
+    and `vote_routes.py`. Page: `pages/VotePage.tsx`, `components/vote/`,
+    `hooks/useVote.ts`, `lib/vote.ts`, `lib/voteApi.ts`, `lib/voteStore.ts`,
+    `vote.css`.
+    - **What can go next to a plan:** saved plans, then others this browser
+      has, then "Build another one". A plan with nothing to build from, such
+      as a ready-made one, gets the other ready-made plans of its city
+      instead (`hooks/useCityQuests.ts`).
+    - **Nobody signs in.** Each browser makes up a secret for each vote and
+      sends it in a header. The server keeps a hash of it, as the key of that
+      browser's one ballot. No phone number, address or IP is kept, and the
+      privacy page says so. One person in two browsers is two votes, and
+      private tabs can vote again, up to 40 ballots a vote.
+    - **The code opens the names**, so it goes into no event, and
+      `__moodyeatBeforeSend` in `index.html` takes it out of the addresses
+      Umami gets. Counts and names go to a browser that has voted, to the one
+      that made the vote, and to everyone once it is over.
+    - It closes a day after it was sent, or two hours before the first plan
+      starts if that is sooner. With less than two and a half hours to go it
+      runs for half of what is left, and for a quarter of an hour at least
+      (`closingTime`). Only the browser that made it can end it earlier, on
+      any of the plans. A tie goes to the plan that reached its number first.
+    - **The privacy page promises that a vote is deleted 30 days after it
+      closes.** The code does it when the next vote is made. For it to happen
+      without one, Firestore needs this rule, once:
+      `gcloud firestore fields ttls update expires_at --collection-group=group_votes --enable-ttl`.
+      By hand: `vote_store.delete_vote("<code>")`. The plans in a vote are
+      ordinary shared quests, and stay.
+    - Plans with the same title, as those built one after another have, get a
+      name of their own in the vote: "Dinner at Slate Kitchen" (`forVote`).
+    - What it costs: "Build another one" is an ordinary plan, and only a tap
+      starts it. A card's photo has the same address as on the home page, and
+      our server keeps it for an hour.
+    - An open page asks for the counts every 20 seconds while it is on screen,
+      and stops after a quarter of an hour.
+    - The chat preview asks "Friday: which one?" with the day from our server.
+      It has its own copy of `dayName` (`api/quest-og.js`).
+    - **The server goes live before the site.** Without `/api/vote` the panel
+      says votes aren't open yet. A Vercel preview has no backend, so it
+      cannot show a vote.
 
 ---
 

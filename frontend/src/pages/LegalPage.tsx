@@ -31,11 +31,11 @@ export function PrivacyPage() {
     <LegalShell title="Privacy" updated="December 2026">
       <h2>The short version</h2>
       <p>
-        MoodyEat has no accounts and never asks who you are. Your saved quests
-        and journal live in your browser's local storage on your device. Your
-        journal, photos and notes included, stays in your browser. The one
-        exception is when you tick "Also send this to MoodyEat" while saving a
-        memory: then that memory's rating and note are sent to us (see
+        MoodyEat has no accounts, and you never have to say who you are. Your
+        saved quests and journal live in your browser's local storage on your
+        device. Your journal, photos and notes included, stays in your browser.
+        The one exception is when you tick "Also send this to MoodyEat" while
+        saving a memory: then that memory's rating and note are sent to us (see
         Feedback below). Photos are never sent. A quest is stored on our
         server only when you share it (see Sharing below). A rating you give a
         quest is sent to us (see Feedback below).
@@ -172,6 +172,19 @@ export function PrivacyPage() {
         stored like any shared quest, and anyone who has the link can open it.
       </p>
       <p>
+        When you let a group choose between plans, the plans are stored like
+        any shared quest. With them we keep when the voting ends, which plan
+        each browser picked and when, and a name if the person typed one. To
+        tell one browser from another, each makes up a random code for that
+        vote, and we keep only a scrambled form of it. No phone number,
+        address or IP address is kept with a vote. Whoever started it, and
+        anyone who has voted, can see how many picked each plan and the names.
+        Once it is over, so can everyone with the link. A vote stops working
+        30 days after it closes, and is then deleted, names included. To have
+        one deleted sooner, <a href={CONTACT_MAILTO}>contact us</a> with its
+        link. Your browser remembers its code and the last name you used.
+      </p>
+      <p>
         Changing a quest on your device does not change a link you have already
         sent; sharing again makes a new one. We keep shared quests until they
         are removed. To report one, tap "Report this quest" at the bottom of it.
@@ -239,8 +252,8 @@ export function TermsPage() {
       <h2 id="sharing-rules">What you can share</h2>
       <p>
         Anything you share is public to anyone who has the link. That means a
-        quest's title, notes and intro, the "Made by" name, and what you put
-        on a creator page.
+        quest's title, notes and intro, the "Made by" name, the name you vote
+        with, and what you put on a creator page.
       </p>
       <p>Don't share:</p>
       <ul>
@@ -254,9 +267,10 @@ export function TermsPage() {
         <li>anything that pretends to be someone else, or breaks the law</li>
       </ul>
       <p>
-        We may take down any shared quest or creator page that breaks these
-        rules, without telling you first. To report something, tap "Report this
-        quest" or "Report this page" on it.
+        We may take down any shared quest, vote or creator page that breaks
+        these rules, without telling you first. To report something, tap
+        "Report this quest" or "Report this page" on it. For a vote,{' '}
+        <a href={CONTACT_MAILTO}>send us its link</a>.
       </p>
 
       <h2>Booking links</h2>

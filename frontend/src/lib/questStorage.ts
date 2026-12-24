@@ -27,6 +27,19 @@ export function samePlan(a: Quest, b: Quest): boolean {
   return plan(a) === plan(b)
 }
 
+/** Keep a quest that came by link. Not when this browser has the same plan
+ * already: a group vote sends a plan out under another name when two in it are
+ * called the same, and without a day that has gone by. */
+export function storeSharedQuest(quest: Quest): void {
+  try {
+    const kept = JSON.parse(localStorage.getItem(questKey(quest.id)) ?? 'null') as Quest | null
+    if (kept && samePlan(kept, quest)) return
+  } catch {
+    // A copy that cannot be read is no loss.
+  }
+  localStorage.setItem(questKey(quest.id), JSON.stringify(quest))
+}
+
 export function storeEditedQuest(quest: Quest): void {
   localStorage.setItem(questKey(quest.id), JSON.stringify(quest))
   localStorage.setItem(editedKey(quest.id), '1')

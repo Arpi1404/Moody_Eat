@@ -42,6 +42,7 @@ import {
 import { QuestFeedback } from '../components/QuestFeedback'
 import { GiftPlanStrip } from '../components/gift/GiftStrip'
 import { WrapSheet } from '../components/gift/WrapSheet'
+import { VoteSheet } from '../components/vote/VoteSheet'
 import { ErrorState, LoadingState } from '../components/states'
 import { track } from '../lib/analytics'
 import { backMode, backTarget } from '../lib/backMode'
@@ -65,6 +66,7 @@ import {
   readEditedQuest,
   samePlan,
   storeEditedQuest,
+  storeSharedQuest,
 } from '../lib/questStorage'
 import { shareCardFontEmbedCss } from '../lib/shareFonts'
 import { onPhoneScreen, onTouchScreen } from '../lib/touch'
@@ -352,6 +354,8 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   const shareRun = useRef(0)
   const shareCardRef = useRef<HTMLDivElement | null>(null)
   const gift = useGiftWrap()
+  // "Let them choose": this plan and others, put to their group.
+  const [votingOpen, setVotingOpen] = useState(false)
   const shareButtonRef = useRef<HTMLButtonElement>(null)
   const iosShareImageKeyRef = useRef<string | null>(null)
   const sharePreviewUrlRef = useRef<string | null>(null)
@@ -413,7 +417,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
           // write it over a copy this browser has since changed: offer it.
           const mine = readEditedQuest(nextQuest.id)
           if (!mine) {
-            localStorage.setItem(`quest_${nextQuest.id}`, JSON.stringify(nextQuest))
+            storeSharedQuest(nextQuest)
           } else if (!samePlan(mine, nextQuest)) {
             changedCopy = mine
           }
@@ -591,6 +595,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       shareMenuOpen ||
       changePlanOpen ||
       gift.opened != null ||
+      votingOpen ||
       toast != null ||
       // "Not feeling this one? Swap it" is no way to greet a present. They
       // still show when asked for.
@@ -672,8 +677,9 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   }
 
   const totalEstimateLabel = questPriceLabel(quest)
-  // Not offered on a plan someone else sent.
+  // Neither is offered on a plan someone else sent.
   const canWrap = !shortId && !fromGift && !choosingVersion
+  const canVote = canWrap && quest.occasion !== 'solo' && quest.stops.length > 0
   const barWraps = canWrap && gift.intent
 
   const daysNotice = closedNotice(quest, indiaWeekday())
@@ -1637,6 +1643,20 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
           revealHints={replaying}
         />
 
+        {canVote && (
+          <button
+            type="button"
+            className="vote-ask"
+            aria-haspopup="dialog"
+            onClick={() => {
+              track('vote_ask_tapped', { ready_made: preview })
+              setVotingOpen(true)
+            }}
+          >
+            Can't agree? <b>Let them choose</b>
+          </button>
+        )}
+
         {canWrap && (
           <GiftPlanStrip
             paper={defaultPaper(quest, new Date())}
@@ -1757,6 +1777,19 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
               gift.close()
               showToast(message)
             }}
+          />
+        )}
+
+        {votingOpen && (
+          <VoteSheet
+            quest={{ ...quest, title: title.trim() || quest.title }}
+            request={generationRequest}
+            onClose={() => setVotingOpen(false)}
+            onMade={(code, sent) =>
+              // It takes the panel's step in the history: Back from the vote
+              // is this plan.
+              navigate(`/v/${code}`, { replace: onPanelStep(), state: { sent } })
+            }
           />
         )}
 

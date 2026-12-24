@@ -1,9 +1,10 @@
-// Serves /quest/*, /q/*, /g/*, /gift and /nye to link-preview crawlers (see
-// vercel.json rewrites) with per-quest og tags injected into the static
+// Serves /quest/*, /q/*, /g/*, /v/*, /gift and /nye to link-preview crawlers
+// (see vercel.json rewrites) with per-quest og tags injected into the static
 // index.html. Humans keep hitting the static SPA directly; only bot user agents
 // land here.
 //
-// Pages with fixed words and a picture of their own are in PAGE_PREVIEWS. Two
+// Pages with fixed words and a picture of their own are in PAGE_PREVIEWS. A
+// group vote (/v/<code>) asks its question, with the day from our server. Two
 // quest link generations:
 //   /q/<shortId>  — quest lives in the backend store; fetch it (without
 //                   counting a view) and render title + stop names.
@@ -71,6 +72,56 @@ async function fetchStoredQuestMeta(shortId) {
     return null
   } finally {
     clearTimeout(timer)
+  }
+}
+
+async function fetchVote(code) {
+  try {
+    const res = await fetch(`${API_BASE}/api/vote/${code}?plans=0`, {
+      signal: AbortSignal.timeout(3000),
+    })
+    return res.ok ? await res.json() : null
+  } catch {
+    return null
+  }
+}
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const NAMED_DAYS = {
+  '12-24': 'Christmas Eve',
+  '12-25': 'Christmas Day',
+  '12-31': "New Year's Eve",
+  '01-01': "New Year's Day",
+}
+
+/** "Friday", "New Year's Eve", or "Fri 8 Jan" when it is over six days away.
+ * The same words as dayName in src/lib/vote.ts, which this file cannot load: a
+ * test compares the two. */
+function dayName(iso, now) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso ?? '')) return null
+  const [year, month, date] = iso.split('-').map(Number)
+  const day = new Date(year, month - 1, date)
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const weekday = WEEKDAYS[day.getDay()]
+  return (
+    NAMED_DAYS[iso.slice(5)] ??
+    (Math.abs(Math.round((day - today) / 86_400_000)) <= 6
+      ? weekday
+      : `${weekday.slice(0, 3)} ${date} ${MONTHS[month - 1]}`)
+  )
+}
+
+/** What a chat is told about a vote: the question, and nothing about who voted
+ * or for what. `vote` is null when our server did not answer. */
+export function votePreview(vote, now) {
+  const day = dayName(vote?.day, now)
+  const words = vote?.closed ? "it's decided." : 'which one?'
+  return {
+    title: day ? `${day}: ${words}` : words[0].toUpperCase() + words.slice(1),
+    description: vote?.closed
+      ? 'Tap to see the plan.'
+      : 'Tap the one you want. No sign-up, no app.',
   }
 }
 
@@ -205,13 +256,19 @@ export default async function handler(req, res) {
     return
   }
 
-  // Every other page served from here is a quest preview.
+  // Every other page served from here is a quest preview, or a vote's.
   html = addNoindex(html)
   res.setHeader('X-Robots-Tag', 'noindex')
-  const isShortLink = url.pathname.startsWith('/q/')
+  const isShortLink = /^\/[qv]\//.test(url.pathname)
 
   const shortLinkMatch = url.pathname.match(/^\/q\/([a-z0-9]{4,16})$/)
-  if (shortLinkMatch) {
+  if (url.pathname.startsWith('/v/')) {
+    const code = /^\/v\/([a-z0-9]{4,16})\/?$/.exec(url.pathname)?.[1]
+    html = injectPageTags(html, votePreview(code ? await fetchVote(code) : null, new Date()), {
+      url: origin + url.pathname,
+      image: `${origin}/og-vote.jpg`,
+    })
+  } else if (shortLinkMatch) {
     const meta = await fetchStoredQuestMeta(shortLinkMatch[1])
     if (meta) {
       html = injectQuestTags(html, {
@@ -236,7 +293,7 @@ export default async function handler(req, res) {
   res.statusCode = 200
   res.setHeader('Content-Type', 'text/html; charset=utf-8')
   // Shared links are cached for minutes, not a day: a quest that has been
-  // taken down must not keep its preview.
+  // taken down must not keep its preview, nor a vote that is over its question.
   res.setHeader(
     'Cache-Control',
     `public, max-age=0, s-maxage=${isShortLink ? 300 : 86400}`,

@@ -10,6 +10,7 @@ from creator_routes import router as creator_router
 from feedback_routes import router as feedback_router
 from rate_limit import NearbyPlacesRateLimitMiddleware
 from routes import router as quest_router
+from vote_routes import router as vote_router
 
 # Uvicorn only configures its own loggers; without this, the app's telemetry
 # (places_filter, quest_candidate_viability, quest_price_profile) is dropped.
@@ -118,6 +119,7 @@ app.add_middleware(
 app.include_router(quest_router)
 app.include_router(creator_router)
 app.include_router(feedback_router)
+app.include_router(vote_router)
 
 
 @app.get("/")

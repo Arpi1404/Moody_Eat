@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test, { afterEach } from 'node:test'
-import handler from '../api/quest-og.js'
+import handler, { votePreview } from '../api/quest-og.js'
+import { loadSource } from './loadSource.mjs'
 
 const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
 const realFetch = globalThis.fetch
@@ -11,19 +12,22 @@ afterEach(() => {
   globalThis.fetch = realFetch
 })
 
-async function preview(path) {
+const QUEST = {
+  title: 'Dinner at Olive',
+  occasion: 'date',
+  total_duration_minutes: 133,
+  stops: [{ place: { name: 'Olive Bistro' } }],
+}
+
+/** `answer`: what our server says, a Response of its own, or an Error for no
+ * answer at all. */
+async function preview(path, answer = QUEST) {
   const asked = []
   globalThis.fetch = async (url) => {
     asked.push(String(url))
     if (String(url).endsWith('/index.html')) return new Response(page)
-    return new Response(
-      JSON.stringify({
-        title: 'Dinner at Olive',
-        occasion: 'date',
-        total_duration_minutes: 133,
-        stops: [{ place: { name: 'Olive Bistro' } }],
-      }),
-    )
+    if (answer instanceof Error) throw answer
+    return answer instanceof Response ? answer : new Response(JSON.stringify(answer))
   }
   const headers = {}
   let body = ''
@@ -91,4 +95,76 @@ test('a shared quest still shows its title and stops', async () => {
   assert.match(meta(body, 'og:description'), / · 2h 10m /)
   assert.equal(headers['X-Robots-Tag'], 'noindex')
   assert.doesNotMatch(body, /og-gift|og-nye/)
+})
+
+// What the server says to somebody who has not voted, and once it is over.
+const VOTE = { day: '2099-12-31', closed: false, votes: 3, results: null }
+const OVER = { ...VOTE, closed: true, winner: 0, results: [{ votes: 3, names: ['Meera'] }] }
+
+test("a vote's preview asks the question and gives no names", async () => {
+  for (const path of ['/v/abcd2345', '/v/abcd2345/']) {
+    const { asked, headers, body, status } = await preview(path, VOTE)
+    assert.equal(status, 200)
+    assert.equal(asked.length, 2)
+    assert.match(asked[1], /\/api\/vote\/abcd2345\?plans=0$/)
+    assert.match(body, /<title>New Year&#39;s Eve: which one\?<\/title>/)
+    assert.equal(meta(body, 'og:title'), 'New Year&#39;s Eve: which one?')
+    assert.equal(meta(body, 'og:description'), 'Tap the one you want. No sign-up, no app.')
+    assert.equal(meta(body, 'og:image'), 'https://site.test/og-vote.jpg')
+    assert.equal(meta(body, 'twitter:image'), 'https://site.test/og-vote.jpg')
+    assert.equal(headers['X-Robots-Tag'], 'noindex')
+    assert.match(body, /<meta name="robots" content="noindex" \/>/)
+    // Minutes: it must stop asking soon after the vote is over.
+    assert.match(headers['Cache-Control'], /s-maxage=300$/)
+  }
+})
+
+test('a vote that is over says so, and still gives no names', async () => {
+  const { body } = await preview('/v/abcd2345', OVER)
+  assert.equal(meta(body, 'og:title'), 'New Year&#39;s Eve: it&#39;s decided.')
+  assert.equal(meta(body, 'og:description'), 'Tap to see the plan.')
+  assert.doesNotMatch(body, /Meera/)
+})
+
+test('a vote is asked about without its day when our server cannot tell', async () => {
+  const gone = new Response('{"detail":{"code":"vote_not_found"}}', { status: 404 })
+  for (const answer of [{ ...VOTE, day: null }, gone, new Error('no answer'), new Response('<h1>')]) {
+    const { body, status } = await preview('/v/abcd2345', answer)
+    assert.equal(status, 200)
+    assert.equal(meta(body, 'og:title'), 'Which one?')
+  }
+  // Not a code: nothing of it goes into a question to our server.
+  for (const path of ['/v/', '/v/..%2Fquest', '/v/abcd2345/ballot']) {
+    const { asked, body } = await preview(path, VOTE)
+    assert.deepEqual(asked, ['https://site.test/index.html'], path)
+    assert.equal(meta(body, 'og:title'), 'Which one?')
+  }
+})
+
+test('the preview names a day as the page does', async () => {
+  const { voteQuestion } = await loadSource('lib/vote.ts')
+  for (const now of [new Date(2026, 11, 20, 9), new Date(2027, 1, 27, 23, 59)]) {
+    for (let ahead = -20; ahead < 380; ahead += 1) {
+      const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ahead)
+      const iso = [day.getFullYear(), day.getMonth() + 1, day.getDate()]
+        .map((part) => String(part).padStart(2, '0'))
+        .join('-')
+      assert.equal(votePreview({ day: iso }, now).title, voteQuestion(iso, now))
+    }
+  }
+  assert.equal(votePreview({ day: 'soon' }, new Date()).title, 'Which one?')
+})
+
+test('every kind of shared link is kept out of search, and shown to chats', () => {
+  const { headers, rewrites } = JSON.parse(
+    readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'),
+  )
+  for (const source of ['/q/:path*', '/quest/:path*', '/g/:path*', '/v/:path*']) {
+    assert.deepEqual(headers.find((rule) => rule.source === source)?.headers, [
+      { key: 'X-Robots-Tag', value: 'noindex' },
+    ])
+    const rule = rewrites.find((rewrite) => rewrite.source === source)
+    assert.equal(rule?.destination, '/api/quest-og')
+    assert.match('WhatsApp/2.24.1 A', new RegExp(rule.has[0].value.replace('(?i)', ''), 'i'))
+  }
 })

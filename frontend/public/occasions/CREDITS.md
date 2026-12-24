@@ -15,5 +15,8 @@ Each file is the original resized to 640 px wide and saved as WebP
 | `solo.webp` | [freestocks](https://unsplash.com/@freestocks) | https://unsplash.com/photos/open-book-beside-white-ceramic-teacup-on-saucer-OfaDD5o8hpk |
 | `family.webp` | [Ben Koorengevel](https://unsplash.com/@benkoorengevel) | https://unsplash.com/photos/a-table-full-of-food-CBCOGvb6-Lg |
 
+`date`, `family` and `friends` are also in `../og-vote.jpg`, the picture a chat
+shows for a group vote.
+
 To swap one, replace the file (keep the name) or change `photo` in
 `src/lib/occasions.ts`, and update this table.

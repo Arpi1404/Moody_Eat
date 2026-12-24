@@ -1,0 +1,586 @@
+/* A group vote: the page the link opens (pages/VotePage.tsx) and the panels
+   its maker uses (components/vote). */
+
+.vote {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 480px;
+  min-height: 100vh;
+  min-height: 100svh;
+  margin: 0 auto;
+  padding: 14px 16px max(16px, env(safe-area-inset-bottom));
+  color: var(--text);
+  font-size: 15px;
+  line-height: 22px;
+  letter-spacing: 0;
+  text-align: left;
+}
+
+.vote p,
+.vote ul,
+.vote ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vote-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.vote-logo {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: -11px;
+  padding: 11px;
+  color: var(--text-h);
+  font: 600 16px/22px var(--display);
+  letter-spacing: -0.012em;
+  text-decoration: none;
+}
+.vote-logo svg { width: 22px; height: 22px; }
+.vote-logo span span { color: var(--accent); }
+
+.vote-title {
+  margin: 12px 0 2px;
+  color: var(--text-h);
+  font: 600 28px/1.14 var(--display);
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+}
+
+.vote .vote-under { margin-bottom: 14px; }
+
+.vote-problem { color: var(--accent-ink); font-weight: 600; }
+
+/* A tap target taller than the words, with no room taken for it. */
+.vote-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: -12px 0;
+  padding: 12px 0;
+  border: 0;
+  background: none;
+  color: var(--accent-ink);
+  font: 600 14px/20px var(--sans);
+  letter-spacing: 0;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.vote-link--inline {
+  display: inline;
+  margin: -11px -6px;
+  padding: 11px 6px;
+  font-size: inherit;
+  line-height: inherit;
+  text-decoration: underline;
+  text-decoration-color: rgba(199, 82, 42, 0.45);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.vote-arrow { flex: none; width: 14px; height: 14px; }
+
+.vote-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin: 4px 0 14px;
+}
+.vote-name input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text-h);
+  font: 400 16px/22px var(--sans);
+}
+.vote-name input:focus {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent-border);
+}
+.vote-name .vote-link { margin-inline: -7px; padding-inline: 7px; font-size: 15px; }
+.vote-name .vote-problem { flex-basis: 100%; }
+
+/* ── The plans ────────────────────────────────────────────────────────────── */
+
+/* The cards share the screen between them, up to a height that still looks
+   like a card on a tall phone. */
+.vote-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: min-content;
+  max-height: calc(var(--plans, 3) * 200px - 10px);
+}
+
+.vote-card {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-height: min-content;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-card);
+}
+.vote-card[data-mine='true'] {
+  box-shadow: 0 0 0 2px var(--accent), 0 6px 18px rgba(199, 82, 42, 0.16);
+}
+.vote-card--gone {
+  flex: none;
+  padding: 16px;
+  box-shadow: 0 0 0 1px var(--border);
+}
+.vote-card--waiting { min-height: 150px; }
+
+.vote-photo {
+  position: relative;
+  flex: none;
+  width: 36%;
+  background: var(--border);
+}
+.vote-photo::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 64px;
+  background: linear-gradient(rgba(18, 10, 4, 0.34), transparent);
+}
+.vote-card--waiting .vote-photo::after { content: none; }
+
+.vote-ring {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: rgba(18, 10, 4, 0.24);
+  color: #fff;
+}
+.vote-ring svg { width: 15px; height: 15px; visibility: hidden; }
+.vote-ring[data-on='true'] { background: var(--accent); }
+.vote-ring[data-on='true'] svg { visibility: visible; }
+.vote-photo .vote-ring { position: absolute; z-index: 1; top: 11px; left: 11px; }
+
+.vote-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 11px 14px 0;
+}
+
+.vote-name-of {
+  margin: 0;
+  color: var(--text-h);
+  font: 600 17px/1.2 var(--display);
+  letter-spacing: -0.012em;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+/* Neither the time nor the price breaks in two. A dot stands before each, and
+   the one that starts a line is cut off, so a price that drops to a line of its
+   own leaves no dot behind. */
+.vote-facts {
+  --dot: 0.86em;
+
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: calc(-1 * var(--dot));
+  color: var(--text-h);
+  font-weight: 600;
+  clip-path: inset(0 0 0 var(--dot));
+}
+.vote-facts span { white-space: nowrap; }
+.vote-facts span::before {
+  content: '·';
+  display: inline-block;
+  width: var(--dot);
+  text-align: center;
+}
+.vote .vote-facts {
+  margin: 3px 0 6px calc(-1 * var(--dot));
+  font-size: 13.5px;
+  line-height: 18px;
+}
+
+.vote-stops { font-size: 13.5px; line-height: 20px; }
+.vote-stops li { display: flex; align-items: center; gap: 8px; }
+.vote-stops b {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent-bg);
+  color: var(--accent-ink);
+  font: 700 10px/16px var(--sans);
+  text-align: center;
+}
+.vote-stops span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vote .vote-body .vote-stops { margin-bottom: 8px; }
+
+.vote-pick {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.vote-pick:focus-visible { outline: 3px solid var(--accent); outline-offset: -5px; }
+
+.vote-foot {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  margin-top: auto;
+  border-top: 1px solid var(--border);
+  font-size: 13.5px;
+}
+.vote-share {
+  position: absolute;
+  top: -2px;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  border-radius: 3px;
+  background: #d9cbb9;
+  transform-origin: left;
+}
+[data-mine='true'] .vote-share { background: var(--accent); }
+
+.vote-number { color: var(--text-h); font: 600 19px/1 var(--display); }
+.vote-none { color: #7d7063; }
+
+.vote-see {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 44px;
+  margin: -6px -14px 0 auto;
+  padding: 6px 14px 0 18px;
+  color: var(--accent-ink);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.vote-faces { display: flex; flex: none; }
+.vote-faces i {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  margin-left: -6px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--vote-behind, var(--surface));
+  font: 600 11.5px/26px var(--sans);
+  text-align: center;
+}
+.vote-faces i:first-child { margin-left: 0; }
+.vote-faces i + i { padding-left: 4px; }
+.vote-faces [data-tone='you'] { background: var(--accent); color: #fff; font-size: 10px; }
+.vote-faces [data-tone='0'] { background: #e9dfd3; color: #5a4a3a; }
+.vote-faces [data-tone='1'] { background: #f6ddd2; color: #8f3516; }
+.vote-faces [data-tone='2'] { background: #e1e9da; color: #43572f; }
+.vote-faces [data-tone='3'] { background: #f8e6c1; color: #73500e; }
+
+.vote-end {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding-top: 12px;
+  line-height: 20px;
+}
+
+/* Google's rules for these two words: see .loc-suggest-credit in App.css. */
+.vote-credit {
+  margin-left: auto;
+  color: #5e5e5e;
+  font: 400 12px/20px Roboto, var(--sans), sans-serif;
+  white-space: nowrap;
+}
+
+/* ── The winner ───────────────────────────────────────────────────────────── */
+
+.vote .vote-who {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 5px 0 14px;
+  line-height: 26px;
+  --vote-behind: var(--bg);
+}
+
+.vote-won {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  max-height: 620px;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border), 0 10px 24px -6px rgba(31, 26, 20, 0.12);
+}
+.vote-won-photo { position: relative; flex: 1; min-height: 150px; background: var(--border); }
+.vote-won-body { padding: 15px 16px 16px; }
+.vote-won h2 {
+  margin: 0;
+  color: var(--text-h);
+  font: 600 22px/1.16 var(--display);
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.vote .vote-won p { margin-top: 4px; font-size: 14px; }
+.vote .vote-won .vote-stops { margin-top: 10px; font-size: 15px; line-height: 27px; }
+.vote-won .vote-stops li { gap: 9px; }
+.vote-won .vote-stops b { width: 18px; height: 18px; font-size: 10.5px; line-height: 18px; }
+.vote-won .vote-stops span { color: var(--text-h); }
+.vote-won em { flex: none; margin-left: auto; padding-left: 8px; font-size: 14px; font-style: normal; }
+
+.vote-go {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 50px;
+  margin-top: 13px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font: 600 16px/22px var(--sans);
+  letter-spacing: 0;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.vote-other {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-top: 7px;
+  padding: 3px 0;
+  color: var(--text);
+  line-height: 20px;
+  text-decoration: none;
+}
+.vote-other i {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--border);
+}
+.vote-other span {
+  flex: 1;
+  overflow: hidden;
+  color: var(--text-h);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vote-empty { max-width: 360px; margin: auto 0; padding-bottom: 12vh; }
+
+/* ── The maker's panels ───────────────────────────────────────────────────── */
+
+/* Over the plan page's bar, as the present's panel is (.wrap in gift.css). */
+.vote-overlay { z-index: 1090; }
+.sheet.vote-panel {
+  z-index: 1100;
+  /* What is scrolled to never ends up behind the foot. */
+  scroll-padding-bottom: 180px;
+  text-align: left;
+  letter-spacing: 0;
+}
+.vote-panel:focus { outline: none; }
+
+.vote-panel-title {
+  margin: 0 48px 4px 0;
+  color: var(--text-h);
+  font: 600 24px/1.16 var(--display);
+  letter-spacing: -0.018em;
+}
+.vote-panel-text { margin: 0 0 16px; font-size: 15px; line-height: 22px; text-wrap: balance; }
+
+/* The room under the last one is where the panel fades out above its foot. */
+.vote-options { display: flex; flex-direction: column; gap: 10px; padding-bottom: 18px; }
+
+.vote-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 60px;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text);
+  font: 400 13.5px/19px var(--sans);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.vote-option[data-on='true'] { box-shadow: inset 0 0 0 2px var(--accent); }
+.vote-option:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.vote-option-words { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
+.vote-option-title {
+  color: var(--text-h);
+  font: 600 16px/1.22 var(--display);
+  letter-spacing: -0.012em;
+  overflow-wrap: anywhere;
+}
+.vote-option-stops { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vote-option[data-off='true'] { opacity: 0.5; cursor: default; }
+.vote-option:disabled { cursor: progress; }
+.vote-option .vote-ring { border-color: #cfc1ae; background: none; }
+.vote-option .vote-ring[data-on='true'] { border-color: var(--accent); background: var(--accent); }
+
+/* Not a plan yet: a dashed place for one. */
+.vote-option--new { box-shadow: none; border: 1.5px dashed #d2c2ad; background: var(--bg); }
+.vote-plus {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  color: var(--accent);
+}
+.vote-plus::before,
+.vote-plus::after {
+  content: '';
+  position: absolute;
+  inset: 13px 5px;
+  border-radius: 1px;
+  background: currentColor;
+}
+.vote-plus::after { transform: rotate(90deg); }
+.vote-plus[data-busy='true']::before { content: none; }
+.vote-plus[data-busy='true']::after {
+  inset: 3px;
+  border: 2.5px solid var(--accent-border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  background: none;
+  animation: vote-turn 0.8s linear infinite;
+}
+@keyframes vote-turn {
+  to { transform: rotate(450deg); }
+}
+
+.vote-more {
+  align-self: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: var(--accent-ink);
+  font: 600 14px/20px var(--sans);
+  cursor: pointer;
+}
+
+.vote-hint { margin: 0; font-size: 13.5px; line-height: 19px; text-align: center; text-wrap: balance; }
+.vote-panel .sheet-error { color: var(--accent-ink); font-size: 13.5px; line-height: 19px; }
+.vote-send { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+.vote-copy {
+  min-height: 52px;
+  padding: 0 20px;
+  border: 1.5px solid #dccdb9;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-h);
+  font: 600 16px/22px var(--sans);
+  cursor: pointer;
+}
+.vote-copy:disabled { opacity: 0.55; cursor: default; }
+.vote-find { text-decoration: none; }
+.vote-panel .vote-rules { margin: 0; }
+
+/* On a plan: one line under its stops. */
+.vote-ask {
+  display: block;
+  width: 100%;
+  margin: 14px 0 0;
+  padding: 12px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: 400 15px/22px var(--sans);
+  text-align: center;
+  cursor: pointer;
+}
+.vote-ask b {
+  color: var(--accent-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: rgba(199, 82, 42, 0.45);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+/* ── Small phones, movement, a mouse, a wide screen ───────────────────────── */
+
+@media (max-width: 380px) {
+  /* "New Year's Day: which one?" on one line. */
+  .vote-title { font-size: 25px; }
+  .vote-photo { width: 33%; }
+  .vote .vote-facts { font-size: 13px; }
+  .vote-send { gap: 8px; }
+  .vote-send .sheet-submit,
+  .vote-copy { font-size: 15px; white-space: nowrap; }
+  .vote-copy { padding: 0 14px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vote-card { transition: box-shadow 0.18s ease, transform 0.18s ease; }
+  .vote-card:has(.vote-pick:active) { transform: scale(0.985); }
+  .vote-ring { transition: background 0.18s ease, border-color 0.18s ease; }
+  .vote-share { transition: transform 0.45s cubic-bezier(0.32, 0.72, 0, 1); }
+}
+
+@media (hover: hover) {
+  .vote-card[data-mine='false']:has(.vote-pick:hover) {
+    box-shadow: 0 0 0 1px #d5c6b3, var(--shadow-hover);
+  }
+  .vote-go:hover { background: #b04722; }
+  .vote-see:hover,
+  .vote-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+}
+
+@media (min-width: 700px) {
+  .vote { max-width: 560px; padding-top: 28px; }
+  .vote-title { margin-top: 28px; font-size: 34px; }
+  .vote-won { max-height: 640px; }
+}

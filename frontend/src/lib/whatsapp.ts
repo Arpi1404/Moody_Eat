@@ -26,6 +26,8 @@ export interface WhatsAppTap {
    * browser stays where it is. */
   ownWindow: boolean
   send: (text: string) => void
+  /** There is no message after all: takes away the window that waited for it. */
+  cancel: () => void
 }
 
 /** Call this inside the tap, and `send` once the message is ready. */
@@ -43,5 +45,6 @@ export function whatsAppFromTap(): WhatsAppTap {
       if (popup) popup.location.href = url
       else window.location.assign(url)
     },
+    cancel: () => popup?.close(),
   }
 }

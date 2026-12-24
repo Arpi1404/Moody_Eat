@@ -33,6 +33,10 @@
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
     },
     {
+      "source": "/v/:path*",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    },
+    {
       "source": "/by/:path*",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
     },
@@ -69,6 +73,17 @@
     },
     {
       "source": "/g/:path*",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(?i).*(bot|crawler|spider|preview|whatsapp|facebookexternalhit|twitterbot|telegram|slack|discord|linkedin|skype|embed).*"
+        }
+      ],
+      "destination": "/api/quest-og"
+    },
+    {
+      "source": "/v/:path*",
       "has": [
         {
           "type": "header",

@@ -619,3 +619,6 @@ export function HeroPlan({
     </section>
   )
 }
+
+// The cards of a group vote show the same photo (pages/VotePage.tsx).
+export { QuestPhoto }
