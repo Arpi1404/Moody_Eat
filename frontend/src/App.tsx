@@ -63,8 +63,8 @@ const HIDE_FOOTER_PREFIXES = ['/landing', '/nye', '/quest/', '/q/', '/v/', '/dev
 // or a state-only change stays where it is. Back and Forward (POP) are left to
 // the browser and to the home page's own restore. Rendered before everything
 // else so its layout effect runs before any page's own. One quest page
-// becoming another (shuffle, change plan, own version) is the page redrawing
-// itself in place, so it keeps its scroll position.
+// becoming another is the page redrawing itself in place, so it keeps its
+// scroll position (a new plan goes to the top by itself: openPlan there).
 function ScrollToTop() {
   const { key, pathname } = useLocation()
   const navigationType = useNavigationType()

@@ -7,8 +7,10 @@ import type { QuestGenerationRequest } from '../types/quest'
 import type { OccasionKey } from './occasions'
 import {
   DAY_PART_START,
+  LATEST_START_MIN,
   MAX_STOPS,
   PLAN_AHEAD_DAYS,
+  START_STEP_MIN,
   type DayPart,
   type Start,
   isoDay,
@@ -16,6 +18,8 @@ import {
   maxStopsFor,
   spokenDayPart,
   startForDayPart,
+  toHhmm,
+  toMinutes,
 } from './startTime'
 
 export const BUDGET_OPTIONS = [
@@ -216,6 +220,43 @@ export function changedFields(
     changed.push('stops')
   }
   return changed
+}
+
+const ONE_CHEAPER: Partial<Record<Budget, Budget>> = { splurge: 'mid', mid: 'cheap' }
+
+/** "Cheaper", in one tap: the same plan a budget lower, or null when it is the
+ * cheapest already. Counted from what the plan came out as: asked for a splurge
+ * where there is none, the planner makes it a mid one. */
+export function cheaperFields(
+  now: Date,
+  request: QuestGenerationRequest,
+  cameOutAs: Budget,
+): PlanFields | null {
+  const budget = ONE_CHEAPER[cameOutAs]
+  if (!budget) return null
+  return resolvePlan(now, { ...choiceFromRequest(now, request), budget }).fields
+}
+
+/** "Later start", in one tap: the same plan an hour after the first stop of
+ * this one, or null when that is past the last start of the day. */
+export function laterFields(
+  now: Date,
+  request: QuestGenerationRequest,
+  firstStart: string,
+): PlanFields | null {
+  const wanted =
+    Math.ceil((toMinutes(firstStart) + 60) / START_STEP_MIN) * START_STEP_MIN
+  if (!(wanted <= LATEST_START_MIN)) return null
+  const choice = choiceFromRequest(now, request)
+  const { fields } = resolvePlan(now, {
+    ...choice,
+    start: { offset: choice.start.offset, time: toHhmm(wanted) },
+  })
+  // With today over, the next start is tomorrow's. That is another day out.
+  return fields.start_date === (request.start_date ?? isoDay(now, 0)) &&
+    toMinutes(fields.start_time) >= wanted
+    ? fields
+    : null
 }
 
 /** The note for a plan that came back with fewer stops than were asked for.

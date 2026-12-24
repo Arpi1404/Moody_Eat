@@ -48,6 +48,11 @@ export function timeLabel(hhmm: string): string {
   return m === 0 ? `${h12} ${suffix}` : `${h12}:${String(m).padStart(2, '0')} ${suffix}`
 }
 
+/** "19:30" → "7:30pm": as the plan page writes a time. */
+export function clockText(hhmm: string): string {
+  return timeLabel(hhmm).replace(' ', '')
+}
+
 /** When a stop starts and ends, as it is shown to a visitor: in fives.
  *
  * The plan itself keeps its exact minutes. Walks and opening hours were worked

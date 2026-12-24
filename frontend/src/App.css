@@ -2642,20 +2642,6 @@ a.explore-edit-filters {
   animation: coach-fade 0.28s ease both;
 }
 
-/* To the left of the control, arrow pointing right at it. The two sit in a
-   flex row, so on a narrow card the bubble gives up width and wraps its text
-   instead of running off the side. */
-.coach--left {
-  position: relative;
-  flex: 0 1 auto;
-  min-width: 0;
-}
-
-.coach--left .coach-arrow {
-  top: var(--coach-arrow, 15px);
-  right: -4px;
-}
-
 /* Under the control, lined up with its left edge. */
 .coach--below-start {
   top: calc(100% + 12px);
@@ -2664,35 +2650,19 @@ a.explore-edit-filters {
 
 .coach--below-start .coach-arrow {
   top: -4px;
-  left: var(--coach-arrow, 17px);
+  left: 17px;
 }
 
-/* Centred under or over the control; --coach-shift keeps it on screen. */
-.coach--below,
+/* Centred over the control; --coach-shift keeps it on screen. */
 .coach--above {
+  bottom: calc(100% + 12px);
   left: 50%;
   transform: translateX(calc(-50% + var(--coach-shift)));
 }
 
-.coach--below {
-  top: calc(100% + 12px);
-}
-
-.coach--above {
-  bottom: calc(100% + 12px);
-}
-
-.coach--below .coach-arrow,
-.coach--above .coach-arrow {
-  left: calc(50% - 5px - var(--coach-shift));
-}
-
-.coach--below .coach-arrow {
-  top: -4px;
-}
-
 .coach--above .coach-arrow {
   bottom: -4px;
+  left: calc(50% - 5px - var(--coach-shift));
 }
 
 @keyframes coach-in {
@@ -3733,10 +3703,34 @@ a.explore-edit-filters {
   .dumpling-cheer {
     animation: dumpling-cheer 0.8s ease-in-out infinite;
   }
+
+  /* On a plan people are reading: one hop, two blinks, then it keeps still. */
+  .plan-card .dumpling {
+    transform-origin: 50% 94%;
+    animation: dumpling-arrive 0.7s 0.15s;
+  }
+
+  .dumpling--rest .dumpling-lids {
+    animation-iteration-count: 2;
+  }
+
+  .dumpling--rest .dumpling-heart,
+  .dumpling--rest .dumpling-cheer {
+    animation: none;
+  }
 }
 
 @keyframes dumpling-in {
   from { opacity: 0; transform: translateY(18px) scale(0.82); }
+}
+
+/* It is there already when a new plan takes the place of the last one, so it
+   does not fade in: one small hop. */
+@keyframes dumpling-arrive {
+  0%, 100% { transform: scale(1, 1); }
+  22%      { transform: scale(1.06, 0.92); animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1); }
+  55%      { transform: translateY(-6px) scale(0.98, 1.03); animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.3); }
+  82%      { transform: scale(1.04, 0.95); }
 }
 
 @keyframes plan-wait-in {
@@ -4022,32 +4016,6 @@ a.explore-edit-filters {
   background: rgba(199, 82, 42, 0.18);
 }
 
-.qp-shuffle-anchor {
-  position: relative;
-  display: inline-flex;
-}
-
-.qp-chip--shuffle {
-  cursor: pointer;
-  font-weight: 600;
-  font-family: inherit;
-  border-color: rgba(199, 82, 42, 0.4);
-  color: var(--accent-ink);
-  background: transparent;
-  transition: background 0.15s ease;
-}
-
-@media (hover: hover) {
-  .qp-chip--shuffle:hover:not(:disabled) {
-    background: rgba(199, 82, 42, 0.1);
-  }
-}
-
-.qp-chip--shuffle:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
 /* Plan feedback: five faces, then an optional message */
 
 .qp-rate {
@@ -4319,52 +4287,6 @@ a.explore-edit-filters {
     0 0 0 2px rgba(255, 255, 255, 0.15);
 }
 
-/* "What can I do here?": a quiet link above the stops that replays the hints.
-   Pulled up into the gap under the map. */
-
-.qp-help {
-  display: flex;
-  justify-content: flex-end;
-  margin: -18px 0 6px;
-}
-
-.qp-help-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 36px;
-  padding: 0 2px;
-  border: 0;
-  background: none;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-  cursor: pointer;
-}
-
-.qp-help-link:focus-visible {
-  color: var(--accent);
-}
-
-@media (hover: hover) {
-  .qp-help-link:hover {
-    color: var(--accent);
-  }
-}
-
-.qp-help-icon {
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 999px;
-  border: 1.5px solid currentColor;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
-}
-
 /* Stop list */
 
 .qp-stops {
@@ -4607,8 +4529,6 @@ a.explore-edit-filters {
 /* Reorder (move up/down) buttons — stacked under the swap button */
 
 .qp-stop-move {
-  /* Arrow of its coach mark: between the two 32px buttons. */
-  --coach-arrow: 30px;
   top: 60px;
 }
 
@@ -9346,9 +9266,11 @@ a.explore-edit-filters {
   border-radius: 999px;
 }
 
-/* The notes under the intro now start from its bottom margin. */
+/* The notes under the intro or the card start from its bottom margin. */
 .qp-intro + .qp-closed-note,
 .qp-intro + .qp-soft-note,
+.plan-card + .qp-closed-note,
+.plan-card + .qp-soft-note,
 .qp-closed-note + .qp-soft-note {
   margin-top: -6px;
 }
@@ -9363,12 +9285,107 @@ a.explore-edit-filters {
   margin-bottom: 16px;
 }
 
-.qp-help {
-  margin: -10px 0 2px;
+/* What the dumpling says about the plan, and a button for each way to have it
+   different (PlanCard). */
+
+.plan-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px 16px;
+  margin-bottom: 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  text-align: left;
 }
 
-.qp-help-link {
-  min-height: 32px;
+.plan-card .dumpling {
+  height: 70px;
+}
+
+.plan-card .dumpling--family {
+  height: 56px;
+}
+
+.plan-card--choices .dumpling {
+  grid-row: span 2;
+}
+
+.plan-card-words {
+  display: grid;
+  align-items: center;
+}
+
+.plan-card-line,
+.plan-card-working {
+  grid-area: 1 / 1;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.plan-card-line strong,
+.plan-card-working {
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.plan-card--working .plan-card-line {
+  visibility: hidden;
+}
+
+.plan-card-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.plan-card-choice {
+  position: relative;
+  height: 36px;
+  padding: 0 15px;
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+  background: var(--accent-bg);
+  color: var(--accent-ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color 0.14s ease,
+    background 0.14s ease,
+    opacity 0.14s ease;
+}
+
+.plan-card-choice:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .plan-card-choice:not([aria-disabled='true']):hover {
+    border-color: var(--accent);
+    background: rgba(199, 82, 42, 0.14);
+  }
+}
+
+.plan-card-choice[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.plan-card-choice--on[aria-disabled='true'] {
+  border-color: var(--accent);
+  opacity: 1;
 }
 
 .qp-stop-when {
@@ -9419,6 +9436,8 @@ a.explore-edit-filters {
 
   .qp-intro + .qp-closed-note,
   .qp-intro + .qp-soft-note,
+  .plan-card + .qp-closed-note,
+  .plan-card + .qp-soft-note,
   .qp-closed-note + .qp-soft-note {
     margin-top: -2px;
   }
@@ -9428,8 +9447,31 @@ a.explore-edit-filters {
     margin-bottom: 10px;
   }
 
-  .qp-help {
-    margin: -6px 0 0;
+  .plan-card {
+    gap: 10px 12px;
+    margin-bottom: 12px;
+    padding: 12px;
+  }
+
+  .plan-card .dumpling {
+    height: 58px;
+  }
+
+  .plan-card .dumpling--family {
+    height: 46px;
+  }
+
+  /* The buttons get the whole width: four of them fit on one line. */
+  .plan-card--choices .dumpling {
+    grid-row: auto;
+  }
+
+  .plan-card-choices {
+    grid-column: 1 / -1;
+  }
+
+  .plan-card-choice {
+    padding-inline: clamp(9px, 12.5vw - 36px, 15px);
   }
 
   .qp-create-banner {
@@ -9824,11 +9866,9 @@ a.explore-edit-filters {
   .saved-toast-action,
   .qp-add-inline,
   .qp-stop-remove,
-  .qp-help-link,
   .qp-stop-swap-btn,
   .qp-stop-book-link,
-  .qp-stop-actions .qp-stop-directions,
-  .qp-chip--shuffle {
+  .qp-stop-actions .qp-stop-directions {
     min-height: 44px;
   }
 
@@ -9840,10 +9880,6 @@ a.explore-edit-filters {
     height: 44px;
   }
 
-  .qp-stop-move {
-    --coach-arrow: 35px;
-  }
-
   .qp-stop-move-btns {
     gap: 8px;
   }
@@ -9852,11 +9888,6 @@ a.explore-edit-filters {
     position: relative;
     width: 36px;
     height: 36px;
-  }
-
-  .qp-chip--shuffle {
-    padding-inline: 14px;
-    font-size: 13px;
   }
 
   .legal-back {
@@ -9911,6 +9942,7 @@ a.explore-edit-filters {
   }
 
   .journal-card-tool-btn::after,
+  .plan-card-choice::after,
   .qp-stop-move-btn::after {
     content: '';
     position: absolute;
@@ -10141,10 +10173,6 @@ a.explore-edit-filters {
 
   .qp-facts .qp-chip + .qp-chip::before {
     content: ' · ';
-  }
-
-  .qp-help {
-    margin: -8px 0 -6px;
   }
 
   .qp-intro {

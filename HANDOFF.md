@@ -304,20 +304,16 @@ verified in a real browser before push.
     - Quest page hints (`components/CoachMark.tsx`,
       `hooks/useQuestHints.ts`): one-time bubbles attached to the control
       they explain, one at a time, each gone for good once dismissed or
-      once the control is used. Swap, then reorder, then shuffle while
-      planning; ticking off stops after Start; Share after a memory is
-      saved. They wait for sheets and toasts to clear, and the editing
-      ones do not show on read-only previews.
-    - "What can I do here?" above the stops forgets every hint and walks
-      through the ones that apply right now, top of the page to bottom,
-      scrolling to each. Not on read-only previews, where there is
-      nothing to edit. A hint that turns up on its own never scrolls the
-      page; only this replay does.
+      once the control is used. Two are left: ticking off stops after
+      Start, and Share after a memory is saved. They wait for sheets and
+      toasts to clear, and never scroll the page. The five about changing
+      a plan, and the "What can I do here?" link that replayed them, gave
+      way to the card on the plan (item 45).
     - Analytics: `tour_opened` (source: nudge | link), `tour_closed`
       (completed; `step` was dropped with the extra cards),
       `tour_nudge_dismissed`, `hint_shown`, `hint_dismissed`
       ("Got it"), `hint_followed` (the control was used while its hint was
-      showing), each with `hint`; `hints_replayed` for the link.
+      showing), each with `hint`.
 
 16. **Three curated cities, quests anywhere (Nov 2026).** The site no
     longer presents itself as Hyderabad-only.
@@ -423,8 +419,8 @@ verified in a real browser before push.
 
 18. **Change plan, booking links, contact email (Dec 2026).** Frontend
     only; the backend is untouched.
-    - **Change plan.** On a quest that was just generated, a "Change plan"
-      chip next to Shuffle opens the planner's questions again (occasion,
+    - **Change plan.** On a quest that was just generated, "More" on the
+      plan's card (item 45) opens the planner's questions again (occasion,
       when, budget, stops), already answered the way that quest was made
       (`components/ChangePlanSheet.tsx`). "Update my quest" draws a new
       quest for the same area and opens it; the old one stays one step back
@@ -436,9 +432,9 @@ verified in a real browser before push.
       The home sheet and this one share their fields
       (`components/PlanFields.tsx`) and the request they build
       (`lib/planOptions.ts`, tested in `tests/planOptions.test.mjs`).
-      New hint `changeplan`; events `quest_plan_changed` (occasion, budget,
-      `changed`: which answers, joined with "+") and
-      `quest_plan_change_empty`.
+      Events `quest_plan_changed` (occasion, budget, `changed`: which
+      answers, joined with "+", `source`: sheet, or card for item 45's
+      buttons) and `quest_plan_change_empty`.
     - **Booking links.** A restaurant, cafe or bar stop in India shows
       "Book a table or check offers on" Zomato / Swiggy / EazyDiner
       (`lib/bookingLinks.ts`, `tests/bookingLinks.test.mjs`). We only know
@@ -1445,7 +1441,8 @@ crawler preview function.
       after that does not open.
     - With `prefers-reduced-motion` only the small spinner on the current
       line moves.
-    - Change plan and Shuffle keep the waits they had.
+    - Change plan keeps the wait it had. The card's buttons have their own
+      (item 45).
     - A Vercel preview cannot show it: previews have no backend, so they
       cannot build a plan.
 
@@ -1473,6 +1470,10 @@ has_name) are the sender; `gift_unwrapped` (surprise), `gift_reply_tapped`,
 `gift_plan_opened` and `gift_make_own_tapped` are whoever got it. A sent one
 is also a `quest_shared` with share_method `gift_whatsapp` or `gift_copy`.
 `nye_for` (occasion; place: page or band; item 39) is a tap on New Year's Eve.
+The card on a plan (item 45): `plan_card_tapped` (choice: cheaper, later,
+shuffle or more), and `quest_plan_kept` (choice) when what came back was the
+same or no cheaper and the plan stayed. `hints_replayed` is no longer sent, and
+`hint_shown` now has only `share` and `checkoff`.
 A group vote (item 44): `vote_ask_tapped` (ready_made), `vote_plan_built`
 (fresh) and `vote_sent` (again, method, plans) are the sender; `vote_opened`
 (closed, votes, maker, voted), `vote_cast` (plan, moved), `vote_named`,
@@ -1685,6 +1686,44 @@ events unchanged.
     - **The server goes live before the site.** Without `/api/vote` the panel
       says votes aren't open yet. A Vercel preview has no backend, so it
       cannot show a vote.
+45. **The card on a plan (Dec 2026).** Under a plan's facts sits one card: the
+    dumpling, one line about this plan, and a button for each way to have it
+    different. It took the place of five black hint boxes, the "Change plan"
+    and "Shuffle stops" chips, the "What can I do here?" link, and the
+    sentence of ours that listed the stops. Frontend only:
+    `components/PlanCard.tsx`, the line in `lib/planLine.ts`.
+    - **The line says only what the page has below it**: how far apart the
+      stops are, then how late the last one is open. A place that closes soon
+      after the visit goes first, and one that is shut for part of it (after an
+      edit) becomes "Check the park's hours". No model writes it.
+    - **No opening hours on a day they may not count**: a day that is over, and
+      the four days in `specialDay`. They are the usual ones of that weekday.
+    - A place is called by its type ("the café"), if that word is true of every
+      place of the type and only one stop has it; else by its short name, else
+      by its number. A new type in the planner needs a word in `BY_TYPE`, or it
+      goes by name.
+    - **What the server puts before our sentence stays**, as a note under the
+      card (`introParts` in `lib/narrative.ts`). So do a creator's, a model's
+      and the ready-made plans' own words, where they always were. A plan that
+      has its own words and cannot be drawn again has no card.
+    - **The buttons are there only while the page has the request** the plan
+      came from (`state.request`), and not once it is in progress. A shared, a
+      saved and a hand-made plan have the line alone.
+    - Cheaper asks for one budget below what the plan came out as, and Later
+      start for an hour after its first stop (`lib/planOptions.ts`). Each tap
+      builds a plan: 2 to 5 Google searches.
+    - **A plan that is not what was asked for is not opened.** Cheaper that
+      finds the same places, or a dearer plan, says so and goes away. Without
+      prices on both, the new plan opens and is not called cheaper.
+    - **Shuffle names the places on screen as ones to avoid** (`placesToAvoid`
+      in `lib/questHistory.ts`). With a new seed alone, the same places came
+      back 27 times in 100 on saved answers for seven real areas; now never
+      there, and 1 time in 4 in made-up small towns, which have no others.
+    - A plan drawn again shows at once and from its top, without "Loading
+      quest…" in between (`openPlan` in `QuestPage.tsx`; the page is keyed by
+      the quest's id).
+    - The dumpling moves when a plan arrives and while one is looked for, and
+      otherwise keeps still.
 
 ---
 

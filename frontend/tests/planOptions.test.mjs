@@ -5,7 +5,8 @@ import test from 'node:test'
 import { loadSource } from './loadSource.mjs'
 
 const {
-  changedFields, choiceFromRequest, resolvePlan, shortfallMessage, startOnDay, startOnShow,
+  changedFields, cheaperFields, choiceFromRequest, laterFields, resolvePlan, shortfallMessage,
+  startOnDay, startOnShow,
 } = await loadSource('lib/planOptions.ts')
 
 // Saturday 12 December 2026, 3:10 pm on the device.
@@ -191,4 +192,36 @@ test('a short plan gets a note; a full or empty one does not', () => {
     shortfallMessage(1, 3, '21:30'),
     "It's late, so fewer places are open: found 1 stop.",
   )
+})
+
+test('"Cheaper" is the same plan one budget lower', () => {
+  assert.deepEqual(changedFields(dateNight, cheaperFields(now, dateNight, 'splurge')), ['budget'])
+  assert.equal(cheaperFields(now, dateNight, 'splurge').cost_estimate, 'mid')
+  // Asked for a splurge, and the area had none: one lower than what it got.
+  assert.equal(cheaperFields(now, dateNight, 'mid').cost_estimate, 'cheap')
+  assert.equal(cheaperFields(now, dateNight, 'cheap'), null)
+})
+
+test('"Later start" is an hour after the first stop, on a half hour', () => {
+  const later = (firstStart, request = dateNight) => laterFields(now, request, firstStart)
+  assert.equal(later('19:00').start_time, '20:00')
+  assert.deepEqual(changedFields(dateNight, later('19:00')), ['when'])
+  // The first stop can begin a little after the time that was asked for.
+  assert.equal(later('19:20').start_time, '20:30')
+  assert.equal(later('21:00').start_time, '22:00')
+  assert.equal(later('21:10'), null)
+  assert.equal(later('23:00'), null)
+  assert.equal(later(''), null)
+})
+
+test('"Later start" never moves the plan to another day', () => {
+  // Ten to ten: the last start of the day is still ahead. Twenty minutes on,
+  // nothing starts today any more.
+  assert.equal(laterFields(new Date(2026, 11, 12, 21, 50), dateNight, '19:00').start_time, '22:00')
+  const lateNow = new Date(2026, 11, 12, 22, 10)
+  assert.equal(laterFields(lateNow, dateNight, '19:00'), null)
+  const tomorrow = { ...dateNight, start_date: '2026-12-13' }
+  assert.equal(laterFields(lateNow, tomorrow, '19:00').start_date, '2026-12-13')
+  // A tab left open: that evening is over.
+  assert.equal(laterFields(new Date(2026, 11, 14, 9), dateNight, '19:00'), null)
 })

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadSource } from './loadSource.mjs'
 
-const { narrativeAfterEdit } = await loadSource('lib/narrative.ts')
+const { introParts, narrativeAfterEdit } = await loadSource('lib/narrative.ts')
 const { buildCustomQuest, replaceStop } = await loadSource('lib/questBuild.ts')
 
 const stop = (name, start = '17:30:00') => ({
@@ -131,4 +131,41 @@ test("a creator's own intro is never rewritten", () => {
 test('the intro stays as it is when the stops do not change', () => {
   const before = quest('Anything at all.', ['A', 'B'])
   assert.equal(after(before, ['A', 'B']), 'Anything at all.')
+})
+
+test('the page drops the sentence that only lists the stops', () => {
+  for (const narrative of [
+    'An evening date in Old Town: start at A, then finish at B.',
+    'A budget-friendly evening date in Old Town: start at A, then finish at B.',
+    'An evening date: start at A, then finish at B.',
+  ]) {
+    assert.deepEqual(introParts(quest(narrative, ['A', 'B'])), { words: '', note: '' }, narrative)
+  }
+  for (const names of [['A'], ['A', 'B'], ['A', 'B', 'C']]) {
+    const made = buildCustomQuest({
+      places: names.map((name) => ({ provider_id: name, name, lat: 12.9, lng: 77.6 })),
+      occasion: 'solo',
+      dayPart: 'morning',
+      area: 'Old Town, Riverside',
+    })
+    assert.equal(introParts(made).words, '', made.narrative)
+  }
+})
+
+test("but not the server's note in front of it", () => {
+  const note =
+    'We found no dinner nearby that is clearly a splurge, so this is the best table we found.'
+  assert.deepEqual(
+    introParts(quest(`${note} An evening date in Old Town: start at A, then finish at B.`, ['A', 'B'])),
+    { words: '', note },
+  )
+})
+
+test("a person's or a model's own words stay", () => {
+  const words = 'Go hungry, and leave the car at home.'
+  assert.deepEqual(introParts(quest(words, ['A', 'B'])), { words, note: '' })
+  // One who happens to write as we do, too.
+  const ours = 'An evening date in Old Town: start at A, then finish at B.'
+  assert.equal(introParts(quest(ours, ['A', 'B'], { narrative_by_creator: true })).words, ours)
+  assert.deepEqual(introParts(quest(null, ['A'])), { words: '', note: '' })
 })

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { track } from '../lib/analytics'
 import {
   QUEST_HINTS,
-  clearHintSeen,
   hintSeen,
   markHintSeen,
   type QuestHint,
@@ -17,11 +16,6 @@ const REST_MS = 900
  * bottom bar, which is always in view. */
 const IN_VIEW: Partial<Record<QuestHint, string>> = {
   checkoff: '-56px 0px -150px 0px',
-  swap: '-56px 0px -150px 0px',
-  reorder: '-56px 0px -150px 0px',
-  changeplan: '-56px 0px -190px 0px',
-  shuffle: '-56px 0px -190px 0px',
-  addremove: '-150px 0px -92px 0px',
 }
 
 /** The whole control, not its first pixel. A hair under 1, as a browser's own
@@ -35,15 +29,12 @@ const canWatch = typeof IntersectionObserver !== 'undefined'
  * `eligible` says which hints make sense at this moment: the control is on
  * screen and can be used. Only one hint shows at a time, and each is gone for
  * good once it is dismissed or the person uses the control it points at.
- * `paused` holds every hint back while a sheet or toast has the screen.
- * `order` decides which goes first when several could show.
- * `waitForView` keeps a hint back until its control has been scrolled into
- * view, so it never shows half under a bar or somewhere they cannot see. */
+ * `paused` holds every hint back while a sheet or toast has the screen. A hint
+ * also waits until its control has been scrolled into view, so it never shows
+ * half under a bar or somewhere they cannot see. */
 export function useQuestHints(
   eligible: Partial<Record<QuestHint, boolean>>,
   paused: boolean,
-  order: readonly QuestHint[] = QUEST_HINTS,
-  waitForView = true,
 ) {
   const [seen, setSeen] = useState<ReadonlySet<QuestHint>>(
     () => new Set(QUEST_HINTS.filter(hintSeen)),
@@ -59,9 +50,8 @@ export function useQuestHints(
   const could =
     paused || resting
       ? []
-      : order.filter((hint) => eligible[hint] && !seen.has(hint))
-  const anywhere = (hint: QuestHint) =>
-    !waitForView || !canWatch || IN_VIEW[hint] === undefined
+      : QUEST_HINTS.filter((hint) => eligible[hint] && !seen.has(hint))
+  const anywhere = (hint: QuestHint) => !canWatch || IN_VIEW[hint] === undefined
 
   const hint =
     could.find((each) => each === found) ?? could.find(anywhere) ?? null
@@ -143,17 +133,5 @@ export function useQuestHints(
     [retire],
   )
 
-  /** Forget every hint, so each is offered again. Works for this visit even
-   * where the browser gives us nowhere to remember things. */
-  const replayHints = useCallback(() => {
-    QUEST_HINTS.forEach(clearHintSeen)
-    reported.current.clear()
-    if (restTimer.current) window.clearTimeout(restTimer.current)
-    setResting(false)
-    setFound(null)
-    setSeen(new Set())
-    track('hints_replayed')
-  }, [])
-
-  return { hint, dismissHint, hintUsed, replayHints }
+  return { hint, dismissHint, hintUsed }
 }
