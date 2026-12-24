@@ -15,6 +15,7 @@ const {
   isWhole,
   leading,
   otherPlans,
+  readyMade,
   planLink,
   priceEach,
   resultMessage,
@@ -244,6 +245,24 @@ test('what else there is: saved plans first, then newest, each once, near ones b
   ).map((other) => other.title)
   assert.deepEqual(titles, ['Saved', 'Newer', 'Older', 'Undated', 'Far away'])
   assert.deepEqual(otherPlans(here, [], []), [])
+})
+
+test('ready-made plans: the same occasion first, none for one person, none twice', () => {
+  const made = (title, occasion) => ({ ...plan(title, [dinner(title)]), occasion })
+  const here = made('This one', 'friends')
+  const mine = made('Mine', 'date')
+  const ofCity = [
+    made('A date', 'date'),
+    { ...mine, id: 'the-same-places' },
+    made('Alone', 'solo'),
+    here,
+    { id: 'broken', occasion: 'friends', stops: [] },
+    made('Friends', 'friends'),
+    made('A family', 'family'),
+  ]
+  const titles = readyMade([here, mine], ofCity).map((quest) => quest.title)
+  assert.deepEqual(titles, ['Friends', 'A date', 'A family'])
+  assert.deepEqual(readyMade([here], []), [])
 })
 
 test('only a whole plan can be put to a vote', () => {

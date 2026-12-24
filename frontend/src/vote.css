@@ -415,7 +415,13 @@
 
 /* Over the plan page's bar, as the present's panel is (.wrap in gift.css). */
 .vote-overlay { z-index: 1090; }
-.sheet.vote-panel { z-index: 1100; text-align: left; letter-spacing: 0; }
+.sheet.vote-panel {
+  z-index: 1100;
+  /* What is scrolled to never ends up behind the foot. */
+  scroll-padding-bottom: 180px;
+  text-align: left;
+  letter-spacing: 0;
+}
 .vote-panel:focus { outline: none; }
 
 .vote-panel-title {

@@ -1473,9 +1473,9 @@ has_name) are the sender; `gift_unwrapped` (surprise), `gift_reply_tapped`,
 `gift_plan_opened` and `gift_make_own_tapped` are whoever got it. A sent one
 is also a `quest_shared` with share_method `gift_whatsapp` or `gift_copy`.
 `nye_for` (occasion; place: page or band; item 39) is a tap on New Year's Eve.
-A group vote (item 44): `vote_ask_tapped`, `vote_plan_built` (fresh) and
-`vote_sent` (again, method, plans) are the sender; `vote_opened` (closed,
-votes, maker, voted), `vote_cast` (plan, moved), `vote_named`,
+A group vote (item 44): `vote_ask_tapped` (ready_made), `vote_plan_built`
+(fresh) and `vote_sent` (again, method, plans) are the sender; `vote_opened`
+(closed, votes, maker, voted), `vote_cast` (plan, moved), `vote_named`,
 `vote_plan_opened` (from) and `vote_build_own_tapped` are the group;
 `vote_ended` (votes, ahead) and `vote_result_sent` are the sender again.
 Pre-existing funnel
@@ -1649,6 +1649,10 @@ events unchanged.
     and `vote_routes.py`. Page: `pages/VotePage.tsx`, `components/vote/`,
     `hooks/useVote.ts`, `lib/vote.ts`, `lib/voteApi.ts`, `lib/voteStore.ts`,
     `vote.css`.
+    - **What can go next to a plan:** saved plans, then others this browser
+      has, then "Build another one". A plan with nothing to build from, such
+      as a ready-made one, gets the other ready-made plans of its city
+      instead (`hooks/useCityQuests.ts`).
     - **Nobody signs in.** Each browser makes up a secret for each vote and
       sends it in a header. The server keeps a hash of it, as the key of that
       browser's one ballot. No phone number, address or IP is kept, and the

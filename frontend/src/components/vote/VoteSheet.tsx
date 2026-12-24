@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { generateQuest } from '../../api'
+import { useCityQuests } from '../../hooks/useCityQuests'
 import { useSavedQuests } from '../../hooks/useSavedQuests'
 import { track } from '../../lib/analytics'
 import { stopNames } from '../../lib/catalogue'
+import { nearestCity } from '../../lib/cities'
 import { copyToClipboard } from '../../lib/clipboard'
 import { getRecentPlaceIds, recordQuestPlaces } from '../../lib/questHistory'
 import { readEditedQuest, samePlan } from '../../lib/questStorage'
@@ -16,6 +18,7 @@ import {
   inviteMessage,
   otherPlans,
   priceEach,
+  readyMade,
   sharedDay,
   startLabel,
 } from '../../lib/vote'
@@ -28,14 +31,13 @@ import { Arrow, Ring } from './VoteParts'
 import { VotePanel } from './VotePanel'
 import '../../vote.css'
 
-/** As many as fit on a phone before it has to be asked for more. */
-const FIRST = 4
 /** The most places a request may ask to stay away from (backend/models.py). */
 const MAX_AVOIDED = 30
 
 /** Where a plan is put to the group, next to one or two others: those this
- * browser has already, or a new one. Nothing is stored on our server until
- * Send or Copy is tapped, and nothing is searched for until Build is. */
+ * browser has already, then a new one, or the ready-made ones of its city when
+ * there is nothing to build a new one from. Nothing is stored on our server
+ * until Send or Copy is tapped, and nothing is searched for until Build is. */
 export function VoteSheet({
   quest,
   request,
@@ -50,13 +52,17 @@ export function VoteSheet({
   onMade: (code: string, sent: 'whatsapp' | 'copied' | 'by-hand') => void
 }) {
   const { savedQuests } = useSavedQuests()
-  const [plans, setPlans] = useState(() => {
+  const [mine, setMine] = useState(() => {
     // A saved plan that was changed since is what they changed it to.
     const saved = savedQuests.map((plan) => readEditedQuest(plan.id) ?? plan)
     return [quest, ...otherPlans(quest, saved, keptPlans())]
   })
+  const ofCity = useCityQuests(request ? null : nearestCity(quest.stops[0].place))
+  const plans = [...mine, ...readyMade(mine, ofCity ?? [])]
   const [picked, setPicked] = useState([quest.id])
   const [all, setAll] = useState(false)
+  // As many as leave the line that shows the rest in sight.
+  const [first] = useState(() => (window.innerHeight < 700 ? 3 : 4))
   const [busy, setBusy] = useState<'building' | 'sending' | null>(null)
   const [problem, setProblem] = useState('')
   // Made already for these plans. The browser would not copy its link by
@@ -76,9 +82,9 @@ export function VoteSheet({
   const chosen = plans.filter(isIn)
   const enough = chosen.length > 1
   const full = chosen.length >= MAX_PLANS
-  const nothingElse = plans.length === 1 && !request
+  const nothingElse = plans.length === 1 && !request && ofCity !== null
   // What they picked stays in sight.
-  const shown = all ? plans : plans.filter((plan, at) => at < FIRST || isIn(plan))
+  const shown = all ? plans : plans.filter((plan, at) => at < first || isIn(plan))
 
   /** A plan as the group would see it, next to the others that are in. */
   const asSent = (plan: Quest): Quest => {
@@ -121,8 +127,8 @@ export function VoteSheet({
         return
       }
       // After what is in already, so that it is in sight.
-      const at = plans.reduce((after, plan, index) => (isIn(plan) ? index + 1 : after), 0)
-      setPlans([...plans.slice(0, at), next, ...plans.slice(at)])
+      const at = mine.reduce((after, plan, index) => (isIn(plan) ? index + 1 : after), 0)
+      setMine([...mine.slice(0, at), next, ...mine.slice(at)])
       setPicked([...picked, next.id])
       setMade(null)
     } catch (err) {
@@ -212,6 +218,7 @@ export function VoteSheet({
 
   let hint = 'Pick two or three for them to choose from.'
   if (busy === 'sending') hint = 'Making the link…'
+  else if (plans.length === 1 && ofCity === null) hint = 'Looking for others…'
   else if (nothingElse) hint = 'There is nothing to put next to it yet.'
   else if (enough) {
     const until = closingLabel(closingTime(forVote(chosen, now), now), now)
@@ -233,7 +240,7 @@ export function VoteSheet({
             <p className="vote-hint">{hint}</p>
           )}
           {nothingElse ? (
-            <Link className="sheet-submit vote-find" to="/plan">
+            <Link className="sheet-submit vote-find" to={`/?plan=${quest.occasion}`}>
               Find another plan <Arrow />
             </Link>
           ) : (

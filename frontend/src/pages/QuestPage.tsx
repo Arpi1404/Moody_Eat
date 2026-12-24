@@ -1649,7 +1649,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
             className="vote-ask"
             aria-haspopup="dialog"
             onClick={() => {
-              track('vote_ask_tapped')
+              track('vote_ask_tapped', { ready_made: preview })
               setVotingOpen(true)
             }}
           >

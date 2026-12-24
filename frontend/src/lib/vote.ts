@@ -283,6 +283,19 @@ export function otherPlans(quest: Quest, saved: Quest[], kept: Quest[]): Quest[]
   ]
 }
 
+/** Which of a city's ready-made plans can go next to the ones there already:
+ * those for the same occasion first, and none made for one person. */
+export function readyMade(plans: Quest[], ofCity: Quest[]): Quest[] {
+  const found = ofCity.filter(
+    (quest) =>
+      isWhole(quest) &&
+      quest.occasion !== 'solo' &&
+      !plans.some((plan) => plan.id === quest.id || samePlan(plan, quest)),
+  )
+  const same = (quest: Quest) => quest.occasion === plans[0].occasion
+  return [...found.filter(same), ...found.filter((quest) => !same(quest))]
+}
+
 /** What a stop is for, or nothing when that is as vague as "something to do". */
 function clearKind(stop: Stop): string {
   const kind = stopKind(stop)
