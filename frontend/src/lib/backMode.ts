@@ -32,8 +32,9 @@ const isQuestPath = (path: string) =>
   path.startsWith('/quest/') || path.startsWith('/q/')
 
 /** Whether arriving at `next` from `previous` should start at the top of the
- * page. Not when one quest page becomes another (shuffle, change plan, own
- * version): the page redraws in place and keeps its scroll position. */
+ * page. Not when one quest page becomes another, as with one's own version of
+ * a shared quest: the page redraws in place and keeps its scroll position. A
+ * new plan goes to the top by itself (openPlan in QuestPage). */
 export function startsAtTop(previous: string, next: string): boolean {
   return !(isQuestPath(previous) && isQuestPath(next))
 }

@@ -21,7 +21,6 @@ import {
   visitFeedbackPayload,
   type VisitSendStatus,
 } from '../lib/questFeedback'
-import { TooManyQuestsError } from '../lib/tooManyQuests'
 import { isSavedQuestId, useSavedQuests } from '../hooks/useSavedQuests'
 import { useBackCloses } from '../hooks/useBackCloses'
 import { useGiftWrap } from '../hooks/useGiftWrap'
@@ -31,6 +30,7 @@ import { useQuestHints } from '../hooks/useQuestHints'
 import { ChangePlanSheet } from '../components/ChangePlanSheet'
 import { CoachMark } from '../components/CoachMark'
 import { PageBackBar } from '../components/PageBackBar'
+import { PlanCard, type PlanChoice } from '../components/PlanCard'
 import { SheetClose, SheetHandle } from '../components/SheetControls'
 import {
   ChatIcon,
@@ -46,7 +46,7 @@ import { VoteSheet } from '../components/vote/VoteSheet'
 import { ErrorState, LoadingState } from '../components/states'
 import { track } from '../lib/analytics'
 import { backMode, backTarget } from '../lib/backMode'
-import { budgetLabel, questPriceLabel } from '../lib/budget'
+import { budgetLabel, costsLess, questPriceLabel } from '../lib/budget'
 import { drawCard } from '../lib/cardPicture'
 import { lengthText } from '../lib/catalogue'
 import { copyToClipboard } from '../lib/clipboard'
@@ -56,26 +56,32 @@ import { forgetKeys, storedKey } from '../lib/creatorKey'
 import { defaultPaper } from '../lib/gift'
 import { withoutLinks } from '../lib/creatorText'
 import { OCCASION_LABELS } from '../lib/occasions'
-import { QUEST_HINTS, QUEST_HINTS_REPLAY_ORDER } from '../lib/onboarding'
 import { onPanelStep } from '../lib/panelHistory'
-import { type PlanChange, shortfallMessage } from '../lib/planOptions'
-import { MAX_STOPS, stopLine } from '../lib/questBuild'
-import { recordQuestPlaces } from '../lib/questHistory'
+import { planLine } from '../lib/planLine'
+import {
+  type PlanChange,
+  cheaperFields,
+  laterFields,
+  shortfallMessage,
+} from '../lib/planOptions'
+import { stopLine } from '../lib/questBuild'
+import { placesToAvoid, recordQuestPlaces } from '../lib/questHistory'
 import { makeQuestShareUrl, readQuestFromLocationHash } from '../lib/questShare'
 import {
   readEditedQuest,
+  samePlaces,
   samePlan,
   storeEditedQuest,
   storeSharedQuest,
 } from '../lib/questStorage'
 import { shareCardFontEmbedCss } from '../lib/shareFonts'
 import { onPhoneScreen, onTouchScreen } from '../lib/touch'
-import { narrativeAfterEdit } from '../lib/narrative'
+import { introParts, narrativeAfterEdit } from '../lib/narrative'
 import { whatsAppFromTap } from '../lib/whatsapp'
 import { JournalSheet } from './JournalSheet'
 import { QuestCard } from './QuestCard'
 import { specialDayNote } from '../lib/specialDays'
-import { questDayLabel } from '../lib/startTime'
+import { clockText, questDayLabel, shownTimes } from '../lib/startTime'
 import { QuestIntro } from './QuestIntro'
 import { ShareableQuestCard } from './ShareableQuestCard'
 import '../App.css'
@@ -104,6 +110,13 @@ const ONLY_WHERE_MADE =
 /** The router's name for the page on screen. A plan that is ready after the
  * visitor has gone back does not open by itself. */
 const pageEntry = (): unknown => window.history.state?.key
+
+/** The server's own words when it gave any: at the limit it says how long to
+ * wait. */
+const drawingFailed = (err: unknown): string =>
+  err instanceof Error && err.message
+    ? err.message
+    : "Couldn't draw a new plan. Try again."
 
 interface ActiveQuest extends Quest {
   started_at: string
@@ -332,8 +345,14 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
     durationMs: number
   } | null>(null)
   const [createdBanner, setCreatedBanner] = useState(false)
-  const [shuffling, setShuffling] = useState(false)
-  // "Change plan": the planner's questions again, without leaving the quest.
+  // A button on the plan's card, while the plan it asked for is drawn.
+  const [cardWorking, setCardWorking] = useState<{
+    choice: PlanChoice
+    text: string
+  } | null>(null)
+  // The plan that nothing cheaper was found for: it stops offering "Cheaper".
+  const [cheapestId, setCheapestId] = useState<string | null>(null)
+  // "More" on the card: the planner's questions again, without leaving the quest.
   const [changePlanOpen, setChangePlanOpen] = useState(false)
   const [redrawing, setRedrawing] = useState(false)
   const [redrawError, setRedrawError] = useState<string | null>(null)
@@ -343,8 +362,6 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   const [swapSheetOpen, setSwapSheetOpen] = useState(false)
   // Set once a memory is saved: the moment to point at Share.
   const [sharePrompt, setSharePrompt] = useState(false)
-  // Set by "What can I do here?": the hints are being shown on request.
-  const [replaying, setReplaying] = useState(false)
   const [iosShareImage, setIosShareImage] = useState<IosShareImage>({
     status: 'idle',
   })
@@ -392,7 +409,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
 
       try {
         // A plan that was just built is already here, and its wait is over.
-        if (!state?.justCreated) await wait(200)
+        if (!state?.justCreated && !state?.request) await wait(200)
         let nextQuest: Quest | null = null
         let changedCopy: Quest | null = null
         // A reload keeps the history entry, which still holds the quest as it
@@ -464,6 +481,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
           setTitle(nextQuest.title)
           setQuestNotice(softMessage)
           setOwnVersion(changedCopy)
+          setCardWorking(null)
         }
       } catch (err) {
         if (!cancelled) {
@@ -576,18 +594,9 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   // Curated previews are read-only until saved.
   const readOnly = preview && !savedToCollection
   const stopCount = quest?.stops.length ?? 0
-  const canEdit = stopCount > 0 && !readOnly && !active && !choosingVersion
   const fromGift = Boolean(state?.gift)
-  const { hint, dismissHint, hintUsed, replayHints } = useQuestHints(
-    {
-      share: sharePrompt || replaying,
-      checkoff: active && stopCount > 0,
-      swap: canEdit,
-      reorder: canEdit && stopCount > 1,
-      addremove: canEdit && stopCount < MAX_STOPS,
-      changeplan: canEdit && !preview && Boolean(state?.request),
-      shuffle: canEdit && !preview && Boolean(state?.request),
-    },
+  const { hint, dismissHint, hintUsed } = useQuestHints(
+    { share: sharePrompt, checkoff: active && stopCount > 0 },
     // One thing at a time: hints wait for sheets and toasts to clear.
     questLoading ||
       swapSheetOpen ||
@@ -597,12 +606,8 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       gift.opened != null ||
       votingOpen ||
       toast != null ||
-      // "Not feeling this one? Swap it" is no way to greet a present. They
-      // still show when asked for.
-      (fromGift && !replaying),
-    replaying ? QUEST_HINTS_REPLAY_ORDER : QUEST_HINTS,
-    // A replay scrolls to each hint instead.
-    !replaying,
+      // A present comes without instructions.
+      fromGift,
   )
 
   // The back control, on the phone bar and on the pill. Stepping back in the
@@ -787,21 +792,44 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
 
   const generationRequest = state?.request ?? null
 
-  const handleShuffle = async () => {
-    if (!generationRequest || shuffling) return
-    hintUsed('shuffle')
-    setShuffling(true)
+  const showDrawingFailed = (err: unknown) =>
+    showToast(drawingFailed(err), { durationMs: 6000 })
+
+  // Started while a new plan was being drawn: they have made up their mind.
+  const startedMeanwhile = () => readActiveQuest()?.id === quest.id
+
+  /** Another plan in the place of this one, from its top. Between two quest
+   * pages the router would keep the scroll position. */
+  const openPlan = (plan: Quest, state: object, replace = false) => {
+    window.scrollTo(0, 0)
+    navigate(`/quest/${plan.id}`, { state: { quest: plan, ...state }, replace })
+  }
+
+  // This and handlePlanChange say whether a new plan was opened.
+  const handleShuffle = async (): Promise<boolean> => {
+    if (!generationRequest) return false
     const here = pageEntry()
     try {
       const nextQuest = await generateQuest({
         ...generationRequest,
         variety_seed: Math.floor(Math.random() * 2 ** 31),
+        // Without these, one plan in four came back as it was.
+        exclude_place_ids: placesToAvoid([quest]),
       })
       track('quest_reshuffled', {
         occasion: generationRequest.occasion,
         budget: generationRequest.cost_estimate,
       })
-      if (pageEntry() !== here) return
+      if (pageEntry() !== here || startedMeanwhile()) return false
+      // A small town may have no others. Opened as a new plan, it would look
+      // as if the button had done nothing.
+      if (nextQuest.stops.length === 0 || samePlaces(nextQuest, quest)) {
+        track('quest_plan_kept', { choice: 'shuffle' })
+        showToast("We couldn't find other places for this plan here.", {
+          durationMs: 5000,
+        })
+        return false
+      }
       recordQuestPlaces(nextQuest)
       localStorage.setItem(`quest_${nextQuest.id}`, JSON.stringify(nextQuest))
       const handEdited = readEditedQuest(quest.id)
@@ -812,10 +840,12 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       // Under an open panel the new plan takes the place of the panel's step,
       // and the last plan, not the page they came from, is one step back.
       const came = { ...cameFrom, direct: direct && !onPanelStep() }
-      navigate(`/quest/${nextQuest.id}`, {
-        state: { quest: nextQuest, request: generationRequest, ...came },
-        replace: true,
-      })
+      const softMessage = shortfallMessage(
+        nextQuest.stops.length,
+        generationRequest.stop_count ?? nextQuest.stops.length,
+        generationRequest.start_time ?? '',
+      )
+      openPlan(nextQuest, { request: generationRequest, softMessage, ...came }, true)
       // A new plan replaces this one on screen. Someone who had changed this
       // one by hand needs a way back to it.
       if (wasSaved) {
@@ -823,10 +853,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
           actionLabel: 'Undo',
           onAction: () => {
             replaceSavedQuest(nextQuest.id, wasSaved)
-            navigate(`/quest/${wasSaved.id}`, {
-              state: { quest: wasSaved, request: generationRequest, ...came },
-              replace: true,
-            })
+            openPlan(wasSaved, { request: generationRequest, ...came }, true)
           },
           durationMs: 8000,
         })
@@ -834,27 +861,18 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
         showToast('New plan drawn.', {
           actionLabel: 'Back to my edit',
           onAction: () =>
-            navigate(`/quest/${handEdited.id}`, {
-              state: { quest: handEdited, request: generationRequest, ...came },
-              replace: true,
-            }),
+            openPlan(handEdited, { request: generationRequest, ...came }, true),
           durationMs: 8000,
         })
       }
+      return true
     } catch (err) {
-      // "Try again" would be wrong at the limit: trying at once fails again.
-      showToast(
-        err instanceof TooManyQuestsError
-          ? err.message
-          : "Couldn't shuffle the plan — try again.",
-      )
-    } finally {
-      setShuffling(false)
+      showDrawingFailed(err)
+      return false
     }
   }
 
   const openChangePlan = () => {
-    hintUsed('changeplan')
     setRedrawError(null)
     setChangePlanOpen(true)
   }
@@ -866,17 +884,22 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
 
   // The same area, drawn again for other answers. The quest on screen stays
   // one step back in the browser's history, so nothing is lost by looking.
+  // `tapped` is the card's button that asked for it, when the sheet did not.
   const handlePlanChange = async (
     nextRequest: QuestGenerationRequest,
     changed: PlanChange[],
-  ) => {
-    if (redrawing) return
-    setRedrawing(true)
+    tapped?: 'cheaper' | 'later',
+  ): Promise<boolean> => {
+    if (redrawing) return false
+    if (!tapped) setRedrawing(true)
     setRedrawError(null)
     const run = ++redrawRun.current
+    const here = pageEntry()
     try {
       const nextQuest = await generateQuest(nextRequest)
-      if (run !== redrawRun.current) return
+      if (run !== redrawRun.current || pageEntry() !== here || startedMeanwhile()) {
+        return false
+      }
       const wanted = nextRequest.stop_count ?? nextQuest.stops.length
       // An empty plan is no plan: stay on this one and say so in the sheet.
       if (nextQuest.stops.length === 0) {
@@ -884,16 +907,28 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
           occasion: nextRequest.occasion,
           budget: nextRequest.cost_estimate,
         })
-        setRedrawError(
-          "We couldn't find places for that plan here. Try another time of day or budget.",
-        )
-        return
+        const none =
+          "We couldn't find places for that plan here. Try another time of day or budget."
+        if (tapped) showToast(none, { durationMs: 6000 })
+        else setRedrawError(none)
+        return false
+      }
+      const saves = costsLess(nextQuest, quest)
+      if (
+        tapped === 'cheaper' &&
+        (saves === false || samePlaces(nextQuest, quest))
+      ) {
+        track('quest_plan_kept', { choice: tapped })
+        setCheapestId(quest.id)
+        showToast("We couldn't find a cheaper plan here.", { durationMs: 5000 })
+        return false
       }
       track('quest_plan_changed', {
         occasion: nextRequest.occasion,
         budget: nextRequest.cost_estimate,
         // Which answers changed, never the answers typed anywhere.
         changed: changed.join('+'),
+        source: tapped ? 'card' : 'sheet',
         stops_requested: wanted,
         stop_count: nextQuest.stops.length,
       })
@@ -903,23 +938,28 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       const wasSaved = replaceSavedQuest(quest.id, nextQuest)
       if (wasSaved) track('saved_quest_redrawn', { source: 'plan_change' })
       setChangePlanOpen(false)
-      navigate(`/quest/${nextQuest.id}`, {
-        state: {
-          quest: nextQuest,
+      const softMessage = shortfallMessage(
+        nextQuest.stops.length,
+        wanted,
+        nextRequest.start_time ?? '',
+      )
+      openPlan(
+        nextQuest,
+        {
           request: nextRequest,
-          softMessage: shortfallMessage(
-            nextQuest.stops.length,
-            wanted,
-            nextRequest.start_time ?? '',
-          ),
+          softMessage,
           from: state?.from,
           fromLabel: state?.fromLabel,
         },
-        replace: onPanelStep(),
-      })
+        onPanelStep(),
+      )
       const fresh = changed.includes('occasion')
         ? `Here's your ${OCCASION_LABELS[nextRequest.occasion]} plan.`
-        : "Here's your new plan."
+        : tapped === 'cheaper' && saves
+          ? "Here's a cheaper plan."
+          : tapped === 'later'
+            ? `This one starts at ${clockText(shownTimes(nextQuest.stops[0]).start)}.`
+            : "Here's your new plan."
       showToast(wasSaved ? `${fresh} Saved has this one now.` : fresh, {
         actionLabel: 'Back to the last one',
         onAction: () => {
@@ -928,18 +968,65 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
         },
         durationMs: 8000,
       })
+      return true
     } catch (err) {
-      if (run !== redrawRun.current) return
-      // The server's own words when it gave any: at the limit it says how
-      // long to wait.
-      setRedrawError(
-        err instanceof Error && err.message
-          ? err.message
-          : "Couldn't draw a new plan. Try again.",
-      )
+      if (run !== redrawRun.current) return false
+      if (tapped) showDrawingFailed(err)
+      else setRedrawError(drawingFailed(err))
+      return false
     } finally {
       if (run === redrawRun.current) setRedrawing(false)
     }
+  }
+
+  // What the card offers: only on a plan drawn in this visit, which still has
+  // its request, and not once it is under way.
+  const cardRequest = !preview && !active && !choosingVersion ? generationRequest : null
+  const cheaper =
+    cardRequest &&
+    cheapestId !== quest.id &&
+    cheaperFields(new Date(), cardRequest, quest.total_cost_estimate)
+  const later =
+    cardRequest &&
+    quest.stops.length > 0 &&
+    laterFields(new Date(), cardRequest, shownTimes(quest.stops[0]).start)
+  const cardChoices: PlanChoice[] = cardRequest
+    ? [
+        ...(cheaper ? (['cheaper'] as const) : []),
+        ...(later ? (['later'] as const) : []),
+        'shuffle',
+        'more',
+      ]
+    : []
+
+  const handleCardChoice = async (choice: PlanChoice) => {
+    track('plan_card_tapped', { choice })
+    if (choice === 'more') {
+      openChangePlan()
+      return
+    }
+    const working = {
+      choice,
+      text:
+        choice === 'cheaper'
+          ? 'Looking for a cheaper plan…'
+          : choice === 'later' && later
+            ? `Looking for a plan from ${clockText(later.start_time)}…`
+            : 'Looking for other places…',
+    }
+    setCardWorking(working)
+    // "Couldn't reach MoodyEat" is out of date once it tries again. A message
+    // with a button stays: it may be the way back to the last plan.
+    setToast((current) => (current?.actionLabel ? current : null))
+    const opened =
+      choice === 'cheaper' && cheaper
+        ? await handlePlanChange({ ...generationRequest!, ...cheaper }, ['budget'], choice)
+        : choice === 'later' && later
+          ? await handlePlanChange({ ...generationRequest!, ...later }, ['when'], choice)
+          : await handleShuffle()
+    // Opening a plan clears it too (loadQuest). Cleared here first, the last
+    // plan's buttons would come back for a moment.
+    if (!opened) setCardWorking((now) => (now === working ? null : now))
   }
 
   const iosDevice = isIosDevice()
@@ -1391,9 +1478,15 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   // "Today", "Tomorrow" or "Thu 3 Dec"; nothing on quests without a day.
   const dayLabel = questDayLabel(quest.outing_date, new Date())
   const dayNote = specialDayNote(quest, new Date())
+  const intro = introParts(quest)
+  const line = planLine(quest, new Date(), active)
 
   return (
-    <main className={`qp-page qp-page--bar${fromGift ? ' qp-page--gift' : ''}`}>
+    // The key starts the page afresh when a new plan takes the place of this one.
+    <main
+      key={quest.id}
+      className={`qp-page qp-page--bar${fromGift ? ' qp-page--gift' : ''}`}
+    >
       {backBar}
       <div className="qp-inner">
         <div className="qp-back">
@@ -1468,55 +1561,6 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
               )}
               <span className="qp-chip qp-chip--occasion">{quest.occasion}</span>
             </span>
-            {generationRequest && !preview && (
-              <span className="qp-shuffle-anchor">
-                <button
-                  type="button"
-                  className="qp-chip qp-chip--shuffle"
-                  data-hint="changeplan"
-                  onClick={openChangePlan}
-                  aria-haspopup="dialog"
-                  title="Switch the occasion, time, budget or number of stops without starting over"
-                >
-                  ✏️ Change plan
-                </button>
-                {hint === 'changeplan' && (
-                  <CoachMark
-                    placement="below"
-                    title="Different mood?"
-                    onDismiss={() => dismissHint('changeplan')}
-                    reveal={replaying}
-                  >
-                    Change plan switches the occasion, time or budget. Same
-                    area, no starting over.
-                  </CoachMark>
-                )}
-              </span>
-            )}
-            {generationRequest && !preview && (
-              <span className="qp-shuffle-anchor">
-                <button
-                  type="button"
-                  className="qp-chip qp-chip--shuffle"
-                  data-hint="shuffle"
-                  onClick={handleShuffle}
-                  disabled={shuffling}
-                  title="Get a different mix of stops for the same plan"
-                >
-                  {shuffling ? 'Shuffling…' : '🎲 Shuffle stops'}
-                </button>
-                {hint === 'shuffle' && (
-                  <CoachMark
-                    placement="below"
-                    title="Want a fresh mix?"
-                    onDismiss={() => dismissHint('shuffle')}
-                    reveal={replaying}
-                  >
-                    Shuffle redraws every stop for the same plan.
-                  </CoachMark>
-                )}
-              </span>
-            )}
           </div>
         </header>
 
@@ -1576,7 +1620,21 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
             <span aria-hidden>✦</span> made by {quest.created_by}
           </p>
         )}
-        {quest.narrative && <QuestIntro key={quest.id} text={quest.narrative} />}
+        {intro.words && <QuestIntro key={quest.id} text={intro.words} />}
+        {line && (cardChoices.length > 0 || (quest.narrative && !intro.words)) && (
+          <PlanCard
+            mood={quest.occasion}
+            line={line}
+            choices={cardChoices}
+            working={cardRequest && cardWorking}
+            onChoose={handleCardChoice}
+          />
+        )}
+        {intro.note && (
+          <p className="qp-soft-note">
+            <span aria-hidden>🔍</span> {intro.note}
+          </p>
+        )}
         {daysNotice && (
           <p
             className={`qp-closed-note${daysNotice.today ? ' qp-closed-note--today' : ''}`}
@@ -1632,15 +1690,6 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
           hint={hint}
           onHintDismiss={dismissHint}
           onHintUsed={hintUsed}
-          onReplayHints={
-            readOnly || choosingVersion
-              ? undefined
-              : () => {
-                  setReplaying(true)
-                  replayHints()
-                }
-          }
-          revealHints={replaying}
         />
 
         {canVote && (

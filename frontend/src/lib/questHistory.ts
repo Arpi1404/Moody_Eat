@@ -32,6 +32,16 @@ export function getRecentPlaceIds(): string[] {
   return readAll().map((e) => e.id)
 }
 
+/** The most places a request may ask to stay away from (backend/models.py). */
+const MAX_AVOIDED = 30
+
+/** `exclude_place_ids` for a plan unlike these: their places come first, then
+ * the recent ones. */
+export function placesToAvoid(plans: Quest[]): string[] {
+  const here = plans.flatMap((plan) => plan.stops.map((stop) => stop.place.provider_id))
+  return [...new Set([...here, ...getRecentPlaceIds()])].filter(Boolean).slice(0, MAX_AVOIDED)
+}
+
 export function recordQuestPlaces(quest: Quest): void {
   try {
     const now = Date.now()

@@ -88,13 +88,16 @@ function customTail(names: string[]): string {
   return `: starting at ${names.slice(0, -1).join(', ')}, then finishing at ${names[names.length - 1]}.`
 }
 
-const OUTING_HEAD = new RegExp(
-  `^An? (?:(?:${Object.values(BUDGET_WORDS).join('|')}) )?(?:${[
-    ...Object.values(OUTING_PHRASES).flatMap((byPart) => Object.values(byPart)),
-    ...UNTIMED_PHRASES,
-  ].join('|')}) in (.+)$`,
-)
-const CUSTOM_HEAD = /^A custom (?:date|friends|solo|family) plan in (.+)$/
+const OUTING_LEAD = `An? (?:(?:${Object.values(BUDGET_WORDS).join('|')}) )?(?:${[
+  ...Object.values(OUTING_PHRASES).flatMap((byPart) => Object.values(byPart)),
+  ...UNTIMED_PHRASES,
+].join('|')})`
+const CUSTOM_LEAD = 'A custom (?:date|friends|solo|family) plan'
+const OUTING_HEAD = new RegExp(`^${OUTING_LEAD} in (.+)$`)
+const CUSTOM_HEAD = new RegExp(`^${CUSTOM_LEAD} in (.+)$`)
+/** Either of them, with or without an area, after whatever the server had to
+ * say first ("We found no dinner nearby that is clearly a splurge, ..."). */
+const OUR_HEAD = new RegExp(`^(.*[.!?] )?(?:${OUTING_LEAD}|${CUSTOM_LEAD})(?: in .+)?$`)
 
 // The server stores the intro with runs of spaces closed up, while a stop's
 // name keeps them.
@@ -116,6 +119,23 @@ function areaNamedIn(quest: Quest): string {
     if (found) return found[1]
   }
   return ''
+}
+
+/** An intro as the quest page shows it. `words` are a person's or a model's
+ * own. A sentence of ours only lists the stops, which the page does below it,
+ * so nothing is left of it but the `note` the server may have put first. */
+export function introParts(quest: Quest): { words: string; note: string } {
+  const words = quest.narrative ?? ''
+  if (quest.narrative_by_creator) return { words, note: '' }
+  const text = oneSpaced(words)
+  const names = quest.stops.map((stop) => stop.place.name)
+  for (const tail of [stopsTail(names), customTail(names)]) {
+    const ending = oneSpaced(tail)
+    if (!text.endsWith(ending)) continue
+    const found = OUR_HEAD.exec(text.slice(0, -ending.length))
+    if (found) return { words: '', note: (found[1] ?? '').trim() }
+  }
+  return { words, note: '' }
 }
 
 function rebuildNarrative(quest: Quest, area: string): string {

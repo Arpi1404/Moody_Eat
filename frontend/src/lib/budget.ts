@@ -122,13 +122,12 @@ export function stopPriceLabel(stop: PricedStop): string | null {
 /** The whole outing per person, or null when it cannot be added up honestly:
  * nothing is priced, or, abroad, a stop costs money and does not say how much,
  * or the stops are in different currencies. */
-export function questPriceLabel(quest: Quest): string | null {
+function questPrice(quest: Quest): Price | null {
   if (quest.stops.every((stop) => chargesInRupees(stop.place))) {
-    const total = rupees(
+    return rupees(
       quest.est_total_per_person_min_inr,
       quest.est_total_per_person_max_inr,
     )
-    return total && priceText(total)
   }
   let total: Price | null = null
   for (const stop of quest.stops) {
@@ -152,10 +151,25 @@ export function questPriceLabel(quest: Quest): string | null {
       max: total.max == null || price.max == null ? null : total.max + price.max,
     }
   }
+  return total
+}
+
+/** The same, as the page shows it: "≈₹800–1,600". */
+export function questPriceLabel(quest: Quest): string | null {
+  const total = questPrice(quest)
   return total && priceText(total)
 }
 
 const middle = (price: Price) => (price.min + (price.max ?? price.min)) / 2
+
+/** Whether `next` costs less than `quest`, or null when there are no prices to
+ * tell by. */
+export function costsLess(next: Quest, quest: Quest): boolean | null {
+  const [after, before] = [questPrice(next), questPrice(quest)]
+  if (!after || !before) return null
+  if (after.currency !== before.currency && after.max !== 0 && before.max !== 0) return null
+  return middle(after) < middle(before)
+}
 
 /** How much more or less a swap costs: "+$15". Null for no difference, or when
  * it is not known. `rupeeChange` is the server's figure, which only stands for
