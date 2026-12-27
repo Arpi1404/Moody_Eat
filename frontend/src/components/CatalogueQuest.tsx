@@ -477,8 +477,10 @@ export function HeroPlan({
     const { quest } = pick
     const active = i === index
     const notOn = notOnLine(quest)
-    // Photos are paid for: only the slide on show and the next one ask.
-    const withPhoto = reached.includes(i) || i === (index + 1) % count
+    // Photos are paid for: only the slide on show and the next one ask. The
+    // ones this visit already has cost nothing.
+    const withPhoto =
+      reached.includes(i) || i === (index + 1) % count || fetched.has(leadPhoto(quest))
     return (
       <div
         key={quest.id}

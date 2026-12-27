@@ -6,12 +6,14 @@ Usage
     # one, and write its mark into `curated/photos.py`.
     python -m scripts.place_photos ChIJTd2Q2kUZDTkRNh1SXWzVGoo
 
-    # Does Google still list the photos we chose? Exit code 1 when one has gone.
+    # Does Google still list the photos we chose?
     python -m scripts.place_photos
 
 Nothing here is billed: Place Details costs nothing when `photos` is all it is
 asked for, and the pictures are looked at on Google Maps itself. Uses the same
 `GOOGLE_PLACES_API_KEY` as the API (read from `backend/.env`).
+
+Exit codes: 0 all is well, 1 a chosen photo has gone, 2 Google could not be asked.
 """
 
 from __future__ import annotations
@@ -52,7 +54,7 @@ def _show(client: httpx.Client, place_id: str) -> None:
         author = (photo.get("authorAttributions") or [{}])[0].get("displayName", "?")
         print(
             f"{mark}  {photo['widthPx']}x{photo['heightPx']} by {author}"
-            f"{'  <- chosen' if mark in chosen else ''}\n    {photo['googleMapsUri']}"
+            f"{'  <- chosen' if mark in chosen else ''}\n    {photo.get('googleMapsUri', '(no link)')}"
         )
 
 
@@ -63,15 +65,27 @@ def _check(client: httpx.Client) -> int:
         for quest in city.quests
         for stop in quest.stops
     }
-    gone = 0
+    gone = unknown = 0
     for place_id, chosen in CHOSEN_PHOTOS.items():
-        listed = {photo_mark(photo) for photo in _photos(client, place_id)}
+        place = f"{names.get(place_id, '?')} ({place_id})"
+        try:
+            listed = {photo_mark(photo) for photo in _photos(client, place_id)}
+        except httpx.HTTPError as exc:
+            unknown += 1
+            print(f"{place}: could not ask Google. {exc}")
+            continue
         if chosen[0] in listed:
             continue
         gone += 1
-        now = "the next choice" if listed.intersection(chosen) else "Google's first photo"
-        print(f"{names.get(place_id, '?')} ({place_id}): the photo we chose has gone, it shows {now}")
-    print(f"{len(CHOSEN_PHOTOS) - gone} of {len(CHOSEN_PHOTOS)} chosen photos are still on Google.")
+        if listed.intersection(chosen):
+            now = "the next choice"
+        else:
+            now = "Google's first photo" if listed else "no photo, as Google lists none"
+        print(f"{place}: the photo we chose has gone, it shows {now}")
+    there = len(CHOSEN_PHOTOS) - gone - unknown
+    print(f"{there} of {len(CHOSEN_PHOTOS)} chosen photos are still on Google.")
+    if unknown:
+        return 2
     return 1 if gone else 0
 
 
@@ -82,8 +96,12 @@ def main() -> int:
     with httpx.Client(timeout=10.0) as client:
         if len(sys.argv) == 1:
             return _check(client)
-        for place_id in sys.argv[1:]:
-            _show(client, place_id)
+        try:
+            for place_id in sys.argv[1:]:
+                _show(client, place_id)
+        except httpx.HTTPError as exc:
+            print(f"Could not ask Google. {exc}", file=sys.stderr)
+            return 2
     return 0
 
 

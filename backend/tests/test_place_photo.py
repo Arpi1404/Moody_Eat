@@ -108,11 +108,11 @@ def test_a_place_nobody_chose_for_shows_googles_first(_google) -> None:
 
 def test_the_chosen_photo_is_the_one_shown(monkeypatch, _google) -> None:
     asked, has_photo = _google
-    _choose(monkeypatch, "COURTS")
+    _choose(monkeypatch, "COURTS", "FRONT")
     # Google gives every photo a new name each time, and may change the order.
     for listed in (
-        [_photo("one", "ADVERT"), _photo("two", "COURTS")],
-        [_photo("six", "COURTS"), _photo("five", "ADVERT")],
+        [_photo("one", "ADVERT"), _photo("two", "FRONT"), _photo("three", "COURTS")],
+        [_photo("six", "COURTS"), _photo("five", "ADVERT"), _photo("four", "FRONT")],
     ):
         photos._CACHE.clear()
         has_photo["photos"] = listed
