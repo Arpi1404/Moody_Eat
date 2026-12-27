@@ -58,6 +58,7 @@ from quest_generator import (
     _still_open,
     _swap_kind,
     _travel_time,
+    another_outlet,
     _why,
     assemble_quest,
     haversine_m,
@@ -182,6 +183,13 @@ _KIND_STOPS: dict[StopKind, TemplateStop] = {
     StopKind.bowling: PLAY,
     StopKind.sport: SPORT,
 }
+
+
+def _new_brands_first(places: list[PlaceItem], stops: list[Stop]) -> list[PlaceItem]:
+    """The same places in the same order, but with more outlets of a brand the
+    quest already visits after all the others."""
+    planned = [stop.place for stop in stops]
+    return sorted(places, key=lambda place: another_outlet(place, planned))
 
 
 def _best_first(
@@ -511,6 +519,9 @@ async def stop_alternatives(
         else _KIND_STOPS[chosen_kind]
     )
     _best_first(candidates, payload, anchor_place, places_type, wanted)
+    # One more outlet of the place being replaced is a fair swap.
+    others = [s for i, s in enumerate(payload.stops) if i != stop_index]
+    candidates = _new_brands_first(candidates, others)
 
     original_dwell = _minutes_between(original.time_block_start, original.time_block_end)
     if original_dwell <= 0:
@@ -644,6 +655,7 @@ async def stop_additions(
     result = await _search_around(service, anchor.lat, anchor.lng, places_type)
     candidates = _not_in_quest(result.places, payload)
     _best_first(candidates, payload, anchor, places_type, _KIND_STOPS[chosen_kind])
+    candidates = _new_brands_first(candidates, payload.stops)
 
     dwell = _kind_dwell(chosen_kind, category)
     # A night out can be over at 23:30: only what is still open goes after it.
