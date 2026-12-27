@@ -264,6 +264,71 @@ def is_big_chain(name: str) -> bool:
     return bool(_CHAIN_RE.match(" ".join(plain.split())))
 
 
+# Words that say what a place is or where, not whose it is.
+_NOT_A_BRAND = frozenset({
+    "the", "and", "by", "at", "of", "in", "cafe", "caffe", "coffee", "tea",
+    "restaurant", "restaurants", "bar", "pub", "lounge", "kitchen", "bakery",
+    "bakers", "bistro", "brewery", "brewpub", "brewing", "roasters", "roastery",
+    "house", "hotel", "family", "veg", "vegetarian", "multicuisine", "cuisine",
+    "food", "foods", "court", "sweets", "desserts", "ice", "cream", "biryani",
+    "pizza", "outlet", "branch", "new", "original", "premium", "express",
+    "hyderabad", "secunderabad", "bengaluru", "bangalore", "gurgaon",
+    "gurugram", "delhi", "noida", "mumbai", "pune", "chennai", "kolkata", "goa",
+})
+
+
+# What follows is the outlet, or what the place sells: "Third Wave Coffee - HSR".
+_AFTER_THE_NAME_RE = re.compile(r"\s[-–—]\s|[|,(@:]")
+
+
+def _plain_words(text: str) -> list[str]:
+    plain = unicodedata.normalize("NFKD", (text or "").casefold())
+    plain = "".join(c for c in plain if not unicodedata.combining(c))
+    return re.findall(r"[a-z0-9]+", re.sub(r"['’.]", "", plain))
+
+
+def _brand_words(name: str, address: str) -> tuple[list[str], bool]:
+    """What is left of a name without the words for what the place is and where
+    it is, and whether that is a name at all (not just the name of the area)."""
+    words = [
+        w for w in _plain_words(_AFTER_THE_NAME_RE.split(name or "")[0]) if w not in _NOT_A_BRAND
+    ]
+    around = set(_plain_words(address))
+    own = [w for w in words if w not in around]
+    return (own, True) if own else (words, False)
+
+
+def same_brand(name: str, address: str, other_name: str, other_address: str) -> bool:
+    """Whether two places are outlets of one brand: "Cafe Niloufer
+    Himayatnagar" and "Cafe Niloufer Hyderabad".
+
+    They are when one name, without the words for the area and the kind of
+    place, begins with the whole of the other. "Blue Tokai" and "Blue Door"
+    share a word and are two brands; so are "Bandra Bakery" and "Bandra Cafe",
+    which share only the area.
+    """
+    mine, mine_named = _brand_words(name, address)
+    theirs, theirs_named = _brand_words(other_name, other_address)
+    if not mine or not theirs or not (mine_named or theirs_named):
+        return False
+    short, long = sorted((mine, theirs), key=len)
+    # A number or a couple of letters is no name to go by.
+    if not any(len(word) >= 3 and not word.isdigit() for word in short):
+        return False
+    return long[: len(short)] == short
+
+
+# A yoga or wellness centre that also serves food is tagged `restaurant` too.
+_WELLNESS_TAGS = frozenset({"yoga_studio", "wellness_center"})
+
+
+def is_wellness_centre(types: Iterable[str] | None) -> bool:
+    """A yoga or wellness centre, by Google's tags. Isha Life, a satvik
+    kitchen with a yoga room, was a friends' New Year's Eve dinner before a
+    bar (26 Dec 2026)."""
+    return bool({t.casefold() for t in types or []} & _WELLNESS_TAGS)
+
+
 def for_small_children(name: str, types: list[str] | None) -> bool:
     """A soft play centre or kids' park, by its name or Google's tags.
 

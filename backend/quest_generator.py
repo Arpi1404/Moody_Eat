@@ -9,6 +9,7 @@ import math
 import random
 import re
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import NamedTuple, Sequence
@@ -52,6 +53,7 @@ from quest_templates import (
     OPEN_AIR_TYPES,
     DRINKS,
     FAMILY_FUN,
+    FOOD_ROLES,
     MAX_STOPS,
     MEAL,
     NEW_YEARS_EVE_PLANS,
@@ -64,6 +66,8 @@ from quest_templates import (
     TemplateStop,
     is_big_chain,
     is_place_of_worship,
+    is_wellness_centre,
+    same_brand,
     SIGHT_SEARCHES,
     searched_under,
 )
@@ -2019,6 +2023,37 @@ async def _search_on_foot(
     return strong
 
 
+# An evening out begins about here, and runs past midnight.
+_EVENING_FROM_MIN: int = 17 * 60
+_EVENING_UNTIL_MIN: int = 5 * 60
+
+
+def another_outlet(place: PlaceItem, others: Iterable[PlaceItem]) -> bool:
+    """Whether a place is one more outlet of a brand among `others`: a date was
+    coffee at Cafe Niloufer Himayatnagar, dinner, and dessert at Cafe Niloufer
+    Hyderabad (26 Dec 2026). Sights and open ground are not brands: a fort and
+    the museum named after it are two places."""
+    if searched_under(place.primary_type) is not None:
+        return False
+    return any(
+        searched_under(other.primary_type) is None
+        and same_brand(place.name, place.address, other.name, other.address)
+        for other in others
+    )
+
+
+def _wrong_for_the_night(
+    place: PlaceItem, tmpl: TemplateStop, occasion: Occasion, start: time
+) -> bool:
+    """A yoga or wellness centre that also serves food, for the food or drink
+    of an evening with friends or a date. By day, alone or with family it is a
+    place to eat like any other."""
+    if tmpl.role not in FOOD_ROLES or occasion not in (Occasion.friends, Occasion.date):
+        return False
+    evening = not _EVENING_UNTIL_MIN <= _minutes(start) < _EVENING_FROM_MIN
+    return evening and is_wellness_centre(place.types)
+
+
 async def _fill_stop(
     tmpl: TemplateStop,
     place_types: tuple[str, ...],
@@ -2044,6 +2079,7 @@ async def _fill_stop(
     reach_m: float | None = None,
     films_end_by_min: int | None = None,
     prefer_open_to: _OpenTo | None = None,
+    in_plan: Sequence[PlaceItem] = (),
 ) -> _CandidatePick | None:
     """Pick a place for one stop of the plan, or None when nothing can be found.
 
@@ -2065,7 +2101,9 @@ async def _fill_stop(
     are the kind the stop is for (TemplateStop.suits: their primary type
     belongs to the stop's family) and that pass every check. A search for
     `bar` returns the pizzeria that serves beer; this is what keeps it from
-    winning the bar stop while a real bar exists anywhere in the list.
+    winning the bar stop while a real bar exists anywhere in the list. Passed
+    over in the same way: another outlet of a brand already `in_plan`, and a
+    wellness centre for the food of a night out.
 
     Second pass, only when the first finds nothing: any place carrying the
     tag, with the usual last-resort fallbacks. A stop is never left empty for
@@ -2100,7 +2138,12 @@ async def _fill_stop(
         ]
 
     def _fitting(candidates: list[PlaceItem]) -> list[PlaceItem]:
-        return [p for p in candidates if tmpl.suits(p.name, p.primary_type, p.types)]
+        return [
+            p for p in candidates
+            if tmpl.suits(p.name, p.primary_type, p.types)
+            and not another_outlet(p, in_plan)
+            and not _wrong_for_the_night(p, tmpl, req.occasion, cursor)
+        ]
 
     def _needs_a_walkable_one(fitting: list[PlaceItem], place_type: str) -> bool:
         """A busy area, and nothing unused, near and good enough in it."""
@@ -3227,6 +3270,7 @@ async def assemble_quest(
                 intent_memo=intent_memo,
                 max_hop_m=max_hop_m,
                 reach_m=reach_m,
+                in_plan=[slot.place for slot in slots],
                 # On New Year's Eve no film runs into midnight, or into the
                 # bar that comes before it.
                 films_end_by_min=(

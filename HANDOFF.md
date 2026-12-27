@@ -1686,6 +1686,22 @@ events unchanged.
       says votes aren't open yet. A Vercel preview has no backend, so it
       cannot show a vote.
 
+45. **Places that go together (Dec 2026).** Two faults a local would laugh at,
+    both in plans from the live site on 26 December. Server only.
+    - **One brand once.** A date had coffee at one Cafe Niloufer and dessert at
+      another. A plan now visits one outlet of a name (`same_brand` in
+      `quest_templates.py`, `another_outlet` in `quest_generator.py`). Names are
+      compared without the words for the area and the kind of place. Sights
+      are not brands: a fort and its museum are two places. Swaps and added
+      stops list other brands first.
+    - **No dinner at a yoga centre.** A New Year's Eve with friends began with
+      dinner at Isha Life, then a bar. From 5 pm, a date or a group of friends
+      is not sent to eat or drink at a place Google also calls a yoga studio or
+      a wellness centre (`_wrong_for_the_night`). By day, alone or with family
+      it is a place to eat like any other.
+    - Both give way when nothing else fits, so no stop is lost, and neither
+      costs a search of its own. Tests: `backend/tests/test_places_together.py`.
+
 ---
 
 ## 3. Current state & known quirks (verify, don't assume)
