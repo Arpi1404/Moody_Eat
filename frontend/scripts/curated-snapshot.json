@@ -344,6 +344,10 @@
             }
           ],
           "audience_line": "For a date that starts early and is done soon after noon.",
+          "photo_stop": {
+            "stop_index": 1,
+            "place_id": "ChIJu9dj4oeXyzsRQaBpm0uTOzU"
+          },
           "created_by": null,
           "origin": "curated",
           "narrative": "A date that's done soon after noon. Start with dosas and coffee at Minerva in Himayatnagar, long enough to sit and talk. Then Salar Jung, which opens at ten: find the Veiled Rebecca, a veil carved out of white marble, and wander the galleries without trying to see them all, but be at the musical clock before noon, when a little figure comes out to strike the hour and the whole hall stops to watch.",
@@ -554,6 +558,10 @@
           "est_total_per_person_max_inr": null,
           "weather_note": null,
           "audience_line": "For friends after the classics on a budget.",
+          "photo_stop": {
+            "stop_index": 1,
+            "place_id": "ChIJpeyxLF-XyzsRXBhk5vcfEmU"
+          },
           "created_by": null,
           "origin": "curated",
           "narrative": "The Hyderabad starter pack, on a budget. Paradise's Secunderabad flagship is the one — go early and you skip the worst of the queue. Order the biryani and come hungry. Then Lumbini Park for the walk you owe yourself after that quantity of rice, with the Buddha statue lit up out on the water and boats running to it. End at Mozamjahi Market, where Famous has been scooping hand-churned fruit ice cream under the clock tower for decades.",
@@ -1896,6 +1904,10 @@
           "est_total_per_person_max_inr": null,
           "weather_note": null,
           "audience_line": "For the night you both agreed to make an effort.",
+          "photo_stop": {
+            "stop_index": 1,
+            "place_id": "ChIJPdvhrs0ZDTkRJQws-tJOEKw"
+          },
           "created_by": null,
           "origin": "curated",
           "narrative": "The night you both agreed to make an effort. Start slow at Quill and Canvas in South Point Mall — a bookshop with an art gallery attached, and the quickest way to find out what the other person actually likes. Then cross Golf Course Road to Two Horizon Center for dinner at Comorin: regional Indian comfort food from the people behind Indian Accent, with a fraction of the ceremony. Whisky Samba is a few doors down for the nightcap, so the car stays parked until you leave.",

@@ -10,7 +10,10 @@ Adding a city
    ready-to-paste `place(...)` with the real Google Place ID.
 2. Register it in `CURATED_CITIES` below and in the frontend's
    `src/lib/cities.ts`.
-3. `python -m scripts.verify_curated --city <key>` must pass, then refresh the
+3. Choose the photo that opens each quest on the home page, and write it into
+   `curated/photos.py`. `python -m scripts.place_photos <place id>` lists what
+   there is. `photo_stop` on a quest lets a later stop lead instead of the first.
+4. `python -m scripts.verify_curated --city <key>` must pass, then refresh the
    guide snapshot with `python -m scripts.export_curated`.
 
 Curation rules (enforced by tests/test_curated_quests.py and the verifier):

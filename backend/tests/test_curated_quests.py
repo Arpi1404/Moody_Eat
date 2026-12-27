@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from curated.photos import CHOSEN_PHOTOS
 from curated_quests import (
     CURATED_CITIES,
     MIN_QUESTS_PER_CITY,
@@ -306,8 +307,25 @@ def test_a_chosen_lead_photo_names_one_of_the_quests_stops() -> None:
     }
     assert chosen == {
         "Jubilee Hills, Slow Burn": "Olive Bistro & Bar",
+        "White Marble to Noon Clock": "Salar Jung Museum",
+        "Paradise, Promenade, Repeat": "Lumbini Park",
         "Dosa, Lake, Ice Cream": "Sankey Tank",
+        "Golf Course Road, Dressed Up": "Comorin",
     }
+
+
+def test_the_photo_that_leads_a_quest_is_always_a_chosen_one() -> None:
+    leads = {
+        q.stops[q.photo_stop.stop_index if q.photo_stop else 0].place.provider_id
+        for c in CURATED_CITIES
+        for q in c.quests
+    }
+    # And none is kept for a place that no longer leads one.
+    assert set(CHOSEN_PHOTOS) == leads
+    marks = [mark for chosen in CHOSEN_PHOTOS.values() for mark in chosen]
+    assert all(CHOSEN_PHOTOS.values())
+    assert all(re.fullmatch(r"[0-9a-f]{12}", mark) for mark in marks)
+    assert len(set(marks)) == len(marks)
 
 
 def test_the_card_fields_are_left_out_when_unset() -> None:

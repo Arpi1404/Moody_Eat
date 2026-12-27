@@ -11,7 +11,7 @@ import uuid
 from datetime import time
 
 from curated.builders import CREATED_AT, place, stop
-from models import ClosedDay, CostEstimate, Occasion, Quest, StopCategory, TravelMode
+from models import ClosedDay, CostEstimate, Occasion, Quest, StopCategory, StopRef, TravelMode
 
 QUESTS: list[Quest] = [
     # ── DATE ──
@@ -30,6 +30,8 @@ QUESTS: list[Quest] = [
             "Indian Accent, with a fraction of the ceremony. Whisky Samba is a few doors down for "
             "the nightcap, so the car stays parked until you leave."
         ),
+        # The bookshop's is its front inside the mall.
+        photo_stop=StopRef(stop_index=1),
         created_at=CREATED_AT,
         stops=[
             stop(
