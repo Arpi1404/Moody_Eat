@@ -8720,6 +8720,15 @@ a.explore-edit-filters {
   filter: saturate(0.8);
 }
 
+/* At the top of the page a photo comes in whole, not from the top down. */
+.hero-plan-photo .quest-photo {
+  transition: opacity 0.3s ease;
+}
+
+.quest-photo--coming {
+  opacity: 0;
+}
+
 .quest-stops {
   display: flex;
   flex-direction: column;
@@ -9299,6 +9308,7 @@ a.explore-edit-filters {
 
 @media (prefers-reduced-motion: reduce) {
   .hero-plan--frame,
+  .hero-plan-photo .quest-photo,
   .hero-track,
   .hero-dot-mark { transition: none; }
   .hero-plan--loading .hero-plan-photo,
