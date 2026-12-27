@@ -19,13 +19,13 @@ PLACE = "ChIJabcdefghij"
 def _google(monkeypatch):
     """A pretend Google that counts what it is asked."""
     asked: list[str] = []
-    has_photo = {"value": True}
+    has_photo = {"value": True, "photos": [{"name": "places/a/photos/b"}]}
 
     def answer(request: httpx.Request) -> httpx.Response:
         asked.append(str(request.url))
         if request.url.path.endswith("/media"):
             return httpx.Response(200, content=b"x" * 1000, headers={"content-type": "image/jpeg"})
-        found = [{"name": "places/a/photos/b"}] if has_photo["value"] else []
+        found = has_photo["photos"] if has_photo["value"] else []
         return httpx.Response(200, json={"photos": found})
 
     real = httpx.AsyncClient
@@ -83,3 +83,54 @@ def test_the_cache_has_a_size(monkeypatch) -> None:
         assert _fetch(f"{PLACE}{i}")
     assert len(photos._CACHE) == 3
     assert f"{PLACE}9:800" in photos._CACHE
+
+
+# ── Which photo ──
+
+
+def _photo(name: str, maps_id: str) -> dict:
+    """One of Google's photos, with the parts of it that matter here."""
+    link = f"https://www.google.com/maps/place//data=!3m4!1e2!3m2!1s{maps_id}!2e10!4m2!3m1!1s0x3b:0xcb"
+    return {"name": f"places/a/photos/{name}", "googleMapsUri": link}
+
+
+def _choose(monkeypatch, *maps_ids: str) -> None:
+    marks = tuple(photos.photo_mark(_photo("any", maps_id)) for maps_id in maps_ids)
+    monkeypatch.setattr(photos, "CHOSEN_PHOTOS", {PLACE: marks})
+
+
+def test_a_place_nobody_chose_for_shows_googles_first(_google) -> None:
+    asked, has_photo = _google
+    has_photo["photos"] = [_photo("one", "ADVERT"), _photo("two", "COURTS")]
+    assert _fetch()
+    assert "/photos/one/media" in asked[-1]
+
+
+def test_the_chosen_photo_is_the_one_shown(monkeypatch, _google) -> None:
+    asked, has_photo = _google
+    _choose(monkeypatch, "COURTS", "FRONT")
+    # Google gives every photo a new name each time, and may change the order.
+    for listed in (
+        [_photo("one", "ADVERT"), _photo("two", "FRONT"), _photo("three", "COURTS")],
+        [_photo("six", "COURTS"), _photo("five", "ADVERT"), _photo("four", "FRONT")],
+    ):
+        photos._CACHE.clear()
+        has_photo["photos"] = listed
+        assert _fetch()
+        wanted = next(p["name"] for p in listed if "COURTS" in p["googleMapsUri"])
+        assert f"/{wanted}/media" in asked[-1]
+
+
+def test_a_choice_that_has_gone_gives_way(monkeypatch, _google, caplog) -> None:
+    asked, has_photo = _google
+    has_photo["photos"] = [_photo("one", "ADVERT"), _photo("two", "FRONT"), {"name": "places/a/photos/bare"}]
+    _choose(monkeypatch, "COURTS", "FRONT")
+    assert _fetch()
+    assert "/photos/two/media" in asked[-1]
+    assert "place_photo_choice_gone" not in caplog.text
+
+    photos._CACHE.clear()
+    _choose(monkeypatch, "COURTS")
+    assert _fetch()
+    assert "/photos/one/media" in asked[-1]
+    assert f"place_photo_choice_gone place_id={PLACE}" in caplog.text

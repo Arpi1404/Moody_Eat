@@ -160,6 +160,8 @@ QUESTS: list[Quest] = [
         closed_days=[
             ClosedDay(day="friday", stop_index=1),
         ],
+        # The coffee shop's is its building, over parked cars.
+        photo_stop=StopRef(stop_index=1),
         created_at=CREATED_AT,
         stops=[
             stop(
@@ -257,6 +259,8 @@ QUESTS: list[Quest] = [
             "Market, where Famous has been scooping hand-churned fruit ice cream under the clock "
             "tower for decades."
         ),
+        # Paradise's is its building on a busy road.
+        photo_stop=StopRef(stop_index=1),
         created_at=CREATED_AT,
         stops=[
             stop(

@@ -1626,8 +1626,24 @@ events unchanged.
     - **The plan at the top of the home page can always still happen**
       (`heroQuests` in `lib/catalogue.ts`): first those whose start today has
       not gone by, then the others for tomorrow, and the card says which day.
-      Its photo is the occasion's own picture: Google's first photo of a place
-      can be an advert. So the card makes no photo requests; the row does.
+    - **Its photo was chosen by eye** (`backend/curated/photos.py`).
+      Google's first photo of a place can be an advert, and is for one of the
+      25 plans. From 24 December the occasion's own picture stood there
+      instead, so 25 plans shared four stock photos. Now it is only there when
+      no photo comes. The server makes the choice, so every page that shows the
+      place shows the same photo. Which stop's photo leads a plan is up to
+      `leadStop` in `lib/catalogue.ts`, on the Saved page too.
+    - A choice is kept as a short mark made from the photo's public id: its
+      `name` is a new one in every answer from Google, and may not be kept.
+      When none of a place's choices is on Google any more, Google's first
+      photo is shown and the log says `place_photo_choice_gone`.
+      `python -m scripts.place_photos` says
+      which have gone; with a place id, it lists what there is to choose from.
+      Both are free.
+    - Every photo is paid for, so the card asks only for the one on show and
+      the next, at the address the row uses. It moves on every 6 seconds, so a
+      visitor who only watches has asked for all 8 or 9 of the city within a
+      minute, and for none after that.
     - The card is one height whatever is in it: `--hero-photo` plus
       `--hero-words` in `App.css`. Under 750px high the photo gets what the
       rest of the first screen leaves, which keeps "More ready-made quests"

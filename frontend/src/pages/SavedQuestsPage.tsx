@@ -6,7 +6,7 @@ import { useSavedQuests, type SavedQuest } from '../hooks/useSavedQuests'
 import { EmptyState, LoadingState } from '../components/states'
 import { track } from '../lib/analytics'
 import { budgetLabel } from '../lib/budget'
-import { lengthText } from '../lib/catalogue'
+import { leadStop, lengthText } from '../lib/catalogue'
 import { OCCASION_LABELS as SHARED_OCCASION_LABELS } from '../lib/occasions'
 import '../App.css'
 
@@ -34,8 +34,8 @@ function costLabel(quest: SavedQuest): string | null {
 
 function SavedCardImage({ quest }: { quest: SavedQuest }) {
   const [failed, setFailed] = useState(false)
-  const firstStop = quest.stops[0]
-  const placeId = firstStop?.place.provider_id
+  const stop = leadStop(quest)
+  const placeId = stop?.place.provider_id
   const src = placeId
     ? `${getApiBase()}/api/places/photo?place_id=${encodeURIComponent(placeId)}&max_width=600`
     : ''
@@ -53,7 +53,7 @@ function SavedCardImage({ quest }: { quest: SavedQuest }) {
     <div className="saved-card-image">
       <img
         src={src}
-        alt={firstStop?.place.name ?? quest.title}
+        alt={stop?.place.name ?? quest.title}
         onError={() => setFailed(true)}
       />
     </div>

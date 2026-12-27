@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import re
 import time
 from collections import OrderedDict
+from typing import Any
 
 import httpx
 
 from config import get_settings
+from curated.photos import CHOSEN_PHOTOS
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +52,28 @@ class NoPhoto(Exception):
     """Google answered, and the place has no photo."""
 
 
+def photo_mark(photo: dict[str, Any]) -> str | None:
+    """A short mark by which one of Google's photos is known again.
+
+    Its `name` is a new one in every answer. The id inside its link to Google
+    Maps stays, and the mark is made from that. None when there is no such id.
+    """
+    link = re.search(r"!1s([^!]+)!2e10", photo.get("googleMapsUri") or "")
+    return hashlib.sha256(link[1].encode()).hexdigest()[:12] if link else None
+
+
+def best_photo(place_id: str, photos: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The photo chosen for this place (curated/photos.py), or else Google's first."""
+    chosen = CHOSEN_PHOTOS.get(place_id, ())
+    for mark in chosen:
+        for photo in photos:
+            if photo_mark(photo) == mark:
+                return photo
+    if chosen and photos:
+        logger.warning("place_photo_choice_gone place_id=%s", place_id)
+    return photos[0] if photos else None
+
+
 async def _fetch_new(client: httpx.AsyncClient, api_key: str, place_id: str, max_width: int) -> httpx.Response | None:
     headers = {"X-Goog-Api-Key": api_key}
     details_res = await client.get(
@@ -62,8 +88,8 @@ async def _fetch_new(client: httpx.AsyncClient, api_key: str, place_id: str, max
             details_res.text[:300],
         )
         return None
-    photos = details_res.json().get("photos") or []
-    photo_name = photos[0].get("name") if photos else None
+    photo = best_photo(place_id, details_res.json().get("photos") or [])
+    photo_name = photo.get("name") if photo else None
     if not photo_name:
         raise NoPhoto
     return await client.get(
@@ -99,7 +125,7 @@ async def fetch_place_photo(
     place_id: str,
     max_width: int = 800,
 ) -> tuple[bytes, str] | None:
-    """Return (image_bytes, content_type) for the first photo of a Google Place, or None."""
+    """Return (image_bytes, content_type) for a photo of a Google Place, or None."""
     max_width = snap_width(max_width)
     cache_key = f"{place_id}:{max_width}"
     now = time.monotonic()

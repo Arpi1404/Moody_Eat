@@ -26,12 +26,19 @@ import { closedTodayLine, notOnLine } from '../lib/closedDays'
 import { type OccasionKey, OCCASION_LABELS, occasionPicture } from '../lib/occasions'
 import type { Quest, Weekday } from '../types/quest'
 
-/** The quest's lead photo, or the occasion's own picture when there is none. */
-function QuestPhoto({ quest }: { quest: Quest }) {
+/** Where the quest's lead photo comes from. Which of the place's photos it is,
+ * the server settles (backend/curated/photos.py). The top of the page and the
+ * row ask for the same address, so a quest shown in both is fetched once. */
+function leadPhoto(quest: Quest): string {
   const placeId = leadStop(quest)?.place.provider_id
-  const src = placeId
+  return placeId
     ? `${getApiBase()}/api/places/photo?place_id=${encodeURIComponent(placeId)}&max_width=800`
     : ''
+}
+
+/** The quest's lead photo, or the occasion's own picture when there is none. */
+function QuestPhoto({ quest }: { quest: Quest }) {
+  const src = leadPhoto(quest)
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const fallback = !src || failedSrc === src
 
@@ -48,9 +55,8 @@ function QuestPhoto({ quest }: { quest: Quest }) {
   )
 }
 
-/** The occasion's picture, at the top of the page. Google's first photo of a
- * place can be anything, an advert included, and it is the first picture of us
- * that a visitor sees: this one was chosen. */
+/** The occasion's own picture, for the top of the page when it has no photo of
+ * a place to show. */
 function OccasionPhoto({ occasion }: { occasion: OccasionKey }) {
   const { photo, focus } = occasionPicture(occasion)
   return (
@@ -60,6 +66,32 @@ function OccasionPhoto({ occasion }: { occasion: OccasionKey }) {
       style={{ objectPosition: focus }}
       alt=""
       decoding="async"
+    />
+  )
+}
+
+/** Photos that came in during this visit. Back from a plan, they show at once. */
+const fetched = new Set<string>()
+
+/** The quest's lead photo at the top of the page. It fades in once all of it is
+ * there. */
+function HeroPhoto({ quest }: { quest: Quest }) {
+  const src = leadPhoto(quest)
+  const [state, setState] = useState<'coming' | 'here' | 'failed'>(() =>
+    fetched.has(src) ? 'here' : 'coming',
+  )
+  if (!src || state === 'failed') return <OccasionPhoto occasion={quest.occasion} />
+  return (
+    <img
+      className={state === 'here' ? 'quest-photo' : 'quest-photo quest-photo--coming'}
+      src={src}
+      alt=""
+      decoding="async"
+      onLoad={() => {
+        fetched.add(src)
+        setState('here')
+      }}
+      onError={() => setState('failed')}
     />
   )
 }
@@ -193,6 +225,10 @@ export function HeroPlan({
   const [seenKey, setSeenKey] = useState(setKey)
   const [index, setIndex] = useState(() => startingPoint(setKey, count).index)
   const [stopped, setStopped] = useState(() => startingPoint(setKey, count).stopped)
+  // The slides that have been on show, which keep their photo.
+  const [reached, setReached] = useState<number[]>(() => [
+    startingPoint(setKey, count).index,
+  ])
   const [fading, setFading] = useState(false)
   const [pageHidden, setPageHidden] = useState(false)
   const [inView, setInView] = useState(true)
@@ -209,6 +245,7 @@ export function HeroPlan({
     setSeenKey(setKey)
     setIndex(start.index)
     setStopped(start.stopped)
+    setReached([start.index])
     setFading(false)
   }
 
@@ -272,6 +309,7 @@ export function HeroPlan({
   const activate = useCallback((i: number) => {
     indexRef.current = i
     setIndex(i)
+    setReached((before) => (before.includes(i) ? before : [...before, i]))
   }, [])
 
   /** Moves to a slide. A step to the next or previous one scrolls; a jump from
@@ -439,6 +477,10 @@ export function HeroPlan({
     const { quest } = pick
     const active = i === index
     const notOn = notOnLine(quest)
+    // Photos are paid for: only the slide on show and the next one ask. The
+    // ones this visit already has cost nothing.
+    const withPhoto =
+      reached.includes(i) || i === (index + 1) % count || fetched.has(leadPhoto(quest))
     return (
       <div
         key={quest.id}
@@ -459,7 +501,7 @@ export function HeroPlan({
           onClick={() => onOpen(quest, i + 1)}
         >
           <span className="hero-plan-photo">
-            <OccasionPhoto occasion={quest.occasion} />
+            {withPhoto && <HeroPhoto quest={quest} />}
             <span className="curated-quest-occasion-badge">
               {OCCASION_LABELS[quest.occasion]}
             </span>
