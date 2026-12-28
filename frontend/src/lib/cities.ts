@@ -107,7 +107,7 @@ export function saveCity(key: CityKey): void {
 export type PositionSource = 'device' | 'ip'
 type RoughPosition = Coords & { source: PositionSource }
 
-const POSITION_KEY = 'moodyeat_rough_position'
+const POSITION_KEY = 'moodyeat_rough_position' // index.html looks for it too
 const IP_LOOKUP_TIMEOUT_MS = 1500
 const DEVICE_TIMEOUT_MS = 2500
 const DEVICE_MAX_AGE_MS = 10 * 60 * 1000
@@ -160,20 +160,32 @@ async function devicePositionIfAllowed(): Promise<Coords | null> {
   }
 }
 
+declare global {
+  interface Window {
+    /** What /api/geo says, when index.html has already asked it. */
+    __moodyeatWhere?: Promise<Partial<Coords> | null>
+  }
+}
+
+function askWhere(): Promise<Partial<Coords> | null> {
+  return fetch('/api/geo').then((res) => (res.ok ? res.json() : null))
+}
+
 /** City-level position from the visitor's IP address (see api/geo.js). Often
  * wrong by a city on mobile data, which is why it only picks a default. */
 async function ipPosition(): Promise<Coords | null> {
-  const controller = new AbortController()
-  const timer = window.setTimeout(() => controller.abort(), IP_LOOKUP_TIMEOUT_MS)
+  let timer = 0
+  const tooLate = new Promise<null>((resolve) => {
+    timer = window.setTimeout(() => resolve(null), IP_LOOKUP_TIMEOUT_MS)
+  })
   try {
-    const res = await fetch('/api/geo', { signal: controller.signal })
-    if (!res.ok) return null
-    const data = (await res.json()) as Partial<Coords>
-    return typeof data.lat === 'number' && typeof data.lng === 'number'
+    const answer = window.__moodyeatWhere?.catch(askWhere) ?? askWhere()
+    const data = await Promise.race([answer, tooLate])
+    return typeof data?.lat === 'number' && typeof data.lng === 'number'
       ? { lat: data.lat, lng: data.lng }
       : null
   } catch {
-    // No such endpoint in local dev, or the lookup timed out.
+    // No such endpoint in local dev, or no connection.
     return null
   } finally {
     window.clearTimeout(timer)

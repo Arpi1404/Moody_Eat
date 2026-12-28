@@ -404,7 +404,8 @@ def test_curated_quest_by_unknown_id_is_a_404() -> None:
 
 def test_guide_snapshot_matches_the_backend_quests() -> None:
     """Each guide page's button opens /quest/preview/<id>, which the backend
-    answers from its own data, so the two lists must agree."""
+    answers from its own data, so the two lists must agree. The home page shows
+    the snapshot until the backend answers, so all of it must, order included."""
     fix = "run `python -m scripts.export_curated` from backend/ and commit the result"
     path = Path(__file__).resolve().parents[2] / "frontend" / "scripts" / "curated-snapshot.json"
     snapshot = json.loads(path.read_text(encoding="utf-8"))
@@ -420,3 +421,8 @@ def test_guide_snapshot_matches_the_backend_quests() -> None:
         assert [s.place.name for s in live.stops] == [
             s["place"]["name"] for s in q["stops"]
         ], f"Stops differ for {q['title']}: {fix}"
+
+    with TestClient(app) as c:
+        for city in snapshot["cities"]:
+            sent = c.get("/api/quests/curated", params={"city": city["key"]}).json()
+            assert city["quests"] == sent, f"{city['name']} differs: {fix}"

@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react'
 import {
   Link,
@@ -72,6 +73,8 @@ import { hasQuestHistory, markTourSeen, tourSeen } from '../lib/onboarding'
 import { onPanelStep } from '../lib/panelHistory'
 import { PLAN_LINK_PARAMS, readPlanLink } from '../lib/planLink'
 import { getRecentPlaceIds, recordQuestPlaces } from '../lib/questHistory'
+import { shippedQuests } from '../lib/shippedQuests'
+import { isTopPhotoDone, onTopPhotoDone } from '../lib/topPhoto'
 import { onTouchScreen } from '../lib/touch'
 import '../App.css'
 
@@ -173,6 +176,7 @@ export function HomePage() {
   const [curatedCity, setCuratedCity] = useState<CityKey | null>(null)
   const [curatedLoading, setCuratedLoading] = useState(true)
   const [curatedError, setCuratedError] = useState<string | null>(null)
+  const picturesMayLoad = useSyncExternalStore(onTopPhotoDone, isTopPhotoDone)
   // /?city=bangalore opens on that city. Read once, at mount: the param is
   // cleared from the address bar straight after.
   const [linkedCity] = useState(() =>
@@ -222,7 +226,8 @@ export function HomePage() {
   }, [])
 
   /** Show one city's hand-made quests. Cities already fetched switch
-   * instantly; a slower earlier request never overwrites a newer one. */
+   * instantly; for the others the list that came with the site stands in until
+   * the server answers. A slower earlier request never overwrites a newer one. */
   const showCity = useCallback(async (city: CityKey) => {
     const request = ++curatedRequest.current
     setCuratedCity(city)
@@ -236,12 +241,22 @@ export function HomePage() {
     }
 
     setCuratedLoading(true)
+    let answered = false
+    const standIn = shippedQuests(city).then((quests) => {
+      if (!answered && quests.length > 0 && request === curatedRequest.current) {
+        setCuratedQuests(quests)
+        setCuratedLoading(false)
+      }
+      return quests.length > 0
+    })
     try {
-      const [quests] = await Promise.all([fetchCuratedQuests(city), wait(200)])
+      const quests = await fetchCuratedQuests(city)
+      answered = true
       cacheCityQuests(city, quests)
       if (request === curatedRequest.current) setCuratedQuests(quests)
     } catch (err) {
-      if (request === curatedRequest.current) {
+      const standsIn = await standIn
+      if (!standsIn && request === curatedRequest.current) {
         setCuratedQuests([])
         setCuratedError(
           err instanceof Error ? err.message : 'Could not load curated quests.',
@@ -751,7 +766,7 @@ export function HomePage() {
                 <span
                   className="occasion-tile-photo"
                   style={{
-                    backgroundImage: `url(${o.photo})`,
+                    backgroundImage: picturesMayLoad ? `url(${o.photo})` : undefined,
                     backgroundPosition: o.focus,
                   }}
                   aria-hidden

@@ -8884,6 +8884,11 @@ a.explore-edit-filters {
   font-weight: 600;
 }
 
+/* --sans without Inter: see Cost in CatalogueQuest.tsx. */
+.rupee-sign {
+  font-family: ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
+}
+
 .hero-plan-open {
   flex-shrink: 0;
   font-weight: 600;
