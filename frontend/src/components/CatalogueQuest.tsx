@@ -39,18 +39,18 @@ function leadPhoto(quest: Quest): string {
     : ''
 }
 
-/** The quest's lead photo, or the occasion's own picture when there is none. */
-function QuestPhoto({ quest }: { quest: Quest }) {
+/** The quest's lead photo, or the occasion's own picture when there is none.
+ * `wait` holds it back for the photo at the top of the page. */
+function QuestPhoto({ quest, wait = false }: { quest: Quest; wait?: boolean }) {
   const src = leadPhoto(quest)
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const fallback = !src || failedSrc === src
-  const mayLoad = useSyncExternalStore(onTopPhotoDone, isTopPhotoDone)
 
   return (
     // Decorative: the button's label already says what the quest is.
     <img
       className={fallback ? 'quest-photo quest-photo--fallback' : 'quest-photo'}
-      src={!mayLoad ? undefined : fallback ? occasionPicture(quest.occasion).photo : src}
+      src={wait ? undefined : fallback ? occasionPicture(quest.occasion).photo : src}
       alt=""
       loading="lazy"
       decoding="async"
@@ -155,6 +155,7 @@ export function QuestCardButton({
   today: Weekday
   onOpen: () => void
 }) {
+  const mayLoad = useSyncExternalStore(onTopPhotoDone, isTopPhotoDone)
   return (
     <button
       type="button"
@@ -163,7 +164,7 @@ export function QuestCardButton({
       onClick={onOpen}
     >
       <span className="curated-quest-image">
-        <QuestPhoto quest={quest} />
+        <QuestPhoto quest={quest} wait={!mayLoad} />
         <span className="curated-quest-occasion-badge">
           {OCCASION_LABELS[quest.occasion]}
         </span>
