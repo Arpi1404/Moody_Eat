@@ -74,6 +74,13 @@ export function cityToShowFirst(pos: Coords): CityKey | null {
   return closestWithin(pos, SAME_REGION_KM)
 }
 
+/** Whether the city shown is somewhere this visitor is not, so its quests are
+ * an example to them and nothing to do today. When we cannot tell where they
+ * are, only a city they chose (or a link chose for them) counts as theirs. */
+export function isElsewhere(pos: Coords | null, chosen: CityKey | null): boolean {
+  return pos ? nearestCity(pos) === null : chosen === null
+}
+
 // ── The visitor's own pick ────────────────────────────────────────────────────
 
 const CHOICE_KEY = 'moodyeat_curated_city'

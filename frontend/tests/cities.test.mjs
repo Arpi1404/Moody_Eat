@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadSource } from './loadSource.mjs'
 
-const { cityToShowFirst, nearestCity } = await loadSource('lib/cities.ts')
+const { cityToShowFirst, isElsewhere, nearestCity } = await loadSource('lib/cities.ts')
 
 const HAUZ_KHAS = { lat: 28.55, lng: 77.2 }
 const NOIDA = { lat: 28.57, lng: 77.32 }
@@ -28,4 +28,17 @@ test('another Indian city opens on the closest one, without calling it near', ()
 
 test('abroad there is no closest city: the page uses its default', () => {
   assert.equal(cityToShowFirst(BRATISLAVA), null)
+})
+
+test('the city shown is an example to anyone who is not in it', () => {
+  assert.equal(isElsewhere(HAUZ_KHAS, null), false)
+  assert.equal(isElsewhere(MUMBAI, null), true)
+  assert.equal(isElsewhere(BRATISLAVA, null), true)
+  // Looking at another city's quests does not put the visitor in it.
+  assert.equal(isElsewhere(MUMBAI, 'bangalore'), true)
+})
+
+test('when we cannot tell where they are, only a chosen city counts as theirs', () => {
+  assert.equal(isElsewhere(null, null), true)
+  assert.equal(isElsewhere(null, 'hyderabad'), false)
 })

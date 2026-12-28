@@ -51,8 +51,10 @@ import {
   CURATED_CITIES,
   DEFAULT_CITY,
   type CityKey,
+  type Coords,
   cityName,
   cityToShowFirst,
+  isElsewhere,
   nearestCity,
   parseCityKey,
   rememberPosition,
@@ -171,13 +173,19 @@ export function HomePage() {
   const [curatedCity, setCuratedCity] = useState<CityKey | null>(null)
   const [curatedLoading, setCuratedLoading] = useState(true)
   const [curatedError, setCuratedError] = useState<string | null>(null)
-  // True once we know the visitor is not near any curated city.
-  const [awayFromCities, setAwayFromCities] = useState(false)
   // /?city=bangalore opens on that city. Read once, at mount: the param is
   // cleared from the address bar straight after.
   const [linkedCity] = useState(() =>
     parseCityKey(new URLSearchParams(window.location.search).get('city')),
   )
+  // A city the visitor chose, now or on an earlier visit, or a link chose.
+  const [chosenCity, setChosenCity] = useState(() => linkedCity ?? savedCity())
+  // Roughly where they are: null when it cannot be told, undefined until we
+  // have looked.
+  const [place, setPlace] = useState<Coords | null>()
+  // Not in one of the curated cities. The page then says whose quests these
+  // are and offers one near them.
+  const awayFromCities = place !== undefined && isElsewhere(place, chosenCity)
 
   const sheetRef = useRef<HTMLDivElement>(null)
   const locationInputRef = useRef<HTMLInputElement>(null)
@@ -260,7 +268,7 @@ export function HomePage() {
     void roughPosition().then((pos) => {
       if (cancelled) return
       const near = pos ? nearestCity(pos) : null
-      setAwayFromCities(pos !== null && near === null)
+      setPlace(pos)
       if (preset) return
       const closest = pos ? cityToShowFirst(pos) : null
       const city = closest ?? DEFAULT_CITY
@@ -314,6 +322,7 @@ export function HomePage() {
     (city: CityKey) => {
       if (city === curatedCity) return
       saveCity(city)
+      setChosenCity(city)
       track('curated_city_changed', { city })
       void showCity(city)
     },
@@ -343,7 +352,7 @@ export function HomePage() {
         // unless they have picked a city themselves.
         rememberPosition({ lat, lng }, 'device')
         const near = nearestCity({ lat, lng })
-        setAwayFromCities(near === null)
+        setPlace({ lat, lng })
         if (near && !savedCity()) void showCity(near)
       },
       () => {
@@ -685,6 +694,7 @@ export function HomePage() {
             loading={curatedLoading}
             paused={activeOccasion !== null || tour === 'open'}
             resetKey={curatedCity ?? ''}
+            exampleFrom={awayFromCities && curatedCity ? cityName(curatedCity) : null}
             onOpen={(quest, slide) => {
               track('hero_slide_opened', { slide, of: heroList.length })
               openCuratedQuest(quest, 'hero')
@@ -697,7 +707,8 @@ export function HomePage() {
               className="home-cta-primary"
               onClick={() => openSheet('date')}
             >
-              Build my quest <span aria-hidden>→</span>
+              {awayFromCities ? 'Build one near me' : 'Build my quest'}{' '}
+              <span aria-hidden>→</span>
             </button>
             <button type="button" className="home-hero-more" onClick={browseQuests}>
               More ready-made quests <span aria-hidden>↓</span>

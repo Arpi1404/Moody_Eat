@@ -203,3 +203,9 @@ export function readyLine({ quest, day }: HeroPick, joiner = ' · '): string {
   const start = startText(quest)
   return `Ready for ${word}${start ? `${joiner}starts ${start}` : ''}`
 }
+
+/** What stands there instead for a visitor who is somewhere else: the quest is
+ * not ready for them today, and its title need not say which city it is in. */
+export function exampleLine(city: string): string {
+  return `An example from ${city}`
+}

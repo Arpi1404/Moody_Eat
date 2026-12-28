@@ -10,6 +10,7 @@ const {
   cardLabel,
   costText,
   durationText,
+  exampleLine,
   heroQuests,
   leadStop,
   lengthText,
@@ -149,6 +150,10 @@ test('the first card says which day it is ready for', () => {
   assert.equal(line('19:00', 'tomorrow'), 'Ready for tomorrow · starts 7 pm')
   const unread = { ...quest('a', '19:00'), stops: [{ place: { name: 'Cafe' } }] }
   assert.equal(readyLine({ quest: unread, day: 'today' }), 'Ready for today')
+})
+
+test('someone in another city is told where the example is from', () => {
+  assert.equal(exampleLine('Hyderabad'), 'An example from Hyderabad')
 })
 
 const mixed = [
