@@ -40,6 +40,14 @@ export function storeSharedQuest(quest: Quest): void {
   localStorage.setItem(questKey(quest.id), JSON.stringify(quest))
 }
 
+/** Whether two quests go to the same places in the same order, whatever the
+ * times: a new plan like that is no new plan. */
+export function samePlaces(a: Quest, b: Quest): boolean {
+  const places = (quest: Quest): string =>
+    JSON.stringify(quest.stops.map(({ place }) => place.provider_id || place.name))
+  return places(a) === places(b)
+}
+
 export function storeEditedQuest(quest: Quest): void {
   localStorage.setItem(questKey(quest.id), JSON.stringify(quest))
   localStorage.setItem(editedKey(quest.id), '1')

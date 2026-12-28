@@ -28,7 +28,7 @@ import {
   searchedOption,
   stopLine,
 } from '../lib/questBuild'
-import { shownTimes } from '../lib/startTime'
+import { clockText, shownTimes } from '../lib/startTime'
 import { logSwap } from '../lib/swapLog'
 import { SwapSheet } from './SwapSheet'
 
@@ -39,25 +39,14 @@ const TRAVEL_EMOJI: Record<string, string> = {
   driving: '🚗',
 }
 
-function formatTime(hhmm: string): string {
-  const [hStr, mStr] = hhmm.split(':')
-  const h = parseInt(hStr, 10)
-  const m = parseInt(mStr, 10)
-  const ampm = h >= 12 ? 'pm' : 'am'
-  const hour = h % 12 || 12
-  return m === 0
-    ? `${hour}${ampm}`
-    : `${hour}:${String(m).padStart(2, '0')}${ampm}`
-}
-
 function openingHoursText(stop: Stop): string | null {
   if (stop.place.open_24h_today) return 'Open 24 hrs'
   const opens = stop.place.opens_today
   const closes = stop.place.closes_today
   if (opens && closes)
-    return `Opens ${formatTime(opens)} • Closes ${formatTime(closes)}`
-  if (opens) return `Opens ${formatTime(opens)}`
-  if (closes) return `Closes ${formatTime(closes)}`
+    return `Opens ${clockText(opens)} • Closes ${clockText(closes)}`
+  if (opens) return `Opens ${clockText(opens)}`
+  if (closes) return `Closes ${clockText(closes)}`
   return null
 }
 
@@ -180,7 +169,6 @@ function StopCard({
   onAddAfter,
   hint = null,
   onHintDismiss,
-  revealHint = false,
 }: {
   stop: Stop
   /** Null where there is none we may show: see shownRating. */
@@ -202,8 +190,6 @@ function StopCard({
   /** The one-time hint to show on this card, if any. */
   hint?: QuestHint | null
   onHintDismiss?: (hint: QuestHint) => void
-  /** Scroll to the hint when it appears (a replay the person asked for). */
-  revealHint?: boolean
 }) {
   const shown = shownTimes(stop)
   const why = stopLine(stop)
@@ -211,15 +197,16 @@ function StopCard({
   const call = phoneLink(stop.place.phone)
   const website = websiteLink(stop.place.website)
   const booking = bookingLinks(stop.place, stop.category)
-  // The hints point at the first stop's controls (see useQuestHints).
-  const hintName = (name: QuestHint) => (index === 0 ? name : undefined)
   return (
     <li
       className={`qp-stop-card${previewing ? ' qp-stop-card--preview' : ''}`}
     >
       <StopPhoto place={stop.place} />
       {active && (
-        <label className="qp-stop-check" data-hint={hintName('checkoff')}>
+        <label
+          className="qp-stop-check"
+          data-hint={index === 0 ? 'checkoff' : undefined}
+        >
           <input
             type="checkbox"
             checked={checked}
@@ -235,27 +222,15 @@ function StopCard({
             placement="below-start"
             title="You're off."
             onDismiss={() => onHintDismiss?.('checkoff')}
-            reveal={revealHint}
           >
             Tick each stop as you visit it.
           </CoachMark>
         </div>
       )}
       <div className="qp-stop-swap">
-        {hint === 'swap' && (
-          <CoachMark
-            placement="left"
-            title="Not feeling this one?"
-            onDismiss={() => onHintDismiss?.('swap')}
-            reveal={revealHint}
-          >
-            Swap it for a different spot.
-          </CoachMark>
-        )}
         <button
           type="button"
           className={`qp-stop-swap-btn${locked ? ' qp-stop-swap-btn--locked' : ''}`}
-          data-hint={hintName('swap')}
           aria-label={`Swap stop ${index + 1}`}
           onClick={onSwap}
         >
@@ -265,17 +240,7 @@ function StopCard({
       </div>
       {!locked && (onMoveUp || onMoveDown) && (
         <div className="qp-stop-move">
-          {hint === 'reorder' && (
-            <CoachMark
-              placement="left"
-              title="Change the order."
-              onDismiss={() => onHintDismiss?.('reorder')}
-              reveal={revealHint}
-            >
-              The arrows move a stop earlier or later.
-            </CoachMark>
-          )}
-          <div className="qp-stop-move-btns" data-hint={hintName('reorder')}>
+          <div className="qp-stop-move-btns">
             <button
               type="button"
               className="qp-stop-move-btn"
@@ -304,7 +269,7 @@ function StopCard({
         <div className="qp-stop-content">
           {/* Above the name, so when and where are read together. */}
           <p className="qp-stop-when">
-            {formatTime(shown.start)} – {formatTime(shown.end)}
+            {clockText(shown.start)} – {clockText(shown.end)}
           </p>
           <p className="qp-stop-name">
             <PlaceLink place={stop.place} surface="quest" />
@@ -461,8 +426,6 @@ export function QuestCard({
   hint = null,
   onHintDismiss,
   onHintUsed,
-  onReplayHints,
-  revealHints = false,
 }: {
   quest: Quest
   onQuestChange: (quest: Quest) => void
@@ -483,10 +446,6 @@ export function QuestCard({
   onHintDismiss?: (hint: QuestHint) => void
   /** A control with a hint was used, whether or not the hint was showing. */
   onHintUsed?: (hint: QuestHint) => void
-  /** When given, a "What can I do here?" link above the stops calls it. */
-  onReplayHints?: () => void
-  /** Scroll to each hint as it appears (during a replay). */
-  revealHints?: boolean
 }) {
   // The stop the open sheet is about: the one being swapped, or, when adding,
   // the one the new stop will follow.
@@ -599,21 +558,17 @@ export function QuestCard({
 
   const openSwapSheet = useCallback(
     (index: number) => {
-      onHintUsed?.('swap')
       openSheet(index, false)
       // Swapping starts with more of the same, as it always has.
       runSearch(index, false, null)
     },
-    [onHintUsed, openSheet, runSearch],
+    [openSheet, runSearch],
   )
 
   // Adding waits for a kind to be chosen before it searches for anything.
   const openAddSheet = useCallback(
-    (index: number) => {
-      onHintUsed?.('addremove')
-      openSheet(index, true)
-    },
-    [onHintUsed, openSheet],
+    (index: number) => openSheet(index, true),
+    [openSheet],
   )
 
   // The only places a search starts are taps: nothing refetches on its own.
@@ -691,11 +646,10 @@ export function QuestCard({
     (index: number, byKeyboard: boolean) => {
       const next = removeStop(quest, index)
       if (next === quest) return
-      onHintUsed?.('addremove')
       track('stop_removed', { stop_index: index, stop_count: next.stops.length })
       onStopRemoved(next, quest.stops[index], byKeyboard)
     },
-    [onHintUsed, onStopRemoved, quest],
+    [onStopRemoved, quest],
   )
 
   const confirmSwap = useCallback(() => {
@@ -740,11 +694,10 @@ export function QuestCard({
     (from: number, to: number) => {
       const next = reorderStops(quest, from, to)
       if (next === quest) return
-      onHintUsed?.('reorder')
       track('stops_reordered', { from_index: from, to_index: to })
       onQuestChange(next)
     },
-    [onHintUsed, onQuestChange, quest],
+    [onQuestChange, quest],
   )
 
   // A quest in progress remembers ticked-off stops by position, so its stops
@@ -765,17 +718,6 @@ export function QuestCard({
       )}
 
       {displayQuest.stops.length > 0 && <QuestMap stops={displayQuest.stops} />}
-
-      {onReplayHints && displayQuest.stops.length > 0 && (
-        <div className="qp-help">
-          <button type="button" className="qp-help-link" onClick={onReplayHints}>
-            <span className="qp-help-icon" aria-hidden>
-              ?
-            </span>
-            What can I do here?
-          </button>
-        </div>
-      )}
 
       {displayQuest.stops.length > 0 && (
         <ol className="qp-stops" aria-live="polite">
@@ -812,7 +754,6 @@ export function QuestCard({
               locked={locked}
               hint={i === 0 ? hint : null}
               onHintDismiss={onHintDismiss}
-              revealHint={revealHints}
             />
           ))}
         </ol>
@@ -820,20 +761,9 @@ export function QuestCard({
 
       {!locked && displayQuest.stops.length > 0 && !stopsFull && (
         <div className="qp-add-wrap">
-          {hint === 'addremove' && (
-            <CoachMark
-              placement="above"
-              title="Make it yours."
-              onDismiss={() => onHintDismiss?.('addremove')}
-              reveal={revealHints}
-            >
-              Add stops here, and remove any from their cards.
-            </CoachMark>
-          )}
           <button
             type="button"
             className="qp-add-stop"
-            data-hint="addremove"
             aria-label="Add a stop at the end"
             onClick={() => openAddSheet(quest.stops.length - 1)}
           >

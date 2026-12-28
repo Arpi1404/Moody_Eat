@@ -7,29 +7,10 @@
 const TOUR_KEY = 'moodyeat:tour_seen'
 
 /** The one-time pointers on the quest page, each attached to the control it
- * explains. When several could show, the earliest in this list wins. */
-export const QUEST_HINTS = [
-  'share',
-  'checkoff',
-  'swap',
-  'reorder',
-  'addremove',
-  'changeplan',
-  'shuffle',
-] as const
+ * explains. When both could show, the earlier in this list wins. What else can
+ * be done with a plan, its card says (components/PlanCard.tsx). */
+export const QUEST_HINTS = ['share', 'checkoff'] as const
 export type QuestHint = (typeof QUEST_HINTS)[number]
-
-/** The order a replay ("What can I do here?") walks through them: down the
- * page, the way someone would use a quest. */
-export const QUEST_HINTS_REPLAY_ORDER: readonly QuestHint[] = [
-  'checkoff',
-  'swap',
-  'reorder',
-  'addremove',
-  'changeplan',
-  'shuffle',
-  'share',
-]
 
 const hintKey = (hint: QuestHint): string => `moodyeat:hint_${hint}_seen`
 
@@ -54,13 +35,6 @@ export const markTourSeen = (): void => markSeen(TOUR_KEY)
 
 export const hintSeen = (hint: QuestHint): boolean => seen(hintKey(hint))
 export const markHintSeen = (hint: QuestHint): void => markSeen(hintKey(hint))
-export function clearHintSeen(hint: QuestHint): void {
-  try {
-    localStorage.removeItem(hintKey(hint))
-  } catch {
-    // Nothing was remembered, so there is nothing to forget.
-  }
-}
 
 /** True when this browser already holds a quest — someone who has made or
  * opened one before is not a first-time visitor, whatever the flags say. */

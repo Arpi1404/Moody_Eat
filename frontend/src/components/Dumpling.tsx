@@ -1,8 +1,9 @@
 import { type ReactNode, useId } from 'react'
 import type { OccasionKey } from '../lib/occasions'
 
-/** Where it looks: around, up, or straight at you with the mood's own face. */
-export type DumplingLook = 'around' | 'up' | 'mood'
+/** Where it looks: around, up, or straight at you with the mood's own face. Or
+ * nowhere in particular, keeping still. */
+export type DumplingLook = 'around' | 'up' | 'mood' | 'rest'
 
 const INK = '#2B1A12'
 const EDGE = '#C98B62'
@@ -52,7 +53,7 @@ const MOOD_FACES: Record<OccasionKey, [eyes: ReactNode, mouth: ReactNode]> = {
 
 function One({ look, mood, skin }: { look: DumplingLook; mood: OccasionKey; skin: string }) {
   const [eyes, mouth] =
-    look === 'around' ? [OPEN_EYES, SMILE] : look === 'up' ? [RAISED_EYES, OH] : MOOD_FACES[mood]
+    look === 'mood' ? MOOD_FACES[mood] : look === 'up' ? [RAISED_EYES, OH] : [OPEN_EYES, SMILE]
   return (
     <>
       <ellipse className="dumpling-shadow" cx="60" cy="109" rx="30" ry="4.2" />
@@ -123,12 +124,26 @@ function One({ look, mood, skin }: { look: DumplingLook; mood: OccasionKey; skin
 
 /** The site's character: a dumpling fresh out of the steamer. Each occasion
  * gives it something of its own: a heart, a cheer, headphones, a little one. */
-export function Dumpling({ look, mood }: { look: DumplingLook; mood: OccasionKey }) {
+export function Dumpling({
+  look,
+  mood,
+  steam = true,
+}: {
+  look: DumplingLook
+  mood: OccasionKey
+  /** Without it the picture ends close around the dumpling, to go beside a
+   * line of text. */
+  steam?: boolean
+}) {
   const skin = useId()
   return (
     <svg
       className={`dumpling dumpling--${look} dumpling--${mood}`}
-      viewBox={`0 0 ${mood === 'family' ? 172 : 120} 150`}
+      viewBox={
+        steam
+          ? `0 0 ${mood === 'family' ? 172 : 120} 150`
+          : `12 41 ${mood === 'family' ? 152 : 96} 108`
+      }
       aria-hidden
     >
       <defs>
@@ -138,11 +153,13 @@ export function Dumpling({ look, mood }: { look: DumplingLook; mood: OccasionKey
           <stop offset="1" stopColor="#F5D9B9" />
         </radialGradient>
       </defs>
-      <g className="dumpling-steam" fill="none" stroke="#E8C79F" strokeWidth="3.2" strokeLinecap="round">
-        <path d="M46 33c-5.5-5.5 4-8.5-.8-15s3.2-8 1.6-12" />
-        <path d="M60 33c-5.5-5.5 4-8.5-.8-15s3.2-8 1.6-12" />
-        <path d="M74 33c-5.5-5.5 4-8.5-.8-15s3.2-8 1.6-12" />
-      </g>
+      {steam && (
+        <g className="dumpling-steam" fill="none" stroke="#E8C79F" strokeWidth="3.2" strokeLinecap="round">
+          <path d="M46 33c-5.5-5.5 4-8.5-.8-15s3.2-8 1.6-12" />
+          <path d="M60 33c-5.5-5.5 4-8.5-.8-15s3.2-8 1.6-12" />
+          <path d="M74 33c-5.5-5.5 4-8.5-.8-15s3.2-8 1.6-12" />
+        </g>
+      )}
       <g transform="translate(0 34)">
         <One look={look} mood={mood} skin={skin} />
         {mood === 'family' && (

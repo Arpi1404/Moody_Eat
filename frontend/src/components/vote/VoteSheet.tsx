@@ -7,7 +7,7 @@ import { track } from '../../lib/analytics'
 import { stopNames } from '../../lib/catalogue'
 import { nearestCity } from '../../lib/cities'
 import { copyToClipboard } from '../../lib/clipboard'
-import { getRecentPlaceIds, recordQuestPlaces } from '../../lib/questHistory'
+import { placesToAvoid, recordQuestPlaces } from '../../lib/questHistory'
 import { readEditedQuest, samePlan } from '../../lib/questStorage'
 import { TooManyQuestsError } from '../../lib/tooManyQuests'
 import {
@@ -30,9 +30,6 @@ import { ChatIcon } from '../ShareIcons'
 import { Arrow, Ring } from './VoteParts'
 import { VotePanel } from './VotePanel'
 import '../../vote.css'
-
-/** The most places a request may ask to stay away from (backend/models.py). */
-const MAX_AVOIDED = 30
 
 /** Where a plan is put to the group, next to one or two others: those this
  * browser has already, then a new one, or the ready-made ones of its city when
@@ -103,13 +100,10 @@ export function VoteSheet({
     setBusy('building')
     setProblem('')
     try {
-      const avoid = plans.flatMap((plan) => plan.stops.map((stop) => stop.place.provider_id))
       const next = await generateQuest({
         ...request,
         variety_seed: Math.floor(Math.random() * 2 ** 31),
-        exclude_place_ids: [...new Set([...avoid, ...getRecentPlaceIds()])]
-          .filter(Boolean)
-          .slice(0, MAX_AVOIDED),
+        exclude_place_ids: placesToAvoid(plans),
       })
       const fresh = next.stops.length > 0 && !plans.some((plan) => samePlan(plan, next))
       track('vote_plan_built', { fresh })
