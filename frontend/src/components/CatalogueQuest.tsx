@@ -18,6 +18,7 @@ import {
   type HeroPick,
   cardLabel,
   costText,
+  exampleLine,
   leadStop,
   lengthText,
   readyLine,
@@ -229,6 +230,7 @@ export function HeroPlan({
   loading,
   paused,
   resetKey,
+  exampleFrom = null,
   onOpen,
   onBrowse,
 }: {
@@ -238,6 +240,9 @@ export function HeroPlan({
   paused: boolean
   /** The city. A new one starts the rotation again from the first quest. */
   resetKey: string
+  /** The city's name when the visitor is not in it: its quests are then shown
+   * as an example, not as ready for today. */
+  exampleFrom?: string | null
   onOpen: (quest: Quest, slideNumber: number) => void
   /** The first time the visitor moves the slides themselves. */
   onBrowse: (method: BrowseMethod) => void
@@ -524,7 +529,7 @@ export function HeroPlan({
           tabIndex={active ? undefined : -1}
           aria-label={cardLabel(quest, null, {
             withAudience: false,
-            when: readyLine(pick, ', '),
+            when: exampleFrom ? exampleLine(exampleFrom) : readyLine(pick, ', '),
           })}
           onClick={() => onOpen(quest, i + 1)}
         >
@@ -536,7 +541,9 @@ export function HeroPlan({
             {notOn && <span className="hero-plan-days">{notOn}</span>}
           </span>
           <span className="hero-plan-body">
-            <span className="hero-plan-kicker">{readyLine(pick)}</span>
+            <span className="hero-plan-kicker">
+              {exampleFrom ? exampleLine(exampleFrom) : readyLine(pick)}
+            </span>
             <span className="hero-plan-title">{quest.title}</span>
             <StopList quest={quest} />
             <span className="hero-plan-foot">

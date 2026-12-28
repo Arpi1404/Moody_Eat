@@ -54,6 +54,7 @@ import {
   type CityKey,
   cityName,
   cityToShowFirst,
+  isElsewhere,
   nearestCity,
   parseCityKey,
   rememberPosition,
@@ -174,7 +175,8 @@ export function HomePage() {
   const [curatedCity, setCuratedCity] = useState<CityKey | null>(null)
   const [curatedLoading, setCuratedLoading] = useState(true)
   const [curatedError, setCuratedError] = useState<string | null>(null)
-  // True once we know the visitor is not near any curated city.
+  // True for a visitor who is not in one of the curated cities, once we have
+  // looked. The page then says whose quests these are and offers one near them.
   const [awayFromCities, setAwayFromCities] = useState(false)
   const picturesMayLoad = useSyncExternalStore(onTopPhotoDone, isTopPhotoDone)
   // /?city=bangalore opens on that city. Read once, at mount: the param is
@@ -275,7 +277,7 @@ export function HomePage() {
     void roughPosition().then((pos) => {
       if (cancelled) return
       const near = pos ? nearestCity(pos) : null
-      setAwayFromCities(pos !== null && near === null)
+      setAwayFromCities(isElsewhere(pos, linkedCity ?? savedCity()))
       if (preset) return
       const closest = pos ? cityToShowFirst(pos) : null
       const city = closest ?? DEFAULT_CITY
@@ -700,6 +702,7 @@ export function HomePage() {
             loading={curatedLoading}
             paused={activeOccasion !== null || tour === 'open'}
             resetKey={curatedCity ?? ''}
+            exampleFrom={awayFromCities && curatedCity ? cityName(curatedCity) : null}
             onOpen={(quest, slide) => {
               track('hero_slide_opened', { slide, of: heroList.length })
               openCuratedQuest(quest, 'hero')
@@ -712,7 +715,8 @@ export function HomePage() {
               className="home-cta-primary"
               onClick={() => openSheet('date')}
             >
-              Build my quest <span aria-hidden>→</span>
+              {awayFromCities ? 'Build one near me' : 'Build my quest'}{' '}
+              <span aria-hidden>→</span>
             </button>
             <button type="button" className="home-hero-more" onClick={browseQuests}>
               More ready-made quests <span aria-hidden>↓</span>
