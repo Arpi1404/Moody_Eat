@@ -11,6 +11,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react'
 import { getApiBase } from '../api'
 import {
@@ -24,6 +25,7 @@ import {
 } from '../lib/catalogue'
 import { closedTodayLine, notOnLine } from '../lib/closedDays'
 import { type OccasionKey, OCCASION_LABELS, occasionPicture } from '../lib/occasions'
+import { isTopPhotoDone, onTopPhotoDone, topPhotoDone } from '../lib/topPhoto'
 import type { Quest, Weekday } from '../types/quest'
 
 /** Where the quest's lead photo comes from. Which of the place's photos it is,
@@ -41,12 +43,13 @@ function QuestPhoto({ quest }: { quest: Quest }) {
   const src = leadPhoto(quest)
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const fallback = !src || failedSrc === src
+  const mayLoad = useSyncExternalStore(onTopPhotoDone, isTopPhotoDone)
 
   return (
     // Decorative: the button's label already says what the quest is.
     <img
       className={fallback ? 'quest-photo quest-photo--fallback' : 'quest-photo'}
-      src={fallback ? occasionPicture(quest.occasion).photo : src}
+      src={!mayLoad ? undefined : fallback ? occasionPicture(quest.occasion).photo : src}
       alt=""
       loading="lazy"
       decoding="async"
@@ -90,10 +93,30 @@ function HeroPhoto({ quest }: { quest: Quest }) {
       onLoad={() => {
         fetched.add(src)
         setState('here')
+        topPhotoDone()
       }}
-      onError={() => setState('failed')}
+      onError={() => {
+        setState('failed')
+        topPhotoDone()
+      }}
     />
   )
+}
+
+/** "₹ Cheap". The phone's own font draws the sign: in ours it comes in a file
+ * of its own, 134 KB, which held up the photo at the top. */
+function Cost({ quest }: { quest: Quest }) {
+  return costText(quest)
+    .split(/(₹+)/)
+    .map((part, i) =>
+      part.startsWith('₹') ? (
+        <span key={i} className="rupee-sign">
+          {part}
+        </span>
+      ) : (
+        part
+      ),
+    )
 }
 
 function StopList({ quest }: { quest: Quest }) {
@@ -152,7 +175,9 @@ export function QuestCardButton({
         <StopList quest={quest} />
         <span className="curated-quest-chips">
           <span className="chip chip--accent">{lengthText(quest)}</span>
-          <span className="chip chip--gold">{costText(quest)}</span>
+          <span className="chip chip--gold">
+            <Cost quest={quest} />
+          </span>
         </span>
         <QuestDays quest={quest} today={today} />
       </span>
@@ -235,6 +260,7 @@ export function HeroPlan({
   const [touching, setTouching] = useState(false)
   // Keyboard focus came into the carousel from outside it.
   const [keyboardInside, setKeyboardInside] = useState(false)
+  const mayLoadNext = useSyncExternalStore(onTopPhotoDone, isTopPhotoDone)
   // The elements themselves, in state: the loading card removes them and the
   // effects below must run again for the new ones.
   const [trackEl, setTrackEl] = useState<HTMLDivElement | null>(null)
@@ -480,7 +506,9 @@ export function HeroPlan({
     // Photos are paid for: only the slide on show and the next one ask. The
     // ones this visit already has cost nothing.
     const withPhoto =
-      reached.includes(i) || i === (index + 1) % count || fetched.has(leadPhoto(quest))
+      reached.includes(i) ||
+      (mayLoadNext && i === (index + 1) % count) ||
+      fetched.has(leadPhoto(quest))
     return (
       <div
         key={quest.id}
@@ -513,7 +541,7 @@ export function HeroPlan({
             <StopList quest={quest} />
             <span className="hero-plan-foot">
               <span className="hero-plan-facts">
-                {lengthText(quest)} · {costText(quest)}
+                {lengthText(quest)} · <Cost quest={quest} />
               </span>
               <span className="hero-plan-open">
                 See the plan <span aria-hidden>→</span>

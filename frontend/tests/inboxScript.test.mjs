@@ -1,7 +1,8 @@
 // The inline script in index.html: it moves a private link's key off the
-// address bar for /manage and /inbox only, and defines the function that
-// keeps /inbox out of analytics. It runs here in a bare vm sandbox, as a
-// browser would run it before anything else. Run with `npm test`.
+// address bar for /manage and /inbox only, defines the function that keeps
+// /inbox out of analytics, and asks early roughly where a visitor to the home
+// page is. It runs here in a bare vm sandbox, as a browser would run it before
+// anything else. Run with `npm test`.
 
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -16,7 +17,7 @@ const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[
 assert.equal(inline.length, 1, 'one inline script')
 const source = inline[0]
 
-function run({ pathname, hash = '', broken = false }) {
+function run({ pathname, hash = '', broken = false, known = null, fetch }) {
   const stored = new Map()
   const replaced = []
   const window = {}
@@ -29,7 +30,14 @@ function run({ pathname, hash = '', broken = false }) {
         stored.set(name, value)
       },
     },
+    sessionStorage: {
+      getItem: (name) => {
+        if (broken) throw new Error('blocked')
+        return name === 'moodyeat_rough_position' ? known : null
+      },
+    },
     window,
+    ...(fetch && { fetch }),
   }
   window.window = window
   vm.createContext(sandbox)
@@ -140,4 +148,36 @@ test('it never throws', () => {
     assert.equal(send('event', odd), odd)
   }
   assert.doesNotThrow(() => send())
+})
+
+/** Runs the script on a page and tells what it asked, and the answer it kept. */
+function early(page, answer = async () => ({ ok: true, json: async () => ({ lat: 19.1, lng: 72.9 }) })) {
+  const asked = []
+  const fetch = (url) => {
+    asked.push(url)
+    return answer()
+  }
+  return { asked, kept: run({ ...page, fetch }).sandbox.window.__moodyeatWhere }
+}
+
+test('the home page asks where the visitor is before the app has loaded', async () => {
+  const { asked, kept } = early({ pathname: '/' })
+  assert.deepEqual(asked, ['/api/geo'])
+  assert.deepEqual(await kept, { lat: 19.1, lng: 72.9 })
+})
+
+test('no other page asks, nor a tab that already knows', () => {
+  for (const pathname of ['/q/abcd2345', '/hyderabad', '/inbox', '/manage', '/v/abcd2345']) {
+    assert.deepEqual(early({ pathname }).asked, [], pathname)
+  }
+  assert.deepEqual(early({ pathname: '/', known: '{"lat":17.4,"lng":78.5}' }).asked, [])
+})
+
+test('an answer that never comes is left for the app to deal with', async () => {
+  const refused = early({ pathname: '/' }, async () => ({ ok: false }))
+  assert.equal(await refused.kept, null)
+  const lost = early({ pathname: '/' }, () => Promise.reject(new TypeError('Failed to fetch')))
+  await assert.rejects(lost.kept, TypeError)
+  assert.deepEqual(early({ pathname: '/', broken: true }).asked, [])
+  assert.equal(run({ pathname: '/' }).sandbox.window.__moodyeatWhere, undefined)
 })
