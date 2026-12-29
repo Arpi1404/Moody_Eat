@@ -5,11 +5,13 @@ import { type CSSProperties, type FormEvent, type ReactNode, useState } from 're
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { QuestPhoto } from '../components/CatalogueQuest'
 import { EndVoteSheet } from '../components/vote/EndVoteSheet'
+import { LeftOut } from '../components/vote/LeftOut'
 import { Arrow, Faces, Ring, Tally } from '../components/vote/VoteParts'
 import { useVote } from '../hooks/useVote'
 import { track } from '../lib/analytics'
 import { lengthText, shortStopName, stopNames } from '../lib/catalogue'
 import { cutText } from '../lib/gift'
+import { leftOutText } from '../lib/leftOut'
 import {
   type Vote,
   type VotePlan,
@@ -261,6 +263,7 @@ function PlanCard({
         <h2 className="vote-name-of">{quest.title}</h2>
         <p className="vote-facts">
           <span>{startLabel(quest, vote.day, now)}</span> <span>{priceEach(quest)}</span>
+          <LeftOut quest={quest} />
         </p>
         <ol className="vote-stops">
           {stopNames(quest).map((name, stop) => (
@@ -323,7 +326,7 @@ function Winner({ vote, now }: { vote: Vote; now: Date }) {
           <h2>{quest.title}</h2>
           <p>
             {!vote.day && quest.outing_date ? `${startLabel(quest, null, now)} · ` : ''}
-            {lengthText(quest)} · {priceEach(quest)}
+            {lengthText(quest)} · {priceEach(quest)} {leftOutText(quest)}
           </p>
           <ol className="vote-stops">
             {quest.stops.map((stop, order) => (

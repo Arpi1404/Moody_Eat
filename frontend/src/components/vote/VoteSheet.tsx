@@ -28,6 +28,7 @@ import { keepSecret, keptPlans, newSecret } from '../../lib/voteStore'
 import { whatsAppFromTap } from '../../lib/whatsapp'
 import type { Quest, QuestGenerationRequest } from '../../types/quest'
 import { ChatIcon } from '../ShareIcons'
+import { LeftOut } from './LeftOut'
 import { Arrow, Ring } from './VoteParts'
 import { VotePanel } from './VotePanel'
 import '../../vote.css'
@@ -296,6 +297,7 @@ export function VoteSheet({
                 <span className="vote-option-title">{card.title}</span>
                 <span className="vote-facts">
                   <span>{startLabel(card, null, now)}</span> <span>{priceEach(card)}</span>
+                  <LeftOut quest={card} />
                 </span>
                 <span className="vote-option-stops">{stopNames(card).join(', ')}</span>
               </span>

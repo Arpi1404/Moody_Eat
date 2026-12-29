@@ -216,6 +216,11 @@
   width: var(--dot);
   text-align: center;
 }
+/* "+ museum ticket" drops to a line of its own when it does not fit. Its
+   blank stands where a dot would, so a line that starts with it is not cut. */
+.vote-facts .vote-extra::before {
+  content: '';
+}
 .vote .vote-facts {
   margin: 3px 0 6px calc(-1 * var(--dot));
   font-size: 13.5px;

@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { getApiBase } from '../api'
 import { budgetLabel, questPriceLabel } from '../lib/budget'
+import { leftOutText } from '../lib/leftOut'
 import { lengthText } from '../lib/catalogue'
 import { OCCASION_LABELS as SHARED_OCCASION_LABELS } from '../lib/occasions'
 import { stopLine } from '../lib/questBuild'
@@ -175,6 +176,7 @@ export const ShareableQuestCard = forwardRef<HTMLDivElement, { quest: Quest }>(
     }, [quest, dense])
     const denseClass = dense ? ' share-card--dense' : ''
     const budget = questPriceLabel(quest) ?? budgetLabel(quest)
+    const leftOut = leftOutText(quest)
     const rule = ruleText(quest)
     const intro = rule ?? quest.narrative
     // Moves are longer than why-lines, so they get more lines. Not with a
@@ -263,6 +265,7 @@ export const ShareableQuestCard = forwardRef<HTMLDivElement, { quest: Quest }>(
             <div className="share-stat">
               <span className="share-stat-label">Budget</span>
               <span className="share-stat-value">{budget}</span>
+              {leftOut && <span className="share-stat-extra">{leftOut}</span>}
             </div>
             <span className="share-stat-divider" />
             <div className="share-stat">
