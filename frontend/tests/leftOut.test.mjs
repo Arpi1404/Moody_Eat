@@ -158,3 +158,27 @@ test('a card that has you spend at a free place says so', () => {
   )
   assert.equal(word(played('play_for_it', 'miniature_golf_course')), '+ mini golf')
 })
+
+test('a sweet stop is not called coffee', () => {
+  const word = (type, move) => leftOutText(quest({ ...stop('cafe', type), move }, dinner()))
+  for (const type of ['cake_shop', 'donut_shop', 'chocolate_shop', 'candy_store', 'acai_shop'])
+    assert.equal(word(type), '+ dessert')
+  assert.equal(word('juice_shop'), '+ drinks')
+  // A card's sweet stop can be a plain cafe.
+  for (const move of ['two_spoons', 'loser_pays', 'worst_order_pays', 'two_truths'])
+    assert.equal(word('cafe', move), '+ dessert')
+  assert.equal(word('cafe'), '+ coffee')
+})
+
+test('temples and places with no gate add nothing', () => {
+  for (const type of ['buddhist_temple', 'shinto_shrine', 'lake', 'scenic_spot', 'bridge', 'marina'])
+    assert.equal(leftOutText(quest(stop('attraction', type), dinner())), null)
+})
+
+test('a hand-altered shared link prints no code and breaks nothing', () => {
+  const word = (type, over) => leftOutText(quest(stop('attraction', type, null, over), dinner()))
+  assert.equal(word('constructor'), '+ any entry fee')
+  assert.equal(word('toString', { types: ['constructor'] }), '+ any entry fee')
+  assert.equal(word('tourist_attraction', { types: 'park' }), '+ any entry fee')
+  assert.equal(word('tourist_attraction', { types: {} }), '+ any entry fee')
+})

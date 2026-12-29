@@ -1459,7 +1459,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
             />
           </div>
           <div className="qp-header-chips">
-            <span className={`qp-facts${leftOut ? ' qp-facts--extra' : ''}`}>
+            <span className={`qp-facts${leftOut && !fromGift ? ' qp-facts--extra' : ''}`}>
               {dayLabel && (
                 <span className="qp-chip qp-chip--day" title="The day this plan is for">
                   {dayLabel}
