@@ -1,6 +1,7 @@
 // The schedule maths behind editing a quest. Run with `npm test`.
 //
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { loadSource } from './loadSource.mjs'
 
@@ -17,6 +18,7 @@ const {
   searchedOption,
   travelLeg,
 } = await loadSource('lib/questBuild.ts')
+const { NOT_A_JOKE } = await loadSource('lib/museumNames.ts')
 
 /** A place `km` north of the origin. */
 const place = (id, km, types = ['cafe']) => ({
@@ -508,4 +510,82 @@ test('a searched place is priced like any other, and says nothing it does not kn
   const unpriced = searchedOption(quest, 1, false, place('u', 2))
   assert.equal(unpriced.delta.cost_change, 0)
   assert.equal(unpriced.est_cost_per_person_min_inr, null)
+})
+
+test('a searched place keeps the move only where that can be done', () => {
+  const quest = handMade()
+  const keeps = (move, name, ...types) => {
+    quest.stops[1] = { ...quest.stops[1], move }
+    return searchedOption(quest, 1, false, place(name, 2, types)).move === move
+  }
+  assert.ok(keeps('order_drinks', 'c', 'cafe'))
+  assert.ok(!keeps('order_drinks', 'r', 'restaurant'))
+  assert.ok(keeps('order_meal', 'r', 'restaurant'))
+  assert.ok(!keeps('order_meal', 'c', 'cafe'))
+  // As Google tags a pizzeria that serves drinks.
+  const pizzeria = { ...place('p', 2, ['pizza_restaurant', 'bar', 'restaurant']), primary_type: 'pizza_restaurant' }
+  quest.stops[1] = { ...quest.stops[1], move: 'order_meal' }
+  assert.equal(searchedOption(quest, 1, false, pizzeria).move, 'order_meal')
+  // A bill comes anywhere that serves something, and a scoop is a dessert.
+  for (const type of ['cafe', 'bar', 'restaurant', 'ice_cream_shop']) assert.ok(keeps('loser_pays', 'x', type), type)
+  assert.ok(!keeps('loser_pays', 'x', 'park'))
+  assert.ok(keeps('two_spoons', 'x', 'dessert_shop'))
+  assert.ok(!keeps('two_spoons', 'x', 'bar'))
+
+  assert.ok(keeps('pick_a_book', 'x', 'book_store'))
+  assert.ok(keeps('pick_a_book', 'Old Town Books', 'store'))
+  for (const type of ['gym', 'cafe', 'library']) assert.ok(!keeps('pick_a_book', 'x', type), type)
+  assert.ok(!keeps('pick_a_book', 'The Book Cafe', 'cafe'))
+
+  assert.ok(keeps('fake_tour', 'x', 'history_museum', 'tourist_attraction'))
+  assert.ok(keeps('fake_tour', 'x', 'art_gallery'))
+  for (const type of ['park', 'zoo', 'aquarium']) assert.ok(!keeps('fake_tour', 'x', type), type)
+  assert.ok(!keeps('fake_tour', 'The Museum Cafe', 'cafe'))
+  // Nobody makes up stories there.
+  for (const name of ['War Museum', 'Holocaust Museum', 'Gandhi Smriti', 'City Memorial', 'Museum of Tribal Art']) {
+    assert.ok(!keeps('fake_tour', name, 'museum'), name)
+  }
+  assert.ok(keeps('fake_tour', 'Victoria Memorial', 'museum'))
+  assert.ok(!keeps('fake_tour', 'x', 'museum', 'hindu_temple'))
+
+  for (const type of ['bowling_alley', 'video_arcade', 'tennis_court']) assert.ok(keeps('play_for_it', 'x', type), type)
+  assert.ok(keeps('play_for_it', 'Corner Pocket Snooker', 'cafe'))
+  for (const type of ['movie_theater', 'spa', 'shopping_mall']) assert.ok(!keeps('play_for_it', 'x', type), type)
+  assert.ok(!keeps('play_for_it', 'Hotel with a pool', 'lodging'))
+
+  assert.equal('move' in searchedOption(quest, 1, true, place('added', 3)), false)
+  assert.equal('move' in searchedOption(quest, 0, false, place('plain', 0)), false)
+})
+
+test('the museums nobody jokes in are the same here as on the server', () => {
+  const source = readFileSync(new URL('../../backend/quest_cards.py', import.meta.url), 'utf8')
+  const words = (name) => {
+    const [, body] = source.split(`${name} = re.compile(`)
+    return [...body.split('re.IGNORECASE')[0].matchAll(/r"([^"]*)"/g)].map(([, part]) => part).join('')
+  }
+  assert.equal(NOT_A_JOKE.source, new RegExp(words('_NOT_A_JOKE_RE')).source)
+  assert.equal(words('_MEMORIAL_RE'), String.raw`(?<!\bvictoria )\bmemorial\b`)
+})
+
+test('what a card is about comes back with the next place where it can be done', () => {
+  const swap = (card, moves, index, name, ...types) => {
+    const quest = handMade()
+    const stops = moves.map((move, i) => ({ ...quest.stops[i], ...(move && { move }) }))
+    const option = { ...newStop(name, index * 2), place: place(name, index * 2, types) }
+    return replaceStop({ ...quest, card, stops }, index, option).stops.map((s) => s.move)
+  }
+  // The bookshop was swapped for a cafe, and a bookshop is put back.
+  const after = [undefined, 'swap_books', 'two_spoons']
+  assert.deepEqual(swap('one_book_each', after, 0, 'x', 'cafe'), after)
+  assert.deepEqual(swap('one_book_each', after, 0, 'x', 'book_store'), ['pick_a_book', 'swap_books', 'two_spoons'])
+  // It is still there: another one is only another shop.
+  assert.deepEqual(swap('one_book_each', ['pick_a_book', 'swap_books'], 1, 'x', 'book_store'), ['pick_a_book', undefined])
+  // No lanes any more, but a table to play at.
+  assert.deepEqual(swap('loser_buys_dessert', ['play_for_it', 'loser_pays'], 0, 'x', 'cafe'), ['play_at_the_table', 'loser_pays'])
+  assert.deepEqual(swap('blind_order', ['order_meal', 'worst_order_pays'], 0, 'x', 'cafe'), ['order_drinks', 'worst_order_pays'])
+  assert.deepEqual(swap('fake_museum_tour', ['fake_tour', 'best_lie_wins'], 0, 'War Museum', 'museum'), [undefined, 'best_lie_wins'])
+  // Only on a quest made from a card we know.
+  for (const card of [undefined, null, 'constructor']) {
+    assert.deepEqual(swap(card, [undefined, undefined], 0, 'x', 'book_store'), [undefined, undefined])
+  }
 })

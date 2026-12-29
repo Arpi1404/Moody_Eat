@@ -214,10 +214,11 @@ export function pictureDayLine(
   iso: string | null | undefined,
   start: string | undefined,
   now: Date,
+  what: 'food quest' | 'quest' = 'food quest',
 ): string {
   const day = outingDay(iso)
   if (day && questDayLabel(iso, now) !== 'Today') {
-    return `Food quest · ${writtenDay(day)}`
+    return `${what[0].toUpperCase()}${what.slice(1)} · ${writtenDay(day)}`
   }
-  return start && start < '17:00' ? "Today's food quest" : "Tonight's food quest"
+  return `${start && start < '17:00' ? "Today's" : "Tonight's"} ${what}`
 }

@@ -8,6 +8,7 @@ export type HomeView = {
   city: string
   scrollY: number
   rowScrollLeft: number
+  deckScrollLeft?: number
 }
 
 let savedView: HomeView | null = null

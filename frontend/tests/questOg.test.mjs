@@ -97,6 +97,17 @@ test('a shared quest still shows its title and stops', async () => {
   assert.doesNotMatch(body, /og-gift|og-nye/)
 })
 
+test('a quest made from a card is not called a date in a chat', async () => {
+  const { companyOf } = await loadSource('lib/questCards.ts')
+  for (const occasion of ['date', 'friends']) {
+    const quest = { ...QUEST, occasion, card: 'blind_order' }
+    const { body } = await preview('/q/abcd2345', quest)
+    assert.ok(meta(body, 'og:description').startsWith(`${companyOf(quest)} · 1 stops · `), occasion)
+  }
+  const { body } = await preview('/q/abcd2345', { ...QUEST, card: null })
+  assert.match(meta(body, 'og:description'), /^Date night · /)
+})
+
 // What the server says to somebody who has not voted, and once it is over.
 const VOTE = { day: '2099-12-31', closed: false, votes: 3, results: null }
 const OVER = { ...VOTE, closed: true, winner: 0, results: [{ votes: 3, names: ['Meera'] }] }

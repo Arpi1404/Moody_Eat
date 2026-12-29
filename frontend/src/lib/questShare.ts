@@ -4,6 +4,7 @@ import { storeQuestForShare } from '../api'
 import { base64UrlToBytes, bytesToBase64Url } from './base64url'
 import { lengthText } from './catalogue'
 import { type GiftWrap, giftHash } from './gift'
+import { companyOf } from './questCards'
 
 // Share links are short server-stored URLs (/q/<shortId>): the backend keeps
 // the quest in SQLite, counts views, and gives crawlers real OG previews.
@@ -65,7 +66,7 @@ export async function readQuestFromLocationHash(): Promise<Quest | null> {
 const OCCASION_SHARE_LABELS: Record<string, string> = OCCASION_LABELS
 
 function shareDescription(quest: Quest): string {
-  const occasion = OCCASION_SHARE_LABELS[quest.occasion] ?? 'Quest'
+  const occasion = companyOf(quest) ?? OCCASION_SHARE_LABELS[quest.occasion] ?? 'Quest'
   return `${occasion} · ${quest.stops.length} stops · ${lengthText(quest)}`
 }
 

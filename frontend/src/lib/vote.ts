@@ -10,6 +10,7 @@ import { budgetLabel, questPriceLabel } from './budget'
 import { shortStopName } from './catalogue'
 import { withoutLinks } from './creatorText'
 import { stopKind } from './gift'
+import { cardOf } from './questCards'
 import { samePlan } from './questStorage'
 import {
   isoDay,
@@ -317,15 +318,17 @@ const sameWords = (a: string, b: string): boolean =>
 
 /** A name that tells a plan from others with the same title, as all those
  * built one after another for one evening have: what it is made of, or else
- * "Dinner at" the first place that only it goes to. */
+ * "Dinner at" the first place that only it goes to. One made from a card is
+ * still called what the card is. */
 function ownName(plan: Quest, twins: Quest[], number: number): string {
-  const kinds = inKinds(plan)
+  const card = cardOf(plan.card)
+  const kinds = card ? '' : inKinds(plan)
   if (kinds && !twins.some((twin) => inKinds(twin) === kinds)) return kinds
   const theirs = twins.flatMap((twin) => twin.stops.map((stop) => stop.place.name))
   const own = plan.stops.find((stop) => !theirs.includes(stop.place.name))
   if (!own) return `${plan.title} (${number})`
   const place = shortStopName(own.place.name)
-  const kind = clearKind(own)
+  const kind = card ? card.title : clearKind(own)
   return kind ? `${kind} at ${place}` : place
 }
 

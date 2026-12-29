@@ -105,6 +105,18 @@ test('an outing is added up only when that is honest', () => {
   assert.equal(budgetLabel(old), '$$ Mid')
 })
 
+test('a total in rupees has no stray rupee in it', () => {
+  const inDelhi = (min, max) =>
+    questPriceLabel(quest([stop(DELHI)], { est_total_per_person_min_inr: min, est_total_per_person_max_inr: max }))
+  // Dinner for 400 to 1,200, then ice cream for "1 to 200".
+  assert.equal(inDelhi(401, 1400), '≈₹400–1,400')
+  assert.equal(inDelhi(950, 3100), '≈₹950–3,100')
+  assert.equal(inDelhi(255, 255), '≈₹260')
+  assert.equal(inDelhi(1, 200), 'under ₹200')
+  assert.equal(inDelhi(0, 0), 'Free')
+  assert.equal(inDelhi(null, null), null)
+})
+
 test('budget marks follow the place', () => {
   assert.equal(budgetLabel(quest([stop(DELHI)])), '₹₹ Mid')
   assert.equal(budgetLabel(quest([stop(LONDON)], { total_cost_estimate: 'splurge' })), '£££ Splurge')

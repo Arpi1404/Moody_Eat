@@ -7,7 +7,13 @@ import {
   resolvePlan,
 } from '../lib/planOptions'
 import { maxStopsFor } from '../lib/startTime'
-import { BudgetField, OccasionField, StopsField, WhenField } from './PlanFields'
+import {
+  BudgetField,
+  CompanyField,
+  OccasionField,
+  StopsField,
+  WhenField,
+} from './PlanFields'
 import { SheetClose, SheetHandle } from './SheetControls'
 
 /** Where the quest is, in words. A "lat,lng" location with no label is the
@@ -77,13 +83,20 @@ export function ChangePlanSheet({
     start: startChoice,
   })
   const stopsMax = maxStopsFor(occasion, plan.start.time)
-  const changed = changedFields(request, plan.fields)
+  // A card says for itself how many stops there are.
+  const card = request.card
+  const fields = card
+    ? { ...plan.fields, stop_count: request.stop_count }
+    : plan.fields
+  const changed = changedFields(request, plan.fields).filter(
+    (part) => !card || part !== 'stops',
+  )
   const area = areaLabel(request)
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault()
     if (busy || changed.length === 0) return
-    onSubmit({ ...request, ...plan.fields }, changed)
+    onSubmit({ ...request, ...fields }, changed)
   }
 
   return (
@@ -128,15 +141,23 @@ export function ChangePlanSheet({
         </div>
 
         <form className="sheet-fields" onSubmit={handleSubmit}>
-          <OccasionField value={occasion} onChange={setOccasion} />
+          {card ? (
+            <CompanyField value={occasion} onChange={setOccasion} />
+          ) : (
+            <OccasionField value={occasion} onChange={setOccasion} />
+          )}
           <WhenField
             now={now}
-            occasion={occasion}
+            // Its only use here moves a date's time on New Year's Eve, which a
+            // card must not do.
+            occasion={card ? 'friends' : occasion}
             start={plan.start}
             onChange={setStartChoice}
           />
           <BudgetField value={budget} onChange={setBudget} />
-          <StopsField shown={plan.stops} max={stopsMax} onChange={setStopCount} />
+          {!card && (
+            <StopsField shown={plan.stops} max={stopsMax} onChange={setStopCount} />
+          )}
 
           <div className="sheet-foot">
             {error && (

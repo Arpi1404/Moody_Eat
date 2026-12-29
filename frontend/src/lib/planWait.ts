@@ -7,6 +7,7 @@
 // them is ever ticked off.
 
 import type { OccasionKey } from './occasions'
+import type { CardInfo } from './questCards'
 import { type DayPart, timeLabel } from './startTime'
 
 /** The plan being built, as it was asked for. */
@@ -18,7 +19,10 @@ export interface PlanInTheMaking {
   dayPart: DayPart
   /** "17:30" */
   time: string
+  /** As asked for. A card has its own number of stops, two at least. */
   stops: number
+  /** The card it is made for, if any. */
+  card?: CardInfo
 }
 
 /** When the second and third lines take over, and when the wait is owned up
@@ -34,7 +38,7 @@ const TITLES: Record<DayPart, string> = {
 }
 
 export function waitTitle(plan: PlanInTheMaking): string {
-  return TITLES[plan.dayPart]
+  return plan.card ? `Setting up ${plan.card.title}` : TITLES[plan.dayPart]
 }
 
 /** The area as the plan's own title will have it (_quest_title in the
@@ -48,11 +52,19 @@ function areaName(area: string): string {
     : name
 }
 
+/** A card looks for the place it is about before anything else. */
+function searchLine(plan: PlanInTheMaking): string {
+  const where = plan.area === null ? 'you' : areaName(plan.area)
+  const place = plan.card?.lookingFor
+  if (!place) return `Looking around ${where}`
+  return `Looking for ${place} ${where === 'the area' ? 'in' : 'near'} ${where}`
+}
+
 export function waitLines(plan: PlanInTheMaking): string[] {
   return [
-    `Looking around ${plan.area === null ? 'you' : areaName(plan.area)}`,
+    searchLine(plan),
     `Checking what's open from ${timeLabel(plan.time)}`,
-    plan.stops === 1
+    plan.stops === 1 && !plan.card
       ? 'Picking the one to go for'
       : 'Working out the way between stops',
   ]

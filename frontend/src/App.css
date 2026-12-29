@@ -3551,6 +3551,7 @@ a.explore-edit-filters {
 
 .plan-wait-title {
   margin: 12px 0 14px;
+  text-wrap: balance;
   font-family: var(--display);
   font-size: clamp(22px, 6.9vw, 25px);
   font-weight: 600;
@@ -4020,6 +4021,10 @@ a.explore-edit-filters {
   border-color: rgba(199, 82, 42, 0.4);
   color: var(--accent-ink);
   background: rgba(199, 82, 42, 0.18);
+}
+
+.qp-chip--company {
+  text-transform: none;
 }
 
 .qp-shuffle-anchor {
@@ -4718,6 +4723,28 @@ a.explore-edit-filters {
   font-size: 13px;
   line-height: 1.5;
   color: var(--text);
+}
+
+.qp-stop-dare {
+  text-align: left;
+  margin: 4px 0 12px;
+  padding: 10px 13px 11px;
+  border-radius: 12px;
+  background: #FCEBDD;
+  color: var(--text-h);
+  font-size: 16px;
+  line-height: 1.35;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.qp-stop-dare b {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
 }
 
 .qp-stop-time-chip {
@@ -6398,6 +6425,19 @@ a.explore-edit-filters {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+/* A card's moves run to three lines, in the dense layout too. */
+.share-card.share-card--card .share-stop-vibe {
+  max-width: none;
+  -webkit-line-clamp: 3;
+}
+
+/* Smaller and on two there, so that a fourth stop still fits. */
+.share-card.share-card--card.share-card--dense .share-stop-vibe {
+  -webkit-line-clamp: 2;
+  font-size: 22px;
+  line-height: 1.34;
 }
 
 .share-stop-thumb {
@@ -9361,7 +9401,60 @@ a.explore-edit-filters {
   border-radius: 999px;
 }
 
+/* The rule of the card a quest was made from, in the card's own colour. */
+.qp-rule {
+  display: flex;
+  margin-bottom: 18px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--card-deep);
+  color: #FFF3DC;
+  text-align: left;
+}
+
+.qp-rule img {
+  flex: 0 0 116px;
+  align-self: stretch;
+  width: 116px;
+  height: auto;
+  object-fit: cover;
+}
+
+.qp-rule-words {
+  align-self: center;
+  min-width: 0;
+  padding: 12px 16px 13px;
+}
+
+.qp-rule-head {
+  margin: 0 0 2px;
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: inherit;
+  opacity: 0.78;
+}
+
+.qp-rule-text {
+  text-wrap: balance;
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 768px) {
+  .qp-rule img {
+    flex-basis: 150px;
+    width: 150px;
+  }
+}
+
 /* The notes under the intro now start from its bottom margin. */
+.qp-rule + .qp-closed-note,
+.qp-rule + .qp-soft-note,
 .qp-intro + .qp-closed-note,
 .qp-intro + .qp-soft-note,
 .qp-closed-note + .qp-soft-note {
@@ -9417,7 +9510,8 @@ a.explore-edit-filters {
     margin: -6px 0 8px;
   }
 
-  .qp-intro {
+  .qp-intro,
+  .qp-rule {
     margin-bottom: 12px;
   }
 
@@ -9432,6 +9526,8 @@ a.explore-edit-filters {
     line-height: 1.4;
   }
 
+  .qp-rule + .qp-closed-note,
+  .qp-rule + .qp-soft-note,
   .qp-intro + .qp-closed-note,
   .qp-intro + .qp-soft-note,
   .qp-closed-note + .qp-soft-note {
