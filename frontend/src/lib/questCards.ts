@@ -10,7 +10,7 @@
 // Pure functions of a clock, so `npm test` can check them.
 
 import type { CardKey, Occasion, Quest, Stop, StopMove } from '../types/quest'
-import { BUDGET_OPTIONS, type Budget } from './planOptions'
+import { BUDGET_OPTIONS, type Budget, usualStart } from './planOptions'
 import { type Start, dayLabel, keepStartValid, timeChoices, timeLabel } from './startTime'
 
 /** "The person on your left" means nothing to two people. */
@@ -323,4 +323,15 @@ export function cardStart(
   const shut = card.shutBy !== undefined && start.time >= card.shutBy
   if (!shut && !isOffOn(now, card, start.offset)) return start
   return usualOn(now, card, start.offset) ?? usualCardStart(now, card)
+}
+
+/** One chosen on a card, for a quest of their own: the day stays, the time was
+ * the card's. */
+export function startOffCard(
+  now: Date,
+  occasion: Occasion,
+  chosen: Start | null,
+  chosenOn: CardKey | null,
+): Start | null {
+  return chosen && chosenOn ? usualStart(now, occasion, chosen.offset) : chosen
 }

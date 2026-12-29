@@ -119,6 +119,8 @@ export function QuestDeck({
       role="group"
       aria-label="Quests to pick from"
       onScroll={noteSwipe}
+      // Not on scroll: the row moves by itself when the cards slide in.
+      onPointerDown={topPhotoDone}
     >
       {CARDS.map((card, index) => (
         <button
@@ -128,6 +130,8 @@ export function QuestDeck({
           aria-haspopup="dialog"
           aria-label={`${card.title}. ${card.printed} Play this near me`}
           onClick={(event) => {
+            // The row moving up to this one is no swipe.
+            if (index > 0) browsed.current = true
             // One that is only half in view is in front when they come back.
             event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'start', behavior: 'smooth' })
             onPlay(card)

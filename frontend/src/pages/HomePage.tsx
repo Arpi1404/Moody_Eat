@@ -54,6 +54,7 @@ import {
   type CardProblem,
   type Company,
   cardStart,
+  startOffCard,
 } from '../lib/questCards'
 import {
   CURATED_CITIES,
@@ -379,6 +380,8 @@ export function HomePage() {
         }
         setLocation(label ?? GEO_FALLBACK_LABEL)
         setGeoCoords({ lat, lng, source: 'device' })
+        setSubmitError(null)
+        setCardProblem(null)
         setGeoLoading(false)
         // A real position beats the IP guess the page opened with: follow it,
         // unless they have picked a city themselves.
@@ -408,7 +411,10 @@ export function HomePage() {
     if (link) {
       setCard(null)
       setActiveOccasion(link.occasion)
-      if (link.start) setStartChoice(link.start)
+      if (link.start) {
+        setStartChoice(link.start)
+        setStartChosenOn(null)
+      }
       if (link.stopCount) setStopCount(link.stopCount)
       filledByLink.current = Boolean(link.start || link.stopCount)
       // ✦ on this page replaces the address; anything else came to the page.
@@ -587,7 +593,11 @@ export function HomePage() {
     ? null
     : card
       ? cardStart(now, card, startChoice, startChosenOn)
-      : startOnShow(now, activeOccasion, startChoice)
+      : startOnShow(
+          now,
+          activeOccasion,
+          startOffCard(now, activeOccasion, startChoice, startChosenOn),
+        )
   const stopsMax =
     activeOccasion && start ? maxStopsFor(activeOccasion, start.time) : MAX_STOPS
   const stopsShown = Math.min(stopCount, stopsMax)
@@ -615,7 +625,9 @@ export function HomePage() {
       occasion: activeOccasion,
       budget,
       stopCount,
-      start: card ? cardStart(sentAt, card, startChoice, startChosenOn) : startChoice,
+      start: card
+        ? cardStart(sentAt, card, startChoice, startChosenOn)
+        : startOffCard(sentAt, activeOccasion, startChoice, startChosenOn),
     })
     const typedLocation = location.trim()
     const request = {

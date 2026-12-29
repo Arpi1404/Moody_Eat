@@ -16,8 +16,10 @@ const {
   moveText,
   ruleText,
   settled,
+  startOffCard,
   usualCardStart,
 } = await loadSource('lib/questCards.ts')
+const { usualStart } = await loadSource('lib/planOptions.ts')
 const { generateQuest } = await loadSource('api.ts')
 
 const backend = (file) =>
@@ -193,6 +195,17 @@ test('a card is offered at its usual hour, today while that is not too late', ()
       assert.notEqual(start.getDay(), card.notOn ?? -1)
     }
   }
+})
+
+test('a quest of their own keeps the day chosen on a card, not its time', () => {
+  const now = new Date(2026, 11, 29, 12, 10)
+  const museum = { offset: 4, time: '11:00' }
+  assert.deepEqual(startOffCard(now, 'date', museum, 'fake_museum_tour'), usualStart(now, 'date', 4))
+  assert.equal(startOffCard(now, 'date', museum, 'fake_museum_tour').offset, 4)
+  assert.notEqual(startOffCard(now, 'date', museum, 'fake_museum_tour').time, '11:00')
+  // What was chosen in the form itself stands, and nothing chosen is nothing.
+  assert.deepEqual(startOffCard(now, 'date', museum, null), museum)
+  assert.equal(startOffCard(now, 'date', null, 'fake_museum_tour'), null)
 })
 
 test('a start chosen for another card is kept as far as it does for this one', () => {
