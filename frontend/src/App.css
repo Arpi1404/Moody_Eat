@@ -4004,6 +4004,11 @@ a.explore-edit-filters {
   gap: 8px;
 }
 
+/* "+ museum ticket" after the price moves to a new line whole. */
+.qp-left-out {
+  white-space: nowrap;
+}
+
 .qp-chip {
   display: inline-flex;
   align-items: center;
@@ -6525,6 +6530,13 @@ a.explore-edit-filters {
   font-size: 38px;
   line-height: 1.1;
   font-weight: 700;
+  white-space: nowrap;
+}
+
+.share-stat-extra {
+  color: rgba(246, 234, 217, 0.75);
+  font-size: 26px;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -10252,6 +10264,26 @@ a.explore-edit-filters {
 
   .qp-facts .qp-chip + .qp-chip::before {
     content: ' · ';
+  }
+
+  /* A price that says what it leaves out takes a line of its own, under the
+     other facts. */
+  .qp-facts--extra {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .qp-facts--extra .qp-chip + .qp-chip::before {
+    white-space: pre;
+  }
+
+  .qp-facts--extra .qp-chip--price {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .qp-facts--extra .qp-chip.qp-chip--price::before {
+    content: none;
   }
 
   .qp-help {

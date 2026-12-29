@@ -3,6 +3,7 @@
 
 import type { Quest, Stop, Weekday } from '../types/quest'
 import { budgetLabel, questPriceLabel } from './budget'
+import { leftOutText } from './leftOut'
 import {
   closedTodayLine,
   indiaDayNumber,
@@ -34,11 +35,14 @@ export function lengthText({ stops, total_duration_minutes: stored }: Quest): st
   return durationText((shown + day) % day || Math.floor(stored / 5) * 5)
 }
 
-/** The price range per person when the quest has one, else its budget tier. */
+/** The price range per person when the quest has one, with what it leaves out,
+ * else its budget tier. */
 export function costText(quest: Quest): string {
   const range = questPriceLabel(quest)
   if (!range) return budgetLabel(quest)
-  return range === 'Free' ? range : `${range}/person`
+  const price = range === 'Free' ? range : `${range}/person`
+  const extra = leftOutText(quest)
+  return extra ? `${price} ${extra}` : price
 }
 
 /** A stop's name as a one-line list shows it: without a trailing bracket that

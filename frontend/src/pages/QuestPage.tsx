@@ -48,6 +48,7 @@ import { ErrorState, LoadingState } from '../components/states'
 import { track } from '../lib/analytics'
 import { backMode, backTarget } from '../lib/backMode'
 import { budgetLabel, questPriceLabel } from '../lib/budget'
+import { leftOutText } from '../lib/leftOut'
 import { drawCard } from '../lib/cardPicture'
 import { lengthText } from '../lib/catalogue'
 import { copyToClipboard } from '../lib/clipboard'
@@ -681,6 +682,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
   }
 
   const totalEstimateLabel = questPriceLabel(quest)
+  const leftOut = leftOutText(quest)
   // Neither is offered on a plan someone else sent.
   const canWrap = !shortId && !fromGift && !choosingVersion
   const canVote = canWrap && quest.occasion !== 'solo' && quest.stops.length > 0
@@ -1457,7 +1459,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
             />
           </div>
           <div className="qp-header-chips">
-            <span className="qp-facts">
+            <span className={`qp-facts${leftOut && !fromGift ? ' qp-facts--extra' : ''}`}>
               {dayLabel && (
                 <span className="qp-chip qp-chip--day" title="The day this plan is for">
                   {dayLabel}
@@ -1473,8 +1475,20 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                 </span>
               )}
               {!fromGift && totalEstimateLabel && (
-                <span className="qp-chip" title="Estimated spend per person">
-                  {totalEstimateLabel}/person
+                <span
+                  className="qp-chip qp-chip--price"
+                  title="Estimated spend per person"
+                >
+                  {/* One run of text: a chip drops the space between two. */}
+                  <span>
+                    {totalEstimateLabel}/person
+                    {leftOut && (
+                      <>
+                        {' '}
+                        <span className="qp-left-out">{leftOut}</span>
+                      </>
+                    )}
+                  </span>
                 </span>
               )}
               <span
