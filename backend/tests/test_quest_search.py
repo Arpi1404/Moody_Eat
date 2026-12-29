@@ -12,6 +12,7 @@ from models import (
     DayPart,
     NearbyPlacesRequest,
     Occasion,
+    QuestCard,
     QuestGenerationRequest,
 )
 from quest_generator import (
@@ -22,7 +23,11 @@ from quest_generator import (
 from quest_templates import PLANS
 from services.google_places import _hours_for_weekday, _new_periods_to_legacy
 from services.nearby_places_service import _TYPE_DENYLIST, NearbyPlacesService
-from services.places_exceptions import LocationNotFoundError, PlacesProviderError
+from services.places_exceptions import (
+    LocationNotFoundError,
+    PlacesProviderError,
+    ProviderTimeoutError,
+)
 from services.places_provider import PlaceHours, RawPlace, ResolvedLocation
 
 
@@ -349,14 +354,14 @@ def test_failed_geocode_is_not_remembered() -> None:
         async def geocode(self, query: str) -> ResolvedLocation:
             self.geocodes.append(query)
             if len(self.geocodes) == 1:
-                raise LocationNotFoundError("nowhere", provider_status="ZERO_RESULTS")
+                raise ProviderTimeoutError("slow")
             return ResolvedLocation(name=query, lat=1.0, lng=2.0)
 
     provider = FlakyGeocoder()
     service = NearbyPlacesService(provider)
 
     async def _run() -> ResolvedLocation:
-        with pytest.raises(LocationNotFoundError):
+        with pytest.raises(ProviderTimeoutError):
             await service.resolve_location("Somewhere")
         return await service.resolve_location("Somewhere")
 
@@ -364,6 +369,25 @@ def test_failed_geocode_is_not_remembered() -> None:
 
     assert (resolved.lat, resolved.lng) == (1.0, 2.0)
     assert provider.geocodes == ["Somewhere", "Somewhere"]
+
+
+@pytest.mark.parametrize("card", [None, QuestCard.blind_order, QuestCard.fake_museum_tour])
+@pytest.mark.parametrize("occasion", [Occasion.friends, Occasion.family])
+def test_an_area_nobody_can_find_is_looked_up_once(fake_narrative, card, occasion) -> None:
+    """A plan tries many searches before it gives up, and each asked anew."""
+    class Lost(RadiusRecordingProvider):
+        async def geocode(self, query: str) -> ResolvedLocation:
+            self.geocodes.append(query)
+            raise LocationNotFoundError("nowhere", provider_status="ZERO_RESULTS")
+
+    provider = Lost()
+    req = QuestGenerationRequest(
+        location="Asdkjh", occasion=occasion, cost_estimate=CostEstimate.mid,
+        start_time="18:00", card=card,
+    )
+    with pytest.raises(ValueError, match="Asdkjh"):
+        asyncio.run(assemble_quest(req, NearbyPlacesService(provider)))
+    assert provider.geocodes == ["Asdkjh"]
 
 
 # ── Device location: coordinates anchor the search, the label names the quest ─

@@ -10,7 +10,7 @@ import random
 import re
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from typing import NamedTuple, Sequence
 
@@ -36,11 +36,13 @@ from models import (
     Occasion,
     PlaceItem,
     Quest,
+    QuestCard,
     QuestGenerationRequest,
     Stop,
     StopCategory,
     TravelMode,
 )
+from quest_cards import CARD_TITLES, CardNotPlayable, KeyStop, ways_to_play
 from quest_templates import (
     AREA_ONLY_TYPES,
     CAFE,
@@ -171,6 +173,8 @@ def _sight_minutes(place: PlaceItem) -> int | None:
 def _dwell_for(tmpl: TemplateStop, place: PlaceItem) -> int:
     """How long a stop at this place takes. A film is a film's length, not
     the hour a game of bowling takes; a museum is not a half-hour stroll."""
+    if tmpl.minutes is not None:
+        return tmpl.minutes
     if tmpl.category == StopCategory.activity and _is_film(place):
         return FILM_MINUTES
     usual = _DWELL.get(tmpl.category, 30)
@@ -793,9 +797,13 @@ def _quest_title(
     day_part: DayPart,
     day: date | None = None,
 ) -> str:
-    """Base title plus the area, so two quests in the Saved list stay distinct.
-    On a day with a name of its own, that name is the title."""
+    """What the outing is called. On a day with a name of its own, that name."""
     base = _day_name(day, day_part) or _TITLES[occasion][cost][_TITLE_ORDER.index(day_part)]
+    return _in_area(base, location)
+
+
+def _in_area(base: str, location: str) -> str:
+    """A title plus the area, so two quests in the Saved list stay distinct."""
     if _COORDS_RE.match(location):
         return base
     area = location.split(",")[0].strip()
@@ -819,6 +827,12 @@ def _display_location(req: QuestGenerationRequest) -> str:
     if _COORDS_RE.match(req.location):
         return "your area"
     return req.location
+
+
+def _short_area(where: str) -> str:
+    """An area as a sentence can hold it: "Old Town", not its whole address."""
+    area = where.split(",")[0].strip()
+    return area if 0 < len(area) <= 60 else "your area"
 
 
 # ── Haversine ─────────────────────────────────────────────────────────────────
@@ -1808,6 +1822,8 @@ class _Slot(NamedTuple):
     end: time
     # Other places this stop could have been (see _CandidatePick.others).
     others: tuple[PlaceItem, ...] = ()
+    # Something to know about it, for the end of its line (see _why).
+    note: str | None = None
 
 
 def _no_splurge(plan: Sequence[_Slot]) -> bool:
@@ -1826,11 +1842,47 @@ class _Opening(NamedTuple):
 
     def with_splurge_dinner(self) -> _Opening:
         """The same, with the dinner to be a splurge."""
-        stops, spares = (
-            tuple(SPLURGE_DINNER if tmpl is DINNER else tmpl for tmpl in part)
-            for part in (self.stops, self.spares)
+
+        def _dearer(tmpl: TemplateStop | None) -> TemplateStop | None:
+            if tmpl is DINNER:
+                return SPLURGE_DINNER
+            if tmpl is not None and tmpl.move is not None and tmpl.family is DINNER_FAMILY:
+                # A card's dinner, which has something to do at it.
+                return replace(tmpl, splurge=True)
+            return tmpl
+
+        return self._replace(
+            lead=_dearer(self.lead),
+            stops=tuple(map(_dearer, self.stops)),
+            spares=tuple(map(_dearer, self.spares)),
         )
-        return self._replace(stops=stops, spares=spares)
+
+
+# What a card is about is not open yet at every hour someone may choose. A
+# morning is not turned away for that: the quest is tried at each half hour
+# after the time that was asked for, up to midday.
+_CARD_WAIT_STEP_MIN: int = 30
+_CARD_WAITS_UNTIL_MIN: int = 12 * 60
+# With fewer stops there is nothing to play.
+_CARD_MIN_STOPS: int = 2
+
+
+def _card_openings(
+    card: QuestCard, start_min: int, *, splurge_dinner: bool
+) -> list[list[_Opening]]:
+    """The ways to play a card, best first, each as the ways to begin it. All
+    of those have a first stop that it cannot do without."""
+    ways: list[list[_Opening]] = []
+    for way in ways_to_play(card, start_min):
+        times = [max(start_min, way.starts_from)]
+        if isinstance(way.lead, KeyStop):
+            next_mark = (times[0] // _CARD_WAIT_STEP_MIN + 1) * _CARD_WAIT_STEP_MIN
+            times += range(next_mark, _CARD_WAITS_UNTIL_MIN + 1, _CARD_WAIT_STEP_MIN)
+        openings = [_Opening(divmod(at, 60), way.lead, way.then, ()) for at in times]
+        if splurge_dinner:
+            openings = [opening.with_splurge_dinner() for opening in openings]
+        ways.append(openings)
+    return ways
 
 
 def _openings_after_dark(
@@ -1896,6 +1948,8 @@ class _CandidatePick(NamedTuple):
 
 def _intent_query(tmpl: TemplateStop, req: QuestGenerationRequest) -> str | None:
     """The Text Search phrase for this stop, or None to search by type."""
+    if tmpl.phrase is not None:
+        return tmpl.phrase
     if tmpl.role != "meal":
         return None
     if tmpl.splurge and req.occasion in _SPLURGE_DINNER_QUERIES:
@@ -1922,8 +1976,19 @@ def _intent_usable(
     return usable, _INTENT_MIN_USABLE_SPLURGE if tmpl.splurge else _INTENT_MIN_USABLE
 
 
+def _held_to(tmpl: TemplateStop, place_type: str) -> str | None:
+    """The one type a stop's search by intent is held to, if any. A stop with
+    a phrase of its own says which."""
+    return place_type if tmpl.phrase is None else tmpl.phrase_type
+
+
+def _shops_wanted(tmpl: TemplateStop) -> frozenset[str]:
+    """The kinds of shop a stop's own phrase asks for: ice cream, books."""
+    return frozenset() if tmpl.phrase is None else tmpl.family.primary
+
+
 # A search by intent, by what it asked for: remembered while one plan is made.
-_IntentMemo = dict[tuple[str, str, str, float], list[PlaceItem]]
+_IntentMemo = dict[tuple[str, str, str | None, float], list[PlaceItem]]
 
 
 async def _by_intent(
@@ -1932,8 +1997,9 @@ async def _by_intent(
     *,
     location: str,
     text: str,
-    place_type: str,
+    place_type: str | None,
     max_distance_m: float,
+    shops: frozenset[str] = frozenset(),
 ) -> list[PlaceItem]:
     """One paid Text Search, or its answer from earlier in this plan. A plan
     is put together more than once when a text model has a say in it (see
@@ -1942,7 +2008,11 @@ async def _by_intent(
     if memo is not None and key in memo:
         return memo[key]
     found = await service.search_by_intent(
-        location=location, text=text, place_type=place_type, max_distance_m=max_distance_m
+        location=location,
+        text=text,
+        place_type=place_type,
+        max_distance_m=max_distance_m,
+        shops=shops,
     )
     if memo is not None:
         memo[key] = found
@@ -1968,8 +2038,9 @@ async def _intent_candidates(
             memo,
             location=req.location,
             text=query,
-            place_type=place_type,
+            place_type=_held_to(tmpl, place_type),
             max_distance_m=_INTENT_MAX_DISTANCE_M,
+            shops=_shops_wanted(tmpl),
         )
     except PlacesProviderError as exc:
         logger.warning("intent_search_failed err_type=%s", exc.__class__.__name__)
@@ -2010,8 +2081,9 @@ async def _search_on_foot(
                 memo,
                 location=here,
                 text=query,
-                place_type=place_type,
+                place_type=_held_to(tmpl, place_type),
                 max_distance_m=reach_m,
+                shops=_shops_wanted(tmpl),
             )
         except PlacesProviderError as exc:
             logger.warning("walkable_search_failed err_type=%s", exc.__class__.__name__)
@@ -2021,6 +2093,65 @@ async def _search_on_foot(
     strong = [p for p in found if _is_strong(p)]
     logger.info("walkable_search role=%s strong=%d", tmpl.role, len(strong))
     return strong
+
+
+# How far a kilometre sets a place back for the stop a card is about, in
+# places on Google's list: the one that suits best is worth a ride, and not
+# one across the city past others as good.
+_KEY_STOP_RANKS_PER_KM: float = 2.0
+# What it counts for not to be the kind that stop likes best: five kilometres.
+_KEY_STOP_SECOND_CHOICE: float = 10.0
+
+
+async def key_stop_places(
+    service: NearbyPlacesService,
+    tmpl: KeyStop,
+    location: str,
+    memo: _IntentMemo | None = None,
+) -> list[PlaceItem]:
+    """The places a card's own stop can be, best first, by one Text Search.
+    Whether one is open is not looked at. Raises PlacesProviderError."""
+    found = await _by_intent(
+        service,
+        memo,
+        location=location,
+        text=tmpl.phrase or "",
+        place_type=tmpl.phrase_type,
+        max_distance_m=tmpl.reach_m,
+        shops=_shops_wanted(tmpl),
+    )
+    good = [
+        p for p in found
+        if (p.rating or 0.0) >= tmpl.min_rating
+        and (p.user_ratings_total or 0) >= tmpl.min_reviews
+        and tmpl.suits(p.name, p.primary_type, p.types)
+        and not is_place_of_worship(p.name, p.primary_type, p.types)
+    ]
+
+    def _set_back(place: PlaceItem) -> float:
+        liked = tmpl.first_choice is None or tmpl.first_choice(
+            place.name, frozenset(place.types or ())
+        )
+        return (
+            (place.intent_rank or 0)
+            + _KEY_STOP_RANKS_PER_KM * place.distance_meters / 1_000.0
+            + (0.0 if liked else _KEY_STOP_SECOND_CHOICE)
+        )
+
+    logger.info("key_stop_search role=%s found=%d good=%d", tmpl.role, len(found), len(good))
+    return sorted(good, key=_set_back)
+
+
+# From this far on, a visitor is told how far a card's first stop is from the
+# area they typed.
+_WORTH_SAYING_HOW_FAR_M: float = 2_000.0
+
+
+def _how_far_note(place: PlaceItem, where: str) -> str | None:
+    if place.distance_meters < _WORTH_SAYING_HOW_FAR_M:
+        return None
+    # No comma: see _why.
+    return f"about {round(place.distance_meters / 1_000)} km from {_short_area(where)}"
 
 
 # An evening out begins about here, and runs past midnight.
@@ -2504,11 +2635,12 @@ def _schedule(
                 slot.place,
                 cost,
                 slot.dist_from_prev_m,
-                _FILM_NOTE if films[i] else None,
+                _FILM_NOTE if films[i] else slot.note,
             ),
             est_cost_per_person_min_inr=band.min_inr if band else None,
             est_cost_per_person_max_inr=band.max_inr if band else None,
             price_source=band.source if band else None,
+            move=slot.tmpl.move,
         ))
     return stops
 
@@ -3046,14 +3178,18 @@ async def assemble_quest(
                 start_hm = (moved // 60, moved % 60)
 
     plan_part = _plan_day_part(req, start_hm)
+    # A quest made from a card has its own stops (quest_cards.py), at any hour
+    # and on any day.
+    card = req.card
     # On New Year's Eve a night out has to see midnight (see _is_countdown).
-    countdown = _is_countdown(plan_day, req.occasion, plan_part)
+    countdown = card is None and _is_countdown(plan_day, req.occasion, plan_part)
     # On any other night friends stay on at their last bar (see _held_late). A
     # length that was asked for in hours is kept to instead.
     evening_out = _spoken_day_part(req, start_hm) in _EVENING_OUT
     late_bar = (
         evening_out
         and not countdown
+        and card is None
         and req.occasion is Occasion.friends
         and req.duration_hours is None
     )
@@ -3089,12 +3225,15 @@ async def assemble_quest(
     usual_openings = [_Opening(start_hm, None, template, spares)]
     if lead is not None:
         usual_openings.insert(0, _Opening(chosen_start, lead, template[:-1], spares))
+    if card is not None:
+        start_hm = chosen_start
     # With the place's clock or its day unknown there is no telling when it is
     # dark, and the evening begins as usual.
     dark_openings: list[_Opening] = []
     dark_from_min: int | None = None
     if (
         evening_out
+        and card is None
         and plan_part is DayPart.evening
         and meal_hour is not None
         and req.occasion in DARK_EVENINGS
@@ -3112,7 +3251,8 @@ async def assemble_quest(
             meal_min=meal_hour[0] * 60 + meal_hour[1],
             dark_from_min=dark_from_min,
         )
-    if evening_out and req.cost_estimate is CostEstimate.splurge:
+    splurge_dinner = evening_out and req.cost_estimate is CostEstimate.splurge
+    if splurge_dinner:
         usual_openings, dark_openings = (
             [opening.with_splurge_dinner() for opening in ways]
             for ways in (usual_openings, dark_openings)
@@ -3124,6 +3264,10 @@ async def assemble_quest(
     ways = [usual_openings]
     if dark_openings:
         ways = [dark_openings, dark_openings[-1:], usual_openings]
+    if card is not None:
+        ways = _card_openings(
+            card, start_hm[0] * 60 + start_hm[1], splurge_dinner=splurge_dinner
+        )
     openings = ways[0]
 
     used_ids: set[str] = set()
@@ -3176,7 +3320,10 @@ async def assemble_quest(
     # Stops with no place near enough: skipped, and made up from the spares.
     no_nearer: list[TemplateStop] = []
     pinned: list[tuple[TemplateStop, PlaceItem]] = []
-    others_wanted = plan_ai.ALTERNATIVES_PER_STOP if settings.plan_ai_review else 0
+    # It has no say in a quest made from a card.
+    ask_known_for = settings.plan_ai_known_for and card is None
+    ask_review = settings.plan_ai_review and card is None
+    others_wanted = plan_ai.ALTERNATIVES_PER_STOP if ask_review else 0
     # The plain rules (see _NEAR_RULE_MAY_COST_STOPS). `keep_near` is put
     # down for the one build that shows what holding to the rule cost.
     near_and_early = settings.plan_near_and_early
@@ -3185,6 +3332,13 @@ async def assemble_quest(
     # at whatever time it is, only if nothing else could be placed at all:
     # a sparse area's one restaurant at 17:30 beats no plan.
     skipped_meals: list[TemplateStop] = []
+    # Where the stops are looked for: the area that was asked for. A card's own
+    # stop may be some way out of it, and then the rest are looked for there.
+    here, middle = req, anchor
+    # Whether there is such a place at all, for when none of them is open, and
+    # the searches for one that got no answer: they are not made again.
+    card_places_exist = False
+    unanswered: list[KeyStop] = []
 
     def _one_beach(types: tuple[str, ...]) -> tuple[str, ...]:
         """One beach to a plan. Google lists Juhu Beach three times over, and
@@ -3198,6 +3352,8 @@ async def assemble_quest(
         nonlocal prev_lat, prev_lng, cursor, outdoor_skipped
         if any(tmpl is left for left in (*left_out, *no_nearer)):
             return False
+        if isinstance(tmpl, KeyStop):
+            return await _place_key_stop(tmpl)
         midnight_bar = countdown and tmpl.role == "drinks"
         hot = _is_hot(feels_like, _minutes(cursor))
         stop_place_types = _one_beach(_types_for_the_hour(tmpl, _minutes(cursor), hot))
@@ -3245,13 +3401,13 @@ async def assemble_quest(
         ) -> _CandidatePick | None:
             max_hop_m = _DROP_RIDE_M if keep_near and not any_distance else None
             reach_m: float | None = None
-            if anchor is not None and prev_lat is not None and prev_lng is not None:
-                from_middle_m = haversine_m(anchor.lat, anchor.lng, prev_lat, prev_lng)
+            if middle is not None and prev_lat is not None and prev_lng is not None:
+                from_middle_m = haversine_m(middle.lat, middle.lng, prev_lat, prev_lng)
                 reach_m = from_middle_m + (max_hop_m or _MAX_HOP_OUT_M)
             return await _fill_stop(
                 tmpl,
                 types,
-                req=req,
+                req=here,
                 service=service,
                 calendar=calendar,
                 cursor=cursor,
@@ -3354,15 +3510,56 @@ async def assemble_quest(
         cursor = end
         return True
 
+    async def _place_key_stop(tmpl: KeyStop) -> bool:
+        """Fill the stop a card is about, with the best place that is open for
+        all of it, and look for the stops after it from there. False when there
+        is none: it is never filled with anything else."""
+        nonlocal prev_lat, prev_lng, cursor, here, middle, card_places_exist
+        if tmpl in unanswered:
+            return False
+        try:
+            places = await key_stop_places(service, tmpl, req.location, intent_memo)
+        except PlacesProviderError as exc:
+            logger.warning("key_stop_search_failed err_type=%s", exc.__class__.__name__)
+            unanswered.append(tmpl)
+            return False
+        card_places_exist = card_places_exist or bool(places)
+        # One from a recent plan comes after all the others.
+        for place in sorted(places, key=lambda p: p.provider_id in seen_ids):
+            dwell_min = _dwell_for(tmpl, place)
+            end = _add_min(cursor, dwell_min)
+            place, shut = await _with_hours(
+                place, service, calendar.weekday_g(place, cursor), cursor, end, hours_memo
+            )
+            if shut is not None:
+                continue
+            slots.append(_Slot(
+                tmpl=tmpl,
+                place=place,
+                dist_from_prev_m=None,
+                dwell_min=dwell_min,
+                start=cursor,
+                end=end,
+                note=_how_far_note(place, where),
+            ))
+            used_ids.add(place.provider_id)
+            prev_lat, prev_lng = place.lat, place.lng
+            cursor = end
+            here = req.model_copy(update={"location": f"{place.lat},{place.lng}"})
+            middle = place
+            return True
+        return False
+
     async def _build(*, bar_last: bool = True) -> None:
         """Fill the plan's stops from the start. Run a second time after a
         review, with what it ruled out, left out and pinned."""
-        nonlocal prev_lat, prev_lng, cursor, outdoor_skipped, template, rng
+        nonlocal prev_lat, prev_lng, cursor, outdoor_skipped, template, rng, here, middle
         slots.clear()
         skipped_meals.clear()
         used_ids.clear()
         used_ids.update(ruled_out)
         prev_lat = prev_lng = None
+        here, middle = req, anchor
         outdoor_skipped = False
         rng = random.Random(req.variety_seed) if req.variety_seed is not None else None
 
@@ -3375,6 +3572,9 @@ async def assemble_quest(
                 logger.info("quest_lead_stop role=%s", opening.lead.role)
                 template = (opening.lead, *opening.stops)
                 break
+        else:
+            # Only a card has no way to begin without a first stop of its own.
+            return
         # New Year's Eve and a friends night end at their bar. That is filled
         # last, and what makes up for a missing stop goes in before it: a
         # friends night with no game to be had was dinner, 45 minutes at a bar,
@@ -3687,7 +3887,7 @@ async def assemble_quest(
     # trial, and the searches it waits beside are remembered, so putting the
     # plan together again with the answer costs no search.
     asking: asyncio.Future[list[PlaceItem]] | None = None
-    if settings.plan_ai_known_for:
+    if ask_known_for:
         asking = asyncio.ensure_future(_known_for_spots(
             service, req, where, anchor, f"{sh:02d}:{sm:02d}", plan_part.value, ai_notes,
         ))
@@ -3698,7 +3898,11 @@ async def assemble_quest(
             dines = any(slot.tmpl.role == "meal" for slot in slots)
             if best is None or (dines, len(slots)) > best[0]:
                 best = (dines, len(slots)), openings, list(slots), outdoor_skipped
-            if dines and len(slots) >= min(2, wanted):
+            if (
+                len(slots) >= _CARD_MIN_STOPS
+                if card is not None
+                else dines and len(slots) >= min(2, wanted)
+            ):
                 break
         if best is not None:
             _, openings, slots[:], outdoor_skipped = best
@@ -3752,7 +3956,7 @@ async def assemble_quest(
     # The intro for the plan as it stands is written while the plan is being
     # reviewed, and used when the review changes nothing.
     early_intro: asyncio.Future[str] | None = None
-    if settings.plan_ai_review and len(slots) >= 2:
+    if ask_review and len(slots) >= 2:
         first_plan, first_rain = list(slots), outdoor_skipped
         early_intro = asyncio.ensure_future(_intro(_scheduled()))
         try:
@@ -3770,12 +3974,41 @@ async def assemble_quest(
             early_intro.cancel()
             early_intro = None
 
-    if not slots and service.failures:
+    if service.failures and len(slots) < (1 if card is None else _CARD_MIN_STOPS):
         logger.warning(
             "quest_search_failed location=%r errors=%s",
             where, ",".join(sorted(service.failures)),
         )
         raise SearchUnavailableError(_SEARCH_FAILED_MESSAGE)
+
+    if card is not None and len(slots) < _CARD_MIN_STOPS and anchor is not None:
+        logger.info(
+            "quest_card_not_playable card=%s places=%s stops=%d",
+            card.value, card_places_exist, len(slots),
+        )
+        area_name = _short_area(where)
+        about = ways[0][0].lead
+        cannot_do_without = isinstance(about, KeyStop) and all(
+            isinstance(way[0].lead, KeyStop) for way in ways
+        )
+        if slots or not cannot_do_without:
+            # What it is about is open, or it is about nothing in particular.
+            raise CardNotPlayable(
+                f"We couldn't find enough open around {area_name} at that time, "
+                "so pick another time or a bigger area.",
+                CardNotPlayable.SHUT_THEN,
+            )
+        if card_places_exist:
+            raise CardNotPlayable(
+                f"We couldn't find {about.one} open at that time in or around {area_name}, "
+                "so pick another time or another quest.",
+                CardNotPlayable.SHUT_THEN,
+            )
+        raise CardNotPlayable(
+            f"We couldn't find {about.one} in or around {area_name}, "
+            "so pick another quest or a bigger area.",
+            CardNotPlayable.NOT_HERE,
+        )
 
     if not slots:
         # Every search was answered, and none had a place for any stop.
@@ -3798,8 +4031,9 @@ async def assemble_quest(
     in_rupees = all(charges_in_rupees(s.place) for s in stops)
     # A start that moved from the one chosen says why, so nobody plans their
     # evening around a time the plan does not keep.
-    if start_note is not None and evening_out:
+    if start_note is not None and (evening_out or card is not None):
         # Dinner, or a coffee an hour before it, can be later than right away.
+        # So can the first hour at which a card can be played.
         start_note = f"{past_now}{_clock_label(_minutes(stops[0].time_block_start))}."
     elif req.start_time is not None and start_note is None:
         asked = chosen_start[0] * 60 + chosen_start[1]
@@ -3807,11 +4041,33 @@ async def assemble_quest(
         late = (begins - asked) % (24 * 60)
         if 10 <= late <= 6 * 60:
             first = slots[0].tmpl
-            if first.role == "meal":
+            # The meal a card's start is timed for, if that is why it moved.
+            timed_for = next(
+                (
+                    slot.tmpl for slot in slots[1:]
+                    if card is not None
+                    and slot.tmpl.role == "meal"
+                    and any(way.starts_from == begins for way in ways_to_play(card, asked))
+                ),
+                None,
+            )
+            if timed_for is not None and meal_hour is not None:
+                meal = "Dinner" if timed_for.family is DINNER_FAMILY else "Lunch"
+                start_note = (
+                    f"{meal} places get going around "
+                    f"{_clock_label(meal_hour[0] * 60 + meal_hour[1])}, so this "
+                    f"plan starts at {_clock_label(begins)}, not at {_clock_label(asked)}."
+                )
+            elif first.role == "meal":
                 meal = "Dinner" if first.family is DINNER_FAMILY else "Lunch"
                 start_note = (
                     f"{meal} places get going around {_clock_label(begins)}, so this "
                     f"plan starts then, not at {_clock_label(asked)}."
+                )
+            elif card is not None:
+                start_note = (
+                    f"This quest works best from {_clock_label(begins)}, "
+                    f"so it starts then, not at {_clock_label(asked)}."
                 )
             elif first.role == "coffee" and openings is dark_openings and meal_hour is not None:
                 # Dinner's hour is what this one waits for, not the cafe's.
@@ -3841,6 +4097,8 @@ async def assemble_quest(
         est_total_max,
         req.variety_seed,
     )
+    if card is not None:
+        logger.info("quest_card_made card=%s stops=%d", card.value, len(stops))
 
     narrative: str | None = None
     if early_intro is not None:
@@ -3849,14 +4107,15 @@ async def assemble_quest(
         except Exception as exc:  # noqa: BLE001 - written again below
             logger.warning("quest_early_intro_failed err_type=%s", exc.__class__.__name__)
     if narrative is None:
-        narrative = await _intro(stops)
+        # A card's quest is introduced by its rule, which the site has.
+        narrative = await _intro(stops) if card is None else ""
     if _no_splurge(slots):
         logger.info("quest_no_splurge_dinner")
         room = NARRATIVE_MAX - len(_NO_SPLURGE_NOTE) - 1
         if len(narrative) > room:
             # Up to the end of the last sentence that fits.
             narrative = narrative[:narrative.rfind(".", 0, room) + 1] or narrative[:room]
-        narrative = f"{_NO_SPLURGE_NOTE} {narrative}"
+        narrative = f"{_NO_SPLURGE_NOTE} {narrative}".rstrip()
 
     # Total quest duration: first stop start → last stop end (crossing midnight handled)
     first_min = stops[0].time_block_start.hour * 60 + stops[0].time_block_start.minute
@@ -3865,13 +4124,12 @@ async def assemble_quest(
         last_min += 24 * 60  # crossed midnight
     total_duration_minutes = last_min - first_min
 
+    area = (req.location_label or "").strip() or req.location
     return Quest(
-        title=_quest_title(
-            req.occasion,
-            _true_cost(),
-            (req.location_label or "").strip() or req.location,
-            day_part,
-            plan_day,
+        title=(
+            _quest_title(req.occasion, _true_cost(), area, day_part, plan_day)
+            if card is None
+            else _in_area(CARD_TITLES[card], area)
         ),
         occasion=req.occasion,
         stops=stops,
@@ -3888,5 +4146,6 @@ async def assemble_quest(
         narrative=narrative,
         outing_date=plan_day,
         start_note=start_note,
+        card=card,
         ai_notes=ai_notes or None,
     )

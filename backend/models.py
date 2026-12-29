@@ -415,6 +415,39 @@ STOP_KIND_SEARCHES: dict[StopKind, tuple[str, StopCategory]] = {
 FILM_MINUTES = 150
 
 
+class QuestCard(str, Enum):
+    """An idea for an outing that comes with a rule to play by. The places are
+    found by quest_cards.py. The words a visitor reads are the site's
+    (frontend/src/lib/questCards.ts), which lists the same cards and moves."""
+
+    blind_order = "blind_order"
+    one_book_each = "one_book_each"
+    loser_buys_dessert = "loser_buys_dessert"
+    fake_museum_tour = "fake_museum_tour"
+
+
+class StopMove(str, Enum):
+    """What there is to do at one stop of a quest made from a card.
+
+    A key and never the words, so that nobody can send a link in which our
+    page tells people to do something we did not write.
+    """
+
+    order_drinks = "order_drinks"
+    order_meal = "order_meal"
+    worst_order_pays = "worst_order_pays"
+    pick_a_book = "pick_a_book"
+    swap_books = "swap_books"
+    two_spoons = "two_spoons"
+    play_for_it = "play_for_it"
+    play_at_the_table = "play_at_the_table"
+    guess_the_bill = "guess_the_bill"
+    loser_pays = "loser_pays"
+    fake_tour = "fake_tour"
+    best_lie_wins = "best_lie_wins"
+    two_truths = "two_truths"
+
+
 # ── Quest models ───────────────────────────────────────────────────────────────
 
 # How a quest's stops were chosen.
@@ -490,6 +523,9 @@ class Stop(BaseModel):
     est_cost_per_person_min_inr: Optional[int] = None
     est_cost_per_person_max_inr: Optional[int] = None
     price_source: Optional[str] = None
+    # What there is to do here, on a quest made from a card. Absent from the
+    # JSON when unset, so every other quest is stored as it was.
+    move: Optional[StopMove] = Field(default=None, exclude_if=_unset_marker)
 
     @field_validator("why_this_place")
     @classmethod
@@ -540,6 +576,9 @@ class Quest(BaseModel):
     # Present when the chosen start had already passed at the place and the
     # plan was moved later; says to what and why. Absent when unset.
     start_note: Optional[str] = Field(default=None, max_length=200, exclude_if=_unset_marker)
+    # The card this quest was made from, whose rule its stops are played by.
+    # Absent when unset.
+    card: Optional[QuestCard] = Field(default=None, exclude_if=_unset_marker)
     # The trial of a text model in the plan builder (plan_ai.py): what it
     # named, what Google confirmed and what its review changed, for whoever
     # is judging the trial. Absent unless a PLAN_AI_ setting is on. The site
@@ -776,6 +815,9 @@ class QuestGenerationRequest(BaseModel):
     # the start time is absent.
     start_date: Optional[date] = None
     start_time: Optional[str] = Field(default=None, pattern=r"^\d{2}:\d{2}$")
+    # Make the quest from this card: it says which stops there are and how
+    # many, so stop_count is not looked at.
+    card: Optional[QuestCard] = None
 
     @field_validator("start_time")
     @classmethod

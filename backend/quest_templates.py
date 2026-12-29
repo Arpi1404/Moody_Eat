@@ -18,7 +18,7 @@ import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 
-from models import COURT_TYPES, PLAY_TYPES, DayPart, Occasion, StopCategory
+from models import COURT_TYPES, PLAY_TYPES, DayPart, Occasion, StopCategory, StopMove
 
 
 # ── Type families ─────────────────────────────────────────────────────────────
@@ -189,6 +189,15 @@ class TemplateStop:
     all_ages: bool = False
     # A table that is a splurge goes first (_is_splurge_table in the generator).
     splurge: bool = False
+    # The rest is for quests made from a card (quest_cards.py).
+    # What there is to do at the stop.
+    move: StopMove | None = None
+    # What to ask Google for in words, first, where its types say too little.
+    # `phrase_type` is the one type the answer is held to, if any.
+    phrase: str | None = None
+    phrase_type: str | None = None
+    # How long the stop takes, where its category does not say.
+    minutes: int | None = None
 
     def suits(self, name: str, primary_type: str | None, types: Iterable[str] | None) -> bool:
         """True when a place is the kind this stop is for."""
