@@ -128,7 +128,9 @@ export function questPriceLabel(quest: Quest): string | null {
       quest.est_total_per_person_min_inr,
       quest.est_total_per_person_max_inr,
     )
-    return total && priceText(total)
+    // One "₹1–200" in the sum leaves a stray rupee: "≈₹401".
+    const tens = (amount: number) => Math.round(amount / 10) * 10
+    return total && priceText({ ...total, min: tens(total.min), max: tens(total.max ?? total.min) })
   }
   let total: Price | null = null
   for (const stop of quest.stops) {

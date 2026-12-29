@@ -239,9 +239,10 @@
     36%, 100% { transform: translate3d(calc(100vw + 40px), -34px, 0) rotate(-7deg); }
   }
 
-  /* ── The tree: only where there is a column free beside the hero ─────── */
+  /* ── The tree and the reindeer: only where there is room above the cards ─ */
 
-  :root[data-season='christmas'] .season-tree {
+  :root[data-season='christmas'] .season-tree,
+  :root[data-season='christmas'] .season-reindeer {
     display: none;
   }
 
@@ -345,28 +346,26 @@
     }
   }
 
-  /* ── On the plan card ─────────────────────────────────────────────────── */
+  /* ── On the quest cards ───────────────────────────────────────────────── */
 
-  /* No z-index here: the reindeer's -1 has to reach past the carousel to sit
-     behind the white card and still in front of the scene. */
-  :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-carousel {
-    position: relative;
-  }
-
-  /* Settled snow along the top edge: two ends, and a middle that repeats and
-     overlaps each by 1px so there is no seam. */
-  :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-carousel::after {
+  /* Settled snow along the top edge: two ends, and a middle that overlaps each
+     by a hair so there is no seam. Part of the card, so it leans and lifts with
+     it. Sized like the rest of a card, in shares of its width (deck.css). */
+  :root[data-season='christmas'][data-season-scene='on'] .quest-deck .quest-card::before {
     content: '';
     position: absolute;
-    top: -14px;
-    left: 6px;
-    right: 6px;
-    height: 26px;
+    top: calc(-48 * var(--u));
+    left: calc(16 * var(--u));
+    right: calc(16 * var(--u));
+    height: calc(90 * var(--u));
     z-index: 1;
-    padding: 0 39px;
+    padding: 0 calc(134 * var(--u));
     box-sizing: border-box;
     pointer-events: none;
-    background-size: 40px 26px, 40px 26px, 160px 26px;
+    background-size:
+      calc(138 * var(--u)) 100%,
+      calc(138 * var(--u)) 100%,
+      calc(554 * var(--u)) 100%;
     background-image: url('./assets/season/snow-left.svg?no-inline'), url('./assets/season/snow-right.svg?no-inline'), url('./assets/season/snow-middle.svg?no-inline');
     background-position: left top, right top, left top;
     background-repeat: no-repeat, no-repeat, round no-repeat;
@@ -375,15 +374,67 @@
     filter: drop-shadow(0 2px 2px rgba(20, 30, 40, 0.16));
   }
 
-  /* The card lifts 2px under a pointer; its snow goes with it. */
-  @media (hover: hover) {
-    :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-carousel::after {
-      transition: transform 0.22s ease;
-    }
+  /* The other way round on every second card, so no two neighbours match. */
+  :root[data-season='christmas'][data-season-scene='on'] .quest-deck-card:nth-child(even) .quest-card::before {
+    transform: scaleX(-1);
+  }
 
-    :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-carousel:has(.hero-plan--frame:hover)::after {
-      transform: translateY(-2px);
+  /* The row cuts off what is above it: room for the snow, taken back from the
+     margin so nothing moves. */
+  @media (max-width: 999px) {
+    :root[data-season='christmas'][data-season-scene='on'] .home-hero .quest-deck {
+      margin-top: -26px;
+      padding-top: 28px;
     }
+  }
+
+  /* Its scroll bar, where a mouse needs one, is brown on cream otherwise. */
+  :root[data-season='christmas'][data-season-scene='on'] .quest-deck::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.32);
+  }
+
+  /* Everyone on the cards wears a cap. Where its brim sits is a point in the
+     picture (860 by 508, always centred), so it stays on when a large text size
+     makes the picture lower. */
+  :root[data-season='christmas'] .quest-card-art::after {
+    content: '';
+    position: absolute;
+    left: calc((var(--cap-x) - 0.45 * var(--cap-size)) * var(--u));
+    top: calc(50% + (var(--cap-y) - 254 - 0.64 * var(--cap-size)) * var(--u));
+    width: calc(var(--cap-size) * var(--u));
+    aspect-ratio: 100 / 80;
+    background: url('./assets/season/santa-cap.svg?no-inline') center / contain no-repeat;
+    transform: rotate(var(--cap-turn));
+    transform-origin: 45% 80%;
+    pointer-events: none;
+  }
+
+  :root[data-season='christmas'] .quest-card[data-card='blind_order'] {
+    --cap-x: 425;
+    --cap-y: 92;
+    --cap-size: 200;
+    --cap-turn: -5deg;
+  }
+
+  :root[data-season='christmas'] .quest-card[data-card='one_book_each'] {
+    --cap-x: 440;
+    --cap-y: 88;
+    --cap-size: 200;
+    --cap-turn: 8deg;
+  }
+
+  :root[data-season='christmas'] .quest-card[data-card='loser_buys_dessert'] {
+    --cap-x: 432;
+    --cap-y: 69;
+    --cap-size: 160;
+    --cap-turn: -6deg;
+  }
+
+  :root[data-season='christmas'] .quest-card[data-card='fake_museum_tour'] {
+    --cap-x: 428;
+    --cap-y: 120;
+    --cap-size: 160;
+    --cap-turn: -8deg;
   }
 
   /* ── On the main button ───────────────────────────────────────────────── */
@@ -490,18 +541,23 @@
       opacity: 0.95;
     }
 
-    /* The reindeer peeks over the card from behind it. */
-    :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-carousel::before {
-      content: '';
+    /* The reindeer peeks over a card from behind it. */
+    :root[data-season='christmas'] .season-reindeer {
+      display: block;
       position: absolute;
-      right: 14px;
-      top: -104px;
+      left: calc(clamp(20px, 5vw, 48px) + 490px);
+      top: calc(var(--season-cards-top, -400px) - 104px);
       width: 128px;
       aspect-ratio: 150 / 140;
-      z-index: -1;
-      pointer-events: none;
       background: url('./assets/season/reindeer.svg?no-inline') center / contain no-repeat;
       animation: season-peek 18s ease-in-out 1.2s infinite both;
+    }
+  }
+
+  /* All four cards in view: over the third. */
+  @media (min-width: 1000px) {
+    :root[data-season='christmas'] .season-reindeer {
+      left: calc(50% + 40px);
     }
   }
 
@@ -523,34 +579,31 @@
   }
 
   @media (min-width: 1080px) {
-    /* Right of the 760px card, in the column it leaves empty. */
+    /* Between the headline and the tree. */
     :root[data-season='christmas'] .season-moon {
-      left: calc(50% + 213px);
+      left: calc(50% + 70px);
       right: auto;
       top: 45px;
       width: 240px;
       height: 240px;
     }
 
-    :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-carousel::before {
-      right: 58px;
-    }
-
+    /* It stands on the fourth card: the foot of its mound is behind the edge,
+       and runs into the snow lying there. */
     :root[data-season='christmas'] .season-tree {
       display: block;
       position: absolute;
-      left: calc(50% + 268px);
-      right: 0;
-      max-width: 560px;
-      bottom: 6px;
-      height: 600px;
+      left: calc(50% + 306px);
+      top: calc(var(--season-cards-top, -400px) - 252px);
+      width: 168px;
+      height: 269px;
     }
 
     :root[data-season='christmas'] .season-tree,
     :root[data-season='christmas'] .season-tree::before,
     :root[data-season='christmas'] .season-tree::after {
       background-position: center bottom;
-      background-size: min(370px, 100%) auto;
+      background-size: 100% auto;
       background-repeat: no-repeat;
     }
 
@@ -576,21 +629,23 @@
     }
   }
 
-  /* On a phone there is no room behind the card: a cap hangs on its corner. */
-  @media (max-width: 767px) {
-    :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-carousel::before {
-      content: '';
-      position: absolute;
-      top: -20px;
-      right: -18px;
-      width: 40px;
-      aspect-ratio: 100 / 80;
-      z-index: 2;
-      transform: rotate(12deg);
-      pointer-events: none;
-      background: url('./assets/season/santa-cap.svg?no-inline') center / contain no-repeat;
+  /* A low window has less sky above the cards (deck.css). */
+  @media (min-width: 1000px) and (max-height: 820px) {
+    :root[data-season='christmas'] .season-sleigh {
+      top: 64px;
     }
+  }
 
+  @media (min-width: 1080px) and (max-height: 820px) {
+    :root[data-season='christmas'] .season-tree {
+      left: calc(50% + 320px);
+      top: calc(var(--season-cards-top, -400px) - 210px);
+      width: 140px;
+      height: 224px;
+    }
+  }
+
+  @media (max-width: 767px) {
     :root[data-season='christmas'] .occasion-tile::after {
       width: 60px;
       height: 60px;
@@ -644,7 +699,8 @@
     :root[data-season='christmas'] .season-lights::before,
     :root[data-season='christmas'] .season-lights::after,
     :root[data-season='christmas'] .season-tree::before,
-    :root[data-season='christmas'] .season-tree::after {
+    :root[data-season='christmas'] .season-tree::after,
+    :root[data-season='christmas'] .season-reindeer {
       animation: none;
     }
   }
@@ -655,36 +711,25 @@
     }
   }
 
-  /* The reindeer stays up and still. From 768px only: below that the same
-     pseudo-element is the cap, which keeps its tilt. */
-  @media (min-width: 768px) and (prefers-reduced-motion: reduce) {
-    :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-carousel::before {
-      animation: none;
-      transform: none;
-    }
-  }
-
   /* Nobody is looking: scrolled past, or a panel is open over the page. The
      second list is on its own, for browsers without :has(). */
   :root[data-season='christmas'][data-season-rest] .season-scene *,
   :root[data-season='christmas'][data-season-rest] .season-scene *::before,
-  :root[data-season='christmas'][data-season-rest] .season-scene *::after,
-  :root[data-season='christmas'][data-season-rest][data-season-scene='on'] .home-hero .hero-carousel::before {
+  :root[data-season='christmas'][data-season-rest] .season-scene *::after {
     animation-play-state: paused;
   }
 
   :root[data-season='christmas']:has(.sheet-overlay, .swap-sheet-overlay) .season-scene *,
   :root[data-season='christmas']:has(.sheet-overlay, .swap-sheet-overlay) .season-scene *::before,
-  :root[data-season='christmas']:has(.sheet-overlay, .swap-sheet-overlay) .season-scene *::after,
-  :root[data-season='christmas'][data-season-scene='on']:has(.sheet-overlay, .swap-sheet-overlay) .home-hero .hero-carousel::before {
+  :root[data-season='christmas']:has(.sheet-overlay, .swap-sheet-overlay) .season-scene *::after {
     animation-play-state: paused;
   }
 
   /* High contrast brings its own two colours: no scenery behind the words. */
   @media (forced-colors: active) {
     :root[data-season='christmas'][data-season-scene='on'] .season-scene,
-    :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-carousel::before,
-    :root[data-season='christmas'][data-season-scene='on'] .home-hero .hero-carousel::after,
+    :root[data-season='christmas'][data-season-scene='on'] .quest-deck .quest-card::before,
+    :root[data-season='christmas'] .quest-card-art::after,
     :root[data-season='christmas'][data-season-scene='on'] .home-hero .home-cta-primary::before {
       display: none;
     }

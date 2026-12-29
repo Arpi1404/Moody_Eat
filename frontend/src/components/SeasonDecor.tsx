@@ -61,9 +61,10 @@ const FLAKES: [number, number, number, number, number, number, boolean][] = [
 ]
 
 /** The backdrop behind the home page's hero: sky, moon, forest, sleigh, lights,
- * tree, snow and a drift, back to front. season.css hides it until the page is
- * found to have a hero, so the hero's light text can never appear without the
- * dark colour behind it. Scrolled out of view, everything in it stands still. */
+ * tree, reindeer, snow and a drift, back to front. season.css hides it until
+ * the page is found to have a hero, so the hero's light text can never appear
+ * without the dark colour behind it. Scrolled out of view, everything in it
+ * stands still. */
 export function SeasonDecor() {
   const { pathname } = useLocation()
   const scene = useRef<HTMLDivElement>(null)
@@ -76,9 +77,15 @@ export function SeasonDecor() {
       delete dataset.seasonScene
       return
     }
+    const deck = hero.querySelector('.quest-deck')
+    const card = hero.querySelector<HTMLElement>('.quest-deck-card')
     const measure = () => {
       const bottom = hero.getBoundingClientRect().bottom + window.scrollY
       element.style.setProperty('--season-hero-bottom', `${Math.round(bottom)}px`)
+      if (!deck || !card) return
+      // offsetTop, because a card on its way in is not in its place yet.
+      const cards = deck.getBoundingClientRect().top + window.scrollY + card.offsetTop
+      element.style.setProperty('--season-cards-top', `${Math.round(cards)}px`)
     }
     dataset.seasonScene = 'on'
     measure()
@@ -116,6 +123,7 @@ export function SeasonDecor() {
       <div className="season-sleigh" />
       <div className="season-lights" />
       <div className="season-tree" />
+      <div className="season-reindeer" />
       <div className="season-snow">
         {FLAKES.map(([left, size, opacity, seconds, delay, sway, near], index) => (
           <span

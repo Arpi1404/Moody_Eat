@@ -4,6 +4,7 @@ import { budgetLabel, questPriceLabel } from '../lib/budget'
 import { lengthText } from '../lib/catalogue'
 import { OCCASION_LABELS as SHARED_OCCASION_LABELS } from '../lib/occasions'
 import { stopLine } from '../lib/questBuild'
+import { companyOf, moveText, ruleText } from '../lib/questCards'
 import { shownRating } from '../lib/shownRating'
 import { pictureDayLine, shownTimes } from '../lib/startTime'
 import type { Quest, Stop, StopCategory } from '../types/quest'
@@ -131,8 +132,9 @@ function travelLabel(stop: Stop): string | null {
 
 export const ShareableQuestCard = forwardRef<HTMLDivElement, { quest: Quest }>(
   ({ quest }, ref) => {
-    const occasionLabel = OCCASION_LABELS[quest.occasion] ?? quest.occasion
-    const occasionEmoji = OCCASION_EMOJI[quest.occasion] ?? '✦'
+    const company = companyOf(quest)
+    const occasionLabel = company ?? OCCASION_LABELS[quest.occasion] ?? quest.occasion
+    const occasionEmoji = company ? '🃏' : OCCASION_EMOJI[quest.occasion] ?? '✦'
     // Known occasions tint the card's accents; unknown ones keep the
     // terracotta defaults declared on .share-card.
     const occasionClass = OCCASION_LABELS[quest.occasion]
@@ -173,9 +175,14 @@ export const ShareableQuestCard = forwardRef<HTMLDivElement, { quest: Quest }>(
     }, [quest, dense])
     const denseClass = dense ? ' share-card--dense' : ''
     const budget = questPriceLabel(quest) ?? budgetLabel(quest)
+    const rule = ruleText(quest)
+    const intro = rule ?? quest.narrative
+    // Moves are longer than why-lines, so they get more lines. Not with a
+    // fourth stop added: then only the usual dense layout fits.
+    const cardClass = rule && quest.stops.length < 4 ? ' share-card--card' : ''
 
     return (
-      <div ref={ref} className={`share-card${occasionClass}${denseClass}`} aria-hidden>
+      <div ref={ref} className={`share-card${occasionClass}${denseClass}${cardClass}`} aria-hidden>
         <div className="share-glow share-glow--ember" />
         <div className="share-glow share-glow--amber" />
         <div className="share-grain" />
@@ -202,15 +209,14 @@ export const ShareableQuestCard = forwardRef<HTMLDivElement, { quest: Quest }>(
               quest.outing_date,
               quest.stops[0]?.time_block_start,
               new Date(),
+              company ? 'quest' : 'food quest',
             )}
           </p>
           <h1 className="share-title">{quest.title}</h1>
           {quest.created_by && (
             <p className="share-byline">Curated by {quest.created_by}</p>
           )}
-          {quest.narrative && (
-            <p className="share-narrative">{quest.narrative}</p>
-          )}
+          {intro && <p className="share-narrative">{intro}</p>}
         </section>
 
         <ol ref={routeRef} className="share-route">
@@ -218,7 +224,7 @@ export const ShareableQuestCard = forwardRef<HTMLDivElement, { quest: Quest }>(
             const last = index === quest.stops.length - 1
             const clock = formatClock(shownTimes(stop).start)
             const travel = travelLabel(stop)
-            const why = stopLine(stop)
+            const why = moveText(quest, index) ?? stopLine(stop)
             return (
               <li
                 key={`${stop.place.provider_id ?? stop.place.name}-${index}`}

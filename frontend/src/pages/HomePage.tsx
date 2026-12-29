@@ -3,7 +3,6 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -17,7 +16,8 @@ import {
 } from 'react-router-dom'
 import { fetchCuratedQuests, generateQuest } from '../api'
 import type { Quest } from '../types/quest'
-import { HeroPlan, QuestCardButton } from '../components/CatalogueQuest'
+import { CardDetails, OtherCards, PickedCard } from '../components/CardQuestion'
+import { QuestCardButton } from '../components/CatalogueQuest'
 import { LocationInput } from '../components/LocationInput'
 import { PlanWait } from '../components/PlanWait'
 import {
@@ -27,13 +27,13 @@ import {
   WhenField,
 } from '../components/PlanFields'
 import { GiftBand } from '../components/gift/GiftStrip'
+import { QuestDeck } from '../components/QuestDeck'
 import { SheetClose, SheetHandle } from '../components/SheetControls'
 import { NewYearsEveBand } from '../components/NewYearsEve'
 import { EmptyState, ErrorState, LoadingState } from '../components/states'
 import { TourSheet, WelcomeNudge } from '../components/WelcomeTour'
 import { useBackCloses } from '../hooks/useBackCloses'
 import { track } from '../lib/analytics'
-import { heroQuests } from '../lib/catalogue'
 import { MAX_STOPS, type Start, maxStopsFor } from '../lib/startTime'
 import { closedTodayLast, indiaWeekday } from '../lib/closedDays'
 import { homeStrip } from '../lib/gift'
@@ -48,6 +48,14 @@ import {
   startOnShow,
 } from '../lib/planOptions'
 import type { PlanInTheMaking } from '../lib/planWait'
+import {
+  type CardInfo,
+  CardNotPlayableError,
+  type CardProblem,
+  type Company,
+  cardStart,
+  startOffCard,
+} from '../lib/questCards'
 import {
   CURATED_CITIES,
   DEFAULT_CITY,
@@ -142,6 +150,12 @@ export function HomePage() {
   const restoreFrame = useRef(0)
 
   const [activeOccasion, setActiveOccasion] = useState<OccasionKey | null>(null)
+  // The card being asked about, when a card opened the planner. The occasion
+  // is then who is playing.
+  const [card, setCard] = useState<CardInfo | null>(null)
+  const [company, setCompany] = useState<Company>('date')
+  const [cardDetails, setCardDetails] = useState(false)
+  const [cardProblem, setCardProblem] = useState<CardProblem | null>(null)
   // Opened from this page, the planner is a step in the history and Back
   // closes it. Opened along with the page (a link to it, or ✦ on another
   // page), Back already leads to where they were.
@@ -162,6 +176,8 @@ export function HomePage() {
   const [stopCount, setStopCount] = useState(DEFAULT_STOPS)
   // null = the occasion's usual start, today (or tomorrow once it is past).
   const [startChoice, setStartChoice] = useState<Start | null>(null)
+  // The card it was chosen on, if on one.
+  const [startChosenOn, setStartChosenOn] = useState<CardInfo['key'] | null>(null)
   // The start and the stops came with a link, for the plan it opened only.
   const filledByLink = useRef(false)
   // First visit: 'nudge' is the small "New here?" card, 'open' the one-card
@@ -199,6 +215,7 @@ export function HomePage() {
   // ready after that does not open by itself.
   const buildRun = useRef(0)
   const curatedScrollRef = useRef<HTMLDivElement>(null)
+  const deckRef = useRef<HTMLDivElement>(null)
   const curatedRequest = useRef(0)
   // The plan at the top suits the time they arrived, so it does not change
   // under them while the page is open.
@@ -322,6 +339,7 @@ export function HomePage() {
       window.scrollTo({ top: view.scrollY, left: 0, behavior: 'instant' })
       const row = curatedScrollRef.current
       if (row) row.scrollTo({ left: view.rowScrollLeft, behavior: 'instant' })
+      deckRef.current?.scrollTo({ left: view.deckScrollLeft ?? 0, behavior: 'instant' })
     }
     apply()
     restoreFrame.current = window.requestAnimationFrame(apply)
@@ -362,6 +380,8 @@ export function HomePage() {
         }
         setLocation(label ?? GEO_FALLBACK_LABEL)
         setGeoCoords({ lat, lng, source: 'device' })
+        setSubmitError(null)
+        setCardProblem(null)
         setGeoLoading(false)
         // A real position beats the IP guess the page opened with: follow it,
         // unless they have picked a city themselves.
@@ -389,8 +409,12 @@ export function HomePage() {
   useEffect(() => {
     const link = readPlanLink(searchParams, new Date())
     if (link) {
+      setCard(null)
       setActiveOccasion(link.occasion)
-      if (link.start) setStartChoice(link.start)
+      if (link.start) {
+        setStartChoice(link.start)
+        setStartChosenOn(null)
+      }
       if (link.stopCount) setStopCount(link.stopCount)
       filledByLink.current = Boolean(link.start || link.stopCount)
       // ✦ on this page replaces the address; anything else came to the page.
@@ -466,29 +490,55 @@ export function HomePage() {
     return () => obs.disconnect()
   }, [curatedLoading, curatedError, curatedQuests.length])
 
+  const showPlanner = useCallback((occasion: OccasionKey) => {
+    setActiveOccasion(occasion)
+    setPlannerIsStep(true)
+    setSubmitError(null)
+    // No location question here: only the pin in the location box asks.
+    // Once the sheet is in, the keyboard starts in the location box. On a
+    // phone that would pull the on-screen keyboard up over the form, so
+    // there only the sheet takes focus.
+    setTimeout(() => {
+      // A quick tap may already be in one of its boxes.
+      if (sheetRef.current?.contains(document.activeElement)) return
+      if (onTouchScreen()) sheetRef.current?.focus({ preventScroll: true })
+      else locationInputRef.current?.focus()
+    }, 320)
+  }, [])
+
   const openSheet = useCallback(
-    (key: OccasionKey) => {
-      track('home_tile_tapped', { occasion: key })
-      setActiveOccasion(key)
-      setPlannerIsStep(true)
-      setSubmitError(null)
-      // No location question here: only the pin in the location box asks.
-      // Once the sheet is in, the keyboard starts in the location box. On a
-      // phone that would pull the on-screen keyboard up over the form, so
-      // there only the sheet takes focus.
-      setTimeout(() => {
-        // A quick tap may already be in one of its boxes.
-        if (sheetRef.current?.contains(document.activeElement)) return
-        if (onTouchScreen()) sheetRef.current?.focus({ preventScroll: true })
-        else locationInputRef.current?.focus()
-      }, 320)
+    (key: OccasionKey, from: 'button' | 'tile' | 'row') => {
+      track('home_tile_tapped', { occasion: key, from })
+      setCard(null)
+      showPlanner(key)
     },
-    [],
+    [showPlanner],
   )
+
+  const openCard = useCallback(
+    (picked: CardInfo) => {
+      track('quest_card_picked', { card: picked.key, from: 'card' })
+      setCard(picked)
+      showPlanner(company)
+    },
+    [showPlanner, company],
+  )
+
+  // Another card in place of one that cannot be played there. The area stays.
+  const switchCard = (picked: CardInfo) => {
+    track('quest_card_picked', { card: picked.key, from: 'switch' })
+    setCard(picked)
+    setSubmitError(null)
+    setCardProblem(null)
+    sheetRef.current?.focus({ preventScroll: true })
+  }
 
   const closeSheet = useCallback(() => {
     buildRun.current += 1
     setActiveOccasion(null)
+    setCard(null)
+    setCardDetails(false)
+    setCardProblem(null)
     setBuilding(null)
     setSubmitError(null)
     if (filledByLink.current) {
@@ -539,26 +589,45 @@ export function HomePage() {
   // clock at each render, so a time that passes while the sheet is open moves
   // on.
   const now = new Date()
-  const start: Start | null = activeOccasion
-    ? startOnShow(now, activeOccasion, startChoice)
-    : null
+  const start: Start | null = !activeOccasion
+    ? null
+    : card
+      ? cardStart(now, card, startChoice, startChosenOn)
+      : startOnShow(
+          now,
+          activeOccasion,
+          startOffCard(now, activeOccasion, startChoice, startChosenOn),
+        )
   const stopsMax =
     activeOccasion && start ? maxStopsFor(activeOccasion, start.time) : MAX_STOPS
   const stopsShown = Math.min(stopCount, stopsMax)
+
+  const leaveForQuest = useCallback(() => {
+    saveHomeView({
+      city: curatedCity ?? DEFAULT_CITY,
+      scrollY: window.scrollY,
+      rowScrollLeft: curatedScrollRef.current?.scrollLeft ?? 0,
+      deckScrollLeft: deckRef.current?.scrollLeft ?? 0,
+    })
+  }, [curatedCity])
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!activeOccasion || !location.trim() || building) return
     const run = ++buildRun.current
     setSubmitError(null)
+    setCardProblem(null)
 
     // The day and time as chosen, moved on if they passed while the sheet
     // was open. The server checks again at the place's own clock.
-    const plan = resolvePlan(new Date(), {
+    const sentAt = new Date()
+    const plan = resolvePlan(sentAt, {
       occasion: activeOccasion,
       budget,
       stopCount,
-      start: startChoice,
+      start: card
+        ? cardStart(sentAt, card, startChoice, startChosenOn)
+        : startOffCard(sentAt, activeOccasion, startChoice, startChosenOn),
     })
     const typedLocation = location.trim()
     const request = {
@@ -575,6 +644,8 @@ export function HomePage() {
         ? { location_label: typedLocation }
         : {}),
       ...plan.fields,
+      // A card says for itself how many stops there are.
+      ...(card && { card: card.key, stop_count: undefined }),
       // Avoid repeating places from recent quests (soft exclusion).
       exclude_place_ids: getRecentPlaceIds(),
     }
@@ -588,6 +659,7 @@ export function HomePage() {
       dayPart: plan.dayPart,
       time: plan.start.time,
       stops: plan.stops,
+      ...(card && { card }),
     })
 
     try {
@@ -608,32 +680,33 @@ export function HomePage() {
         // How many days ahead and the hour: never a date or anything typed.
         day_offset: plan.start.offset,
         start_hour: Number(plan.start.time.slice(0, 2)),
-        stops_requested: plan.stops,
+        ...(card ? { card: card.key } : { stops_requested: plan.stops }),
         stop_count: quest.stops.length,
       })
       if (run !== buildRun.current) return
       // Only flag a shortfall against what the user actually asked for — a
-      // 1- or 2-stop quest is a deliberate choice now, not a failure.
-      const softMessage = shortfallMessage(
-        quest.stops.length,
-        plan.stops,
-        plan.start.time,
-      )
+      // 1- or 2-stop quest is a deliberate choice now, not a failure. Nobody
+      // asks a card for a number of stops.
+      const softMessage = card
+        ? undefined
+        : shortfallMessage(quest.stops.length, plan.stops, plan.start.time)
       recordQuestPlaces(quest)
       // They found their way to a quest; no need to offer the tour again.
       markTourSeen()
       localStorage.setItem(`quest_${quest.id}`, JSON.stringify(quest))
-      saveHomeView({
-        city: curatedCity ?? DEFAULT_CITY,
-        scrollY: window.scrollY,
-        rowScrollLeft: curatedScrollRef.current?.scrollLeft ?? 0,
-      })
+      leaveForQuest()
       navigate(`/quest/${quest.id}`, {
         state: { quest, softMessage, justCreated: true, request, direct: true },
         replace: onPanelStep(),
       })
     } catch (err) {
       if (run !== buildRun.current) return
+      if (card && err instanceof CardNotPlayableError) {
+        track('quest_card_not_playable', { card: card.key, code: err.problem })
+        setCardProblem(err.problem)
+        // Another time may do: the times are there to pick from.
+        if (err.problem === 'card_shut_then') setCardDetails(true)
+      }
       setSubmitError(
         err instanceof Error ? err.message : 'Something went wrong.',
       )
@@ -643,24 +716,20 @@ export function HomePage() {
   }
 
   const openCuratedQuest = useCallback(
-    (quest: Quest, from: 'hero' | 'row' | 'tour') => {
+    (quest: Quest, from: 'row' | 'tour') => {
       track('curated_quest_tapped', {
         quest_id: quest.id,
         city: curatedCity ?? DEFAULT_CITY,
         from,
       })
       sessionStorage.setItem(`quest_${quest.id}`, JSON.stringify(quest))
-      saveHomeView({
-        city: curatedCity ?? DEFAULT_CITY,
-        scrollY: window.scrollY,
-        rowScrollLeft: curatedScrollRef.current?.scrollLeft ?? 0,
-      })
+      leaveForQuest()
       navigate(`/quest/preview/${quest.id}`, {
         state: { quest, direct: true },
         replace: onPanelStep(),
       })
     },
-    [navigate, curatedCity],
+    [navigate, curatedCity, leaveForQuest],
   )
 
   const activeData = OCCASIONS.find((o) => o.key === activeOccasion) ?? null
@@ -668,15 +737,6 @@ export function HomePage() {
   // Quests with a stop shut today stay in the row, at the end of it.
   const today = indiaWeekday()
   const rowQuests = closedTodayLast(curatedQuests, today)
-  // Left open past midnight, the arrival time no longer says what is open.
-  const heroList = useMemo(
-    () =>
-      heroQuests(
-        curatedQuests,
-        indiaWeekday(arrivedAt) === today ? arrivedAt : new Date(),
-      ),
-    [curatedQuests, arrivedAt, today],
-  )
 
   const browseQuests = useCallback(() => {
     document
@@ -689,49 +749,38 @@ export function HomePage() {
       <main className="home-page">
         <header className="home-hero">
           <h1 className="home-hero-title">
-            Tell us the mood.<br />
-            <em>We'll handle the plans.</em>
+            Pick a quest.<br />
+            <em>We'll find the places.</em>
           </h1>
           {/* The full sentence takes three lines on a phone and pushes the
               button off the first screen, so a phone gets a one-line version.
               Only one of the two is ever displayed. */}
           <p className="home-hero-sub">
             <span className="home-hero-sub-wide">
-              Pick an occasion and we'll put together a quest: a few good
-              places in the right order, mapped and timed.
+              Every card is an outing with one rule. Tell us where, and we'll
+              find real places to play it, mapped and timed.
             </span>
             <span className="home-hero-sub-phone">
-              A few good places, in order, mapped and timed.
+              Real places near you, mapped and timed.
             </span>
           </p>
-          <HeroPlan
-            picks={heroList}
-            loading={curatedLoading}
-            paused={activeOccasion !== null || tour === 'open'}
-            resetKey={curatedCity ?? ''}
-            exampleFrom={awayFromCities && curatedCity ? cityName(curatedCity) : null}
-            onOpen={(quest, slide) => {
-              track('hero_slide_opened', { slide, of: heroList.length })
-              openCuratedQuest(quest, 'hero')
-            }}
-            onBrowse={(method) => track('hero_browsed', { method })}
-          />
+          <QuestDeck rowRef={deckRef} dealt={!returnView} onPlay={openCard} />
           <div className="home-cta-row">
             <button
               type="button"
               className="home-cta-primary"
-              onClick={() => openSheet('date')}
+              aria-haspopup="dialog"
+              onClick={() => openSheet('date', 'button')}
             >
-              {awayFromCities ? 'Build one near me' : 'Build my quest'}{' '}
-              <span aria-hidden>→</span>
+              Build my quest <span aria-hidden>→</span>
             </button>
             <button type="button" className="home-hero-more" onClick={browseQuests}>
-              More ready-made quests <span aria-hidden>↓</span>
+              Or see a ready-made quest <span aria-hidden>↓</span>
             </button>
+            <span className="home-hero-note">
+              Any mood, any budget · free, no sign-up
+            </span>
           </div>
-          <span className="home-hero-note">
-            Free · no sign-up · ready in seconds
-          </span>
           {/* In the page on a phone, where a fixed bar covered the button
               above; CSS floats it in a corner on wide screens. */}
           {tour === 'nudge' && !activeOccasion && (
@@ -751,7 +800,7 @@ export function HomePage() {
 
         <section data-fade className="fade-up">
           <div className="home-section-header">
-            <h2 className="home-section-title">What's the occasion?</h2>
+            <h2 className="home-section-title">Or tell us the occasion</h2>
           </div>
           <div className="home-grid">
             {OCCASIONS.map((o) => (
@@ -759,7 +808,7 @@ export function HomePage() {
                 key={o.key}
                 type="button"
                 className={`occasion-tile occasion-tile--${o.key}`}
-                onClick={() => openSheet(o.key)}
+                onClick={() => openSheet(o.key, 'tile')}
                 aria-haspopup="dialog"
                 aria-label={`${o.label}: ${o.desc}`}
               >
@@ -828,7 +877,7 @@ export function HomePage() {
           {awayFromCities && (
             <p className="curated-elsewhere">
               Not in one of these cities?{' '}
-              <button type="button" onClick={() => openSheet('date')}>
+              <button type="button" onClick={() => openSheet('date', 'row')}>
                 We'll build a quest wherever you are <span aria-hidden>→</span>
               </button>
             </p>
@@ -938,7 +987,7 @@ export function HomePage() {
             ref={sheetRef}
             role="dialog"
             aria-modal="true"
-            aria-label={`Plan a quest: ${activeData.label}`}
+            aria-label={card ? `Play ${card.title}` : `Plan a quest: ${activeData.label}`}
             className="sheet sheet--foot"
             tabIndex={-1}
           >
@@ -947,23 +996,29 @@ export function HomePage() {
 
             {building && <PlanWait plan={building} />}
 
-            <div
-              className="sheet-occasion-badge"
-              hidden={isBuilding}
-              style={{
-                background: OCCASION_TINTS[activeData.key],
-                borderColor: 'transparent',
-              }}
-            >
-              {activeData.label}
-            </div>
+            {card ? (
+              <PickedCard card={card} company={company} hidden={isBuilding} />
+            ) : (
+              <div
+                className="sheet-occasion-badge"
+                hidden={isBuilding}
+                style={{
+                  background: OCCASION_TINTS[activeData.key],
+                  borderColor: 'transparent',
+                }}
+              >
+                {activeData.label}
+              </div>
+            )}
 
             <form
-              className="sheet-fields"
+              className={`sheet-fields${card ? ' sheet-fields--card' : ''}`}
               hidden={isBuilding}
               onSubmit={handleSubmit}
             >
-              <OccasionField value={activeOccasion} onChange={setActiveOccasion} />
+              {!card && (
+                <OccasionField value={activeOccasion} onChange={setActiveOccasion} />
+              )}
 
               {/* Location */}
               <div>
@@ -983,6 +1038,7 @@ export function HomePage() {
                       // Both were about the last try, or about not typing.
                       setGeoError(null)
                       setSubmitError(null)
+                      setCardProblem(null)
                     }}
                     onResolve={({ lat, lng }) =>
                       setGeoCoords({ lat, lng, source: 'picked' })
@@ -1024,37 +1080,69 @@ export function HomePage() {
                 )}
               </div>
 
-              {start && activeOccasion && (
-                <WhenField
+              {card && start ? (
+                <CardDetails
                   now={now}
-                  occasion={activeOccasion}
                   start={start}
-                  onChange={setStartChoice}
+                  company={company}
+                  budget={budget}
+                  open={cardDetails}
+                  onOpen={() => setCardDetails(true)}
+                  onStart={(chosen) => {
+                    setStartChoice(chosen)
+                    setStartChosenOn(card.key)
+                  }}
+                  onCompany={(value) => {
+                    setCompany(value)
+                    setActiveOccasion(value)
+                  }}
+                  onBudget={setBudget}
                 />
+              ) : (
+                <>
+                  {start && (
+                    <WhenField
+                      now={now}
+                      occasion={activeOccasion}
+                      start={start}
+                      onChange={(chosen) => {
+                        setStartChoice(chosen)
+                        setStartChosenOn(null)
+                      }}
+                    />
+                  )}
+                  <BudgetField value={budget} onChange={setBudget} />
+                  <StopsField
+                    shown={stopsShown}
+                    max={stopsMax}
+                    onChange={setStopCount}
+                  />
+                </>
               )}
-              <BudgetField value={budget} onChange={setBudget} />
-              <StopsField
-                shown={stopsShown}
-                max={stopsMax}
-                onChange={setStopCount}
-              />
 
               {/* What happened, right above the button that tries again. On a
                   phone this part stays on screen while the form scrolls. */}
               <div className="sheet-foot">
                 {submitError && (
                   <ErrorState
-                    title="Could not plan that quest"
+                    title={
+                      cardProblem === 'card_not_here'
+                        ? "This one won't work there"
+                        : cardProblem === 'card_shut_then'
+                          ? "This one won't work then"
+                          : 'Could not plan that quest'
+                    }
                     description={submitError}
                   />
                 )}
+                {card && cardProblem && <OtherCards card={card} onPick={switchCard} />}
 
                 <button
                   type="submit"
                   className="sheet-submit"
                   disabled={!location.trim()}
                 >
-                  Build my quest <span aria-hidden>✦</span>
+                  {card ? 'Find our places' : 'Build my quest'} <span aria-hidden>✦</span>
                 </button>
               </div>
             </form>

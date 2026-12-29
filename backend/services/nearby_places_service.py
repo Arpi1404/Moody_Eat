@@ -93,6 +93,9 @@ _TYPE_DENYLIST = frozenset(
         "wholesaler",
     }
 )
+# Tags that a real bookshop or ice cream parlour carries as often as not. No
+# bar to a place that was asked for as just that kind of shop.
+_SHOP_TAGS = frozenset({"wholesaler", "home_goods_store", "meal_takeaway"})
 _STORE_FOOD_CULTURE_TYPES = frozenset(
     {
         "restaurant",
@@ -300,6 +303,9 @@ class NearbyPlacesService:
         # One quest runs many searches around the same spot; geocoding is a
         # paid call, so each distinct query is resolved once per service.
         self._resolved: dict[str, ResolvedLocation] = {}
+        # Those that are nowhere, with what Google said. A plan went on asking
+        # for one a hundred times, and a day has a thousand such calls.
+        self._nowhere: dict[str, tuple[str, str | None]] = {}
 
     def _cache_key(
         self,
@@ -354,17 +360,25 @@ class NearbyPlacesService:
         A bare "lat,lng" is taken as it is, with no name and no call, unless
         `named`. The build-your-own page shows the name, so its two
         searches ask for it.
-        Failures are not remembered, so a transient provider error can still
-        be retried by the next search.
+        "No such place" is an answer and is kept like any other. A failure is
+        not, so a transient provider error can still be retried by the next
+        search.
         """
         if not named:
             position = _position(query)
             if position is not None:
                 return position
         key = query.strip().casefold()
+        if key in self._nowhere:
+            message, status = self._nowhere[key]
+            raise LocationNotFoundError(message, provider_status=status)
         resolved = self._resolved.get(key)
         if resolved is None:
-            resolved = await self._provider.geocode(query)
+            try:
+                resolved = await self._provider.geocode(query)
+            except LocationNotFoundError as exc:
+                self._nowhere[key] = (str(exc), exc.provider_status)
+                raise
             if len(self._resolved) >= _RESOLVED_CACHE_MAX:
                 self._resolved.clear()
             self._resolved[key] = resolved
@@ -576,16 +590,19 @@ class NearbyPlacesService:
         *,
         location: str,
         text: str,
-        place_type: str,
+        place_type: str | None,
         max_distance_m: float,
+        shops: frozenset[str] = frozenset(),
     ) -> list[PlaceItem]:
         """Places that fit a phrase ("romantic restaurant for a dinner date"),
         near a typed area, in Google's relevance order.
 
-        One Text Search. The same quality filter as a type search applies, and
-        anything farther than `max_distance_m` from the area is dropped: Text
-        Search only leans towards the area, it does not stay inside it. Each
-        place's `intent_rank` is its position in Google's answer.
+        One Text Search, held to one of Google's types unless `place_type` is
+        None. The same quality filter as a type search applies (see there for
+        `shops`), and anything farther than `max_distance_m` from the area is
+        dropped: Text Search only leans towards the area, it does not stay
+        inside it. Each place's `intent_rank` is its position in Google's
+        answer.
         """
         if not self._settings.use_new_places_api or not hasattr(
             self._provider, "search_by_text"
@@ -601,7 +618,10 @@ class NearbyPlacesService:
         )
         drop_counts: Counter[str] = Counter()
         kept = self._quality_filter(
-            found, requested_place_type=place_type, drop_counts=drop_counts
+            found,
+            requested_place_type=place_type or "",
+            drop_counts=drop_counts,
+            shops=shops,
         )
         places: list[PlaceItem] = []
         for rank, raw in enumerate(dedupe_places(kept)):
@@ -737,7 +757,14 @@ class NearbyPlacesService:
         *,
         requested_place_type: str,
         drop_counts: Counter[str],
+        shops: frozenset[str] = frozenset(),
     ) -> list[RawPlace]:
+        """The places worth offering, out of what Google returned.
+
+        `shops`: a place that mainly is one of these was asked for as such, so
+        the rules that keep shops out of an outing are not for it. Google tags
+        every bookshop and ice cream parlour `store`.
+        """
         strict: list[RawPlace] = []
         for place in places:
             if place.business_status and place.business_status != "OPERATIONAL":
@@ -745,6 +772,7 @@ class NearbyPlacesService:
                 continue
 
             place_types = {t.casefold() for t in (place.types or [])}
+            asked_for_shop = (place.primary_type or "").casefold() in shops
             if requested_place_type == "beach":
                 if not _is_a_beach(place.name, place_types):
                     drop_counts["not_a_beach"] += 1
@@ -768,12 +796,12 @@ class NearbyPlacesService:
                     drop_counts["shop_gym_or_school"] += 1
                     continue
             else:
-                if place_types & _TYPE_DENYLIST:
+                if place_types & (_TYPE_DENYLIST - (_SHOP_TAGS if asked_for_shop else set())):
                     drop_counts["type_denylist"] += 1
                     continue
 
                 if "store" in place_types and not (
-                    place_types & _STORE_FOOD_CULTURE_TYPES
+                    asked_for_shop or place_types & _STORE_FOOD_CULTURE_TYPES
                 ):
                     drop_counts["store_without_food_culture"] += 1
                     continue
@@ -784,7 +812,8 @@ class NearbyPlacesService:
             # `book_store` + `store` co-tag is the Indian-stationery-shop tell.
             # Real bookstores have `book_store` without `store`.
             if (
-                "book_store" in place_types
+                not asked_for_shop
+                and "book_store" in place_types
                 and "store" in place_types
                 and (
                     rating < _BOOK_STORE_STATIONERY_MIN_RATING
@@ -799,7 +828,8 @@ class NearbyPlacesService:
                 continue
 
             if (
-                "book_store" in place_types
+                not asked_for_shop
+                and "book_store" in place_types
                 and _BOOK_STORE_NAME_DENYLIST_RE.search(place.name)
             ):
                 drop_counts["name_denylist"] += 1
@@ -810,7 +840,7 @@ class NearbyPlacesService:
                 continue
 
             noisy_threshold = _NOISY_TYPE_THRESHOLDS.get(requested_place_type)
-            if noisy_threshold is not None and (
+            if not asked_for_shop and noisy_threshold is not None and (
                 rating < noisy_threshold[0]
                 or ratings_total < noisy_threshold[1]
             ):

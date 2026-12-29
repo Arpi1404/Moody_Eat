@@ -9,6 +9,7 @@ import type { Quest } from '../types/quest'
 import { JournalSheet } from './JournalSheet'
 import { CONTACT_MAILTO } from '../lib/contact'
 import { OCCASION_LABELS as SHARED_OCCASION_LABELS } from '../lib/occasions'
+import { companyOf } from '../lib/questCards'
 import '../App.css'
 
 const RATING_LABELS = ['Rough', 'Meh', 'Nice', 'Loved it', 'Unforgettable']
@@ -72,7 +73,9 @@ function JournalCard({
   const navigate = useNavigate()
   const quest = readQuest(entry.questId)
   const date = formatJournalDay(entry.completedAt)
-  const occasionLabel = quest ? OCCASION_LABELS[quest.occasion] ?? null : null
+  const occasionLabel = quest
+    ? companyOf(quest) ?? OCCASION_LABELS[quest.occasion] ?? null
+    : null
   const ratingLabel = RATING_LABELS[entry.rating - 1] ?? RATING_LABELS[2]
 
   const openQuest = () => {

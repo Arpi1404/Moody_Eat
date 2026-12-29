@@ -40,6 +40,7 @@ from models import (
     SuggestionLocation,
     SwapEvent,
 )
+from quest_cards import CardNotPlayable, KeyStop, more_like, move_after_swap
 from quest_store import fetch_quest, store_quest
 from feedback_store import save_feedback
 from report_store import save_report
@@ -51,6 +52,7 @@ from quest_generator import (
     _add_min,
     _Calendar,
     _minutes,
+    _open_from,
     _popularity_cap,
     _score,
     _split_near,
@@ -62,6 +64,7 @@ from quest_generator import (
     _why,
     assemble_quest,
     haversine_m,
+    key_stop_places,
 )
 from quest_templates import (
     CAFE,
@@ -153,6 +156,36 @@ async def _search_around(
         )
     except PlacesProviderError as exc:
         raise _provider_http_error(exc) from exc
+
+
+async def _more_by_phrase(
+    service: NearbyPlacesService, wanted: TemplateStop, anchor: PlaceItem
+) -> list[PlaceItem]:
+    """More places like the one at a stop of a card's quest, for the kinds
+    Google's types say too little about (see quest_cards.py). One paid search,
+    as a swap by type makes."""
+    here = f"{anchor.lat},{anchor.lng}"
+    try:
+        if isinstance(wanted, KeyStop):
+            return await key_stop_places(service, wanted, here)
+        found = await service.search_by_intent(
+            location=here,
+            text=wanted.phrase or "",
+            place_type=wanted.phrase_type,
+            max_distance_m=3_000,
+            shops=wanted.family.primary,
+        )
+    except PlacesProviderError as exc:
+        raise _provider_http_error(exc) from exc
+    return [p for p in found if wanted.suits(p.name, p.primary_type, p.types)]
+
+
+def _start_after(before: Stop | None, place: PlaceItem) -> time | None:
+    """When people get to a place from the stop before it, if there is one."""
+    if before is None:
+        return None
+    hop = haversine_m(before.place.lat, before.place.lng, place.lat, place.lng)
+    return _add_min(before.time_block_end, _travel_time(hop)[0])
 
 
 def _not_in_quest(places: list[PlaceItem], quest: Quest) -> list[PlaceItem]:
@@ -316,6 +349,11 @@ async def generate_quest(
 ) -> Quest:
     try:
         return await assemble_quest(payload, service)
+    except CardNotPlayable as exc:
+        # `code` tells the site to offer the other cards, or another time.
+        raise HTTPException(
+            status_code=422, detail={"message": str(exc), "code": exc.code}
+        ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail={"message": str(exc)}) from exc
     except PlacesProviderError as exc:
@@ -495,7 +533,13 @@ async def stop_alternatives(
         raise HTTPException(status_code=404, detail={"message": "Stop index not found."})
 
     original = payload.stops[stop_index]
-    if chosen_kind is None:
+    # A bookshop, a museum or a dessert on a quest made from a card is looked
+    # for again the way it was found.
+    by_phrase = more_like(original) if chosen_kind is None else None
+    if by_phrase is not None:
+        places_type = by_phrase.places_types[0]
+        category = original.category
+    elif chosen_kind is None:
         places_type = _stop_category_for_places(original)
         category = original.category
     else:
@@ -507,29 +551,46 @@ async def stop_alternatives(
     # first stop, anchor the search to the stop being replaced as the closest proxy.
     anchor_place = previous_stop.place if previous_stop is not None else original.place
 
-    result = await _search_around(service, anchor_place.lat, anchor_place.lng, places_type)
-    candidates = _not_in_quest(result.places, payload)
-    # A soft play centre only admits adults with a child.
-    if chosen_kind is None and places_type == "amusement_center" and payload.occasion != Occasion.family:
-        candidates = [p for p in candidates if not for_small_children(p.name, p.types)]
-    # With no kind chosen, more of what the stop already was.
-    wanted = (
-        _swap_kind(original, places_type, payload.occasion)
-        if chosen_kind is None
-        else _KIND_STOPS[chosen_kind]
-    )
-    _best_first(candidates, payload, anchor_place, places_type, wanted)
-    # One more outlet of the place being replaced is a fair swap.
-    others = [s for i, s in enumerate(payload.stops) if i != stop_index]
-    candidates = _new_brands_first(candidates, others)
-
     original_dwell = _minutes_between(original.time_block_start, original.time_block_end)
     if original_dwell <= 0:
         original_dwell = _DWELL.get(original.category, 30)
     dwell = _swap_dwell(original, original_dwell, chosen_kind, category)
+    calendar = _calendar_of(payload)
+
+    candidates: list[PlaceItem] = []
+    if by_phrase is not None:
+        candidates = _not_in_quest(await _more_by_phrase(service, by_phrase, anchor_place), payload)
+    key_stop = by_phrase if isinstance(by_phrase, KeyStop) else None
+    if key_stop is not None:
+        # The quest is about this stop, and few of them keep late hours: one
+        # that would be shut is not offered.
+        candidates = [
+            p for p in candidates
+            if _open_from(
+                p, calendar, _start_after(previous_stop, p) or original.time_block_start, dwell
+            )
+        ]
+    by_type = not candidates and (key_stop is None or not key_stop.only_there)
+    if by_type:
+        result = await _search_around(service, anchor_place.lat, anchor_place.lng, places_type)
+        candidates = _not_in_quest(result.places, payload)
+    # A soft play centre only admits adults with a child.
+    if chosen_kind is None and places_type == "amusement_center" and payload.occasion != Occasion.family:
+        candidates = [p for p in candidates if not for_small_children(p.name, p.types)]
+    # With no kind chosen, more of what the stop already was.
+    wanted = by_phrase or (
+        _swap_kind(original, places_type, payload.occasion)
+        if chosen_kind is None
+        else _KIND_STOPS[chosen_kind]
+    )
+    if key_stop is None or by_type:
+        # The places for a key stop come in an order of their own.
+        _best_first(candidates, payload, anchor_place, places_type, wanted)
+    # One more outlet of the place being replaced is a fair swap.
+    others = [s for i, s in enumerate(payload.stops) if i != stop_index]
+    candidates = _new_brands_first(candidates, others)
     # A friends night, or New Year's Eve, stays on at the bar it ends at.
     last_bar = next_stop is None and places_type == "bar"
-    calendar = _calendar_of(payload)
 
     original_incoming_dist = (
         haversine_m(previous_stop.place.lat, previous_stop.place.lng, original.place.lat, original.place.lng)
@@ -598,6 +659,7 @@ async def stop_alternatives(
                 est_cost_per_person_min_inr=candidate_band.min_inr if candidate_band else None,
                 est_cost_per_person_max_inr=candidate_band.max_inr if candidate_band else None,
                 price_source=candidate_band.source if candidate_band else None,
+                move=move_after_swap(original.move, chosen_kind, place),
                 delta=StopSwapDelta(
                     cost_change=cost_change,
                     time_change_minutes=round(

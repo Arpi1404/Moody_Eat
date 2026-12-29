@@ -28,6 +28,7 @@ import {
   searchedOption,
   stopLine,
 } from '../lib/questBuild'
+import { alsoWorthKnowing, moveText } from '../lib/questCards'
 import { shownTimes } from '../lib/startTime'
 import { logSwap } from '../lib/swapLog'
 import { SwapSheet } from './SwapSheet'
@@ -81,6 +82,8 @@ function stopFromAlternative(alternative: StopAlternative): Stop {
     est_cost_per_person_min_inr: alternative.est_cost_per_person_min_inr,
     est_cost_per_person_max_inr: alternative.est_cost_per_person_max_inr,
     price_source: alternative.price_source,
+    // Left out, not null, so a quest without a card is stored as before.
+    ...(alternative.move && { move: alternative.move }),
   }
 }
 
@@ -166,6 +169,7 @@ function SwapIcon() {
 
 function StopCard({
   stop,
+  move,
   rating,
   index,
   previewing,
@@ -183,6 +187,8 @@ function StopCard({
   revealHint = false,
 }: {
   stop: Stop
+  /** What there is to do here, on a quest made from a card. */
+  move: string | null
   /** Null where there is none we may show: see shownRating. */
   rating: number | null
   index: number
@@ -207,6 +213,7 @@ function StopCard({
 }) {
   const shown = shownTimes(stop)
   const why = stopLine(stop)
+  const also = alsoWorthKnowing(why)
   const priceEstimate = stopPriceLabel(stop)
   const call = phoneLink(stop.place.phone)
   const website = websiteLink(stop.place.website)
@@ -320,7 +327,17 @@ function StopCard({
               )}
             </p>
           )}
-          {why && <p className="qp-stop-why">{why}</p>}
+          {move ? (
+            <>
+              <p className="qp-stop-dare">
+                <b>Your move</b>
+                {move}
+              </p>
+              {also && <p className="qp-stop-why">{also}</p>}
+            </>
+          ) : (
+            why && <p className="qp-stop-why">{why}</p>
+          )}
           <div className="qp-stop-meta">
             {priceEstimate && (
               <span
@@ -783,6 +800,7 @@ export function QuestCard({
             <StopCard
               key={`${stop.place.provider_id}-${i}`}
               stop={stop}
+              move={moveText(displayQuest, i)}
               rating={shownRating(displayQuest, stop)}
               index={i}
               previewing={previewIndex === i}

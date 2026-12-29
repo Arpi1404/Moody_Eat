@@ -132,6 +132,9 @@ test('the picture people post names the day, and says tonight only when it is', 
   assert.equal(line(null, '19:00'), "Tonight's food quest")
   assert.equal(line(undefined, '08:00:00'), "Today's food quest")
   assert.equal(line(undefined, undefined), "Tonight's food quest")
+  // One made from a card may be about a museum.
+  assert.equal(pictureDayLine('2026-11-28', '11:00', at(9), 'quest'), "Today's quest")
+  assert.equal(pictureDayLine('2026-12-03', '11:00', at(9), 'quest'), 'Quest · Thu 3 Dec')
 })
 
 const block = (start, end) => ({ time_block_start: start, time_block_end: end })

@@ -1,3 +1,4 @@
+import { CardNotPlayableError, isCardProblem } from './lib/questCards'
 import { TooManyQuestsError } from './lib/tooManyQuests'
 import type { Quest, StopAlternative, StopKind } from './types/quest'
 
@@ -28,6 +29,8 @@ async function request(url: string, init?: RequestInit): Promise<Response> {
   }
 }
 
+const CARD_NOT_READY = "This quest isn't ready to play yet. Try again in a little while."
+
 export async function generateQuest(payload: {
   /** Typed area, or "lat,lng" when the device's position is used. */
   location: string
@@ -50,6 +53,8 @@ export async function generateQuest(payload: {
   start_date?: string
   /** "HH:MM", 07:00–22:00, local to the place. Wins over day_part. */
   start_time?: string
+  /** A card's key: the plan is then made for it. */
+  card?: string
 }): Promise<Quest> {
   const res = await request(`${getApiBase()}/api/quest/generate`, {
     method: 'POST',
@@ -67,9 +72,14 @@ export async function generateQuest(payload: {
         ? data.detail
         : (data.detail as { message?: string })?.message ??
           'Could not generate quest.'
+    const code = (data.detail as { code?: unknown } | undefined)?.code
+    if (isCardProblem(code)) throw new CardNotPlayableError(detail, code)
     throw new Error(detail)
   }
-  return res.json()
+  const quest: Quest = await res.json()
+  // A server that does not know the cards sends an ordinary plan.
+  if (payload.card && quest.card !== payload.card) throw new Error(CARD_NOT_READY)
+  return quest
 }
 
 /** Store a quest server-side for short-link sharing. Returns the short id. */

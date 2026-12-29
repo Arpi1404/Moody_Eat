@@ -39,7 +39,33 @@ export interface Stop {
   est_cost_per_person_max_inr?: number | null
   /** 'google_price_range' | 'google_price_level' | 'heuristic'. null when unknown. */
   price_source?: string | null
+  /** What there is to do here, on a quest made from a card. Missing on every
+   * other stop. Its words are in lib/questCards.ts. */
+  move?: StopMove | null
 }
+
+/** The cards on the home page. Mirrors QuestCard in backend/models.py. */
+export type CardKey =
+  | 'blind_order'
+  | 'one_book_each'
+  | 'loser_buys_dessert'
+  | 'fake_museum_tour'
+
+/** Mirrors StopMove in backend/models.py. */
+export type StopMove =
+  | 'order_drinks'
+  | 'order_meal'
+  | 'worst_order_pays'
+  | 'pick_a_book'
+  | 'swap_books'
+  | 'two_spoons'
+  | 'play_for_it'
+  | 'play_at_the_table'
+  | 'guess_the_bill'
+  | 'loser_pays'
+  | 'fake_tour'
+  | 'best_lie_wins'
+  | 'two_truths'
 
 export interface StopSwapDelta {
   cost_change: number
@@ -121,6 +147,8 @@ export interface Quest {
   audience_line?: string | null
   /** The stop whose photo leads the quest; the first when absent. */
   photo_stop?: StopRef | null
+  /** The card it was made from, if any (lib/questCards.ts). */
+  card?: CardKey | null
   narrative: string
   /** ISO 8601 datetime string */
   created_at: string
@@ -149,6 +177,8 @@ export interface QuestGenerationRequest {
   start_date?: string
   /** "HH:MM", 07:00–22:00, local to the place. Wins over day_part. */
   start_time?: string
+  /** Made from a card. The card then says how many stops there are. */
+  card?: CardKey
 }
 
 export type DayPart = 'morning' | 'afternoon' | 'evening' | 'night'

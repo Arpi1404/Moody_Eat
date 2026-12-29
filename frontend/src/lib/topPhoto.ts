@@ -1,7 +1,7 @@
 // The photo at the top of the home page goes first. Asked for together with
 // the pictures further down, on a slow connection they all arrive late
-// together. So the others wait until it is there, until the visitor scrolls,
-// or this long at most. Once per visit.
+// together. So the others wait until it is there, until the visitor scrolls or
+// touches the cards, or this long at most. Once per visit.
 
 const WAIT_MS = 2500
 

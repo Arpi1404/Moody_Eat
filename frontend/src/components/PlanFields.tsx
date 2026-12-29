@@ -3,6 +3,7 @@
 // so the two can never ask differently.
 
 import { OCCASIONS, type OccasionKey } from '../lib/occasions'
+import { COMPANY, type Company } from '../lib/questCards'
 import {
   BUDGET_OPTIONS,
   DAY_PART_OPTIONS,
@@ -41,6 +42,34 @@ export function OccasionField({
             onClick={() => onChange(o.key)}
           >
             {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** What a card asks in place of the occasion. */
+export function CompanyField({
+  value,
+  onChange,
+}: {
+  value: OccasionKey
+  onChange: (company: Company) => void
+}) {
+  return (
+    <div>
+      <span className="sheet-field-label">Who's playing?</span>
+      <div className="sheet-pill-row" role="group" aria-label="Who's playing?">
+        {COMPANY.map((c) => (
+          <button
+            key={c.value}
+            type="button"
+            className={`sheet-pill${value === c.value ? ' sheet-pill--active' : ''}`}
+            aria-pressed={value === c.value}
+            onClick={() => onChange(c.value)}
+          >
+            {c.label}
           </button>
         ))}
       </div>

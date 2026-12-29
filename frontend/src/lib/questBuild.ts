@@ -5,7 +5,9 @@
 import type { PlaceItem } from '../api'
 import { chargesInRupees } from './country'
 import { tidyText } from './creatorText'
+import { isNoJoke } from './museumNames'
 import type {
+  CardKey,
   CostEstimate,
   DayPart,
   Occasion,
@@ -13,6 +15,7 @@ import type {
   Stop,
   StopAlternative,
   StopCategory,
+  StopMove,
   TravelMode,
 } from '../types/quest'
 
@@ -372,8 +375,9 @@ function withHonestRainNote(quest: Quest, added: Stop): Quest {
 
 /** The quest with the stop at `index` replaced. */
 export function replaceStop(quest: Quest, index: number, stop: Stop): Quest {
-  const stops = quest.stops.map((current, i) => (i === index ? stop : current))
-  return withHonestRainNote(withStops(quest, stops), stop)
+  const next = withTheCardsMove(quest, index, stop)
+  const stops = quest.stops.map((current, i) => (i === index ? next : current))
+  return withHonestRainNote(withStops(quest, stops), next)
 }
 
 /** The quest with `stop` added right after the stop at `index`. */
@@ -555,6 +559,64 @@ function searchedDwell(place: PlaceItem, replaced: Stop | null): number {
   return film ? Math.max(had, FILM_MINUTES) : had || usual
 }
 
+/** Whether what there is to do at a stop of a card's quest can be done at a
+ * place someone chose for it. As MOVE_ALSO_AT in backend/quest_cards.py: a bill
+ * can be guessed anywhere that brings one, a book is only picked in a
+ * bookshop. */
+function moveWorksAt(move: StopMove, place: PlaceItem): boolean {
+  const sort = categoryForPlace(place)
+  const table = sort === 'cafe' || sort === 'bar' || sort === 'restaurant'
+  const types = [place.primary_type, ...(place.types ?? [])]
+  const has = (kind: RegExp) => types.some((type) => type != null && kind.test(type))
+  const sweet = has(/^(dessert|ice_cream|chocolate|donut|pastry|candy|confectionery|acai)_/)
+  switch (move) {
+    case 'pick_a_book':
+      return !table && (has(/^book_store$/) || /\bbook/i.test(place.name))
+    case 'play_for_it':
+      return (
+        isCourt(place) ||
+        has(/^(bowling_alley|video_arcade|amusement_center|miniature_golf_course|go_karting_venue|paintball_center)$/) ||
+        /\b(snooker|billiards?|bowling|pool (club|hall|lounge|parlou?r|tables?))\b/i.test(place.name)
+      )
+    case 'fake_tour':
+      return (
+        !table &&
+        !isNoJoke(place.name) &&
+        !has(/(temple|mosque|church|synagogue|shrine|worship|cemetery)$/) &&
+        (has(/museum$|^art_gallery$/) || /\b(museum|gallery)\b/i.test(place.name))
+      )
+    case 'order_meal':
+      // A pizzeria that is also tagged as a bar is sorted as one.
+      return sort === 'restaurant' || /(^|_)restaurant$/.test(place.primary_type ?? '')
+    case 'order_drinks':
+    case 'play_at_the_table':
+      return sort === 'cafe' || sort === 'bar'
+    case 'two_spoons':
+      return sort === 'cafe' || sweet
+    default:
+      return table || sweet
+  }
+}
+
+/** What each card is about. */
+const MAIN_MOVES: Record<CardKey, readonly StopMove[]> = {
+  blind_order: ['order_meal', 'order_drinks'],
+  one_book_each: ['pick_a_book'],
+  loser_buys_dessert: ['play_for_it', 'play_at_the_table'],
+  fake_museum_tour: ['fake_tour'],
+}
+
+/** A stop on its way into a quest made from a card. Once what the card is about
+ * was swapped away, the next place where it can be done takes it up again:
+ * without it the other stops have nothing to come back to. */
+function withTheCardsMove(quest: Quest, index: number, stop: Stop): Stop {
+  const main = Object.entries(MAIN_MOVES).find(([card]) => card === quest.card)?.[1]
+  if (!main || stop.move) return stop
+  const left = quest.stops.some((other, i) => i !== index && other.move && main.includes(other.move))
+  const move = left ? undefined : main.find((one) => moveWorksAt(one, stop.place))
+  return move ? { ...stop, move } : stop
+}
+
 /** A place someone searched for, as an option for the swap sheet: in place of
  * the stop at `index`, or added right after it. The search answers with plain
  * places, so what the server works out for its own suggestions (times, price,
@@ -582,6 +644,7 @@ export function searchedOption(
     est_cost_per_person_min_inr: band?.min ?? null,
     est_cost_per_person_max_inr: band?.max ?? null,
     price_source: band?.source ?? null,
+    ...(replaced?.move && moveWorksAt(replaced.move, place) && { move: replaced.move }),
   }
 
   const minutes = (from?: Stop, to?: Stop) =>

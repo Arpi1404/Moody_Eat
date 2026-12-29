@@ -132,3 +132,12 @@ test('the intro stays as it is when the stops do not change', () => {
   const before = quest('Anything at all.', ['A', 'B'])
   assert.equal(after(before, ['A', 'B']), 'Anything at all.')
 })
+
+test('a card quest drops its sentence once the stops change', () => {
+  const before = quest('A is some way off.', ['A', 'B'], { card: 'blind_order' })
+  assert.equal(after(before, ['C', 'B']), '')
+  assert.equal(after(before, ['A']), '')
+  assert.equal(after(before, ['A', 'B']), 'A is some way off.')
+  const typed = { ...before, narrative_by_creator: true }
+  assert.equal(after(typed, ['C', 'B']), 'A is some way off.')
+})

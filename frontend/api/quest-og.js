@@ -29,6 +29,14 @@ const OCCASION_LABELS = {
   family: 'Family outing',
 }
 
+/** A quest made from a card is not a Date or a Friends plan. The same words as
+ * companyOf in src/lib/questCards.ts, which this file cannot load: a test
+ * compares the two. */
+function companyOf(quest) {
+  if (typeof quest.card !== 'string' || !quest.card) return null
+  return quest.occasion === 'date' ? 'For two' : 'For a group'
+}
+
 async function fetchStoredQuestMeta(shortId) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 3000)
@@ -54,7 +62,7 @@ async function fetchStoredQuestMeta(shortId) {
           .join(' ') || null
       : null
     const summary = [
-      OCCASION_LABELS[quest.occasion] ?? 'Quest',
+      companyOf(quest) ?? OCCASION_LABELS[quest.occasion] ?? 'Quest',
       `${names.length} stops`,
       duration,
       typeof quest.created_by === 'string' && quest.created_by

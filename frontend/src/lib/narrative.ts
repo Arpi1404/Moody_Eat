@@ -138,5 +138,7 @@ export function narrativeAfterEdit(previous: Quest, next: Quest): string {
   if (!stopsChanged || !next.narrative || next.narrative_by_creator) {
     return next.narrative
   }
+  // A card's one sentence was about a stop that may be gone.
+  if (next.card) return ''
   return rebuildNarrative(next, areaNamedIn(previous))
 }

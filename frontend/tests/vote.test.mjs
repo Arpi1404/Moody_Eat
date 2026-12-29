@@ -316,6 +316,21 @@ test('plans with the same title each get a name of their own', () => {
   ])
 })
 
+test('two plans from one card are still called what the card is', () => {
+  const name = 'The Blind Order in the Old Town'
+  const card = { card: 'blind_order' }
+  assert.deepEqual(
+    forVote(
+      [
+        plan(name, [dinner('Slate'), drinks('Harbour')], card),
+        plan(name, [dinner('Copper'), dinner('Paper')], card),
+      ],
+      NOW,
+    ).map((quest) => quest.title),
+    ['The Blind Order at Slate', 'The Blind Order at Copper'],
+  )
+})
+
 test('a day that has gone by does not go into a vote', () => {
   const on = (outing_date) => plan(`On ${outing_date}`, [dinner('A')], { outing_date, start_note: 'n' })
   const [past, today, later] = forVote([on('2026-12-23'), on('2026-12-24'), on('2026-12-31')], NOW)

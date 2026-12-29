@@ -8,6 +8,7 @@ import { track } from '../lib/analytics'
 import { budgetLabel } from '../lib/budget'
 import { leadStop, lengthText } from '../lib/catalogue'
 import { OCCASION_LABELS as SHARED_OCCASION_LABELS } from '../lib/occasions'
+import { companyOf } from '../lib/questCards'
 import '../App.css'
 
 const OCCASION_ICONS: Record<string, string> = {
@@ -141,8 +142,9 @@ export function SavedQuestsPage() {
         <ul className="saved-list">
           {savedQuests.map((quest) => {
             const stopCount = quest.stops.length
-            const occasionIcon = OCCASION_ICONS[quest.occasion] ?? '✦'
-            const occasionLabel = OCCASION_LABELS[quest.occasion] ?? 'Quest'
+            const company = companyOf(quest)
+            const occasionIcon = company ? '🃏' : OCCASION_ICONS[quest.occasion] ?? '✦'
+            const occasionLabel = company ?? OCCASION_LABELS[quest.occasion] ?? 'Quest'
             const isPending = pendingDelete === quest.id
             const duration = savedLength(quest)
             const cost = costLabel(quest)

@@ -5,6 +5,7 @@ import test from 'node:test'
 import { loadSource } from './loadSource.mjs'
 
 const { WAIT_STEPS_MS, waitLines, waitTitle } = await loadSource('lib/planWait.ts')
+const { cardOf } = await loadSource('lib/questCards.ts')
 
 const evening = {
   occasion: 'date',
@@ -47,6 +48,20 @@ test('no numbers, and nothing too long to be a name', () => {
   assert.equal(firstLine('500034'), 'Looking around the area')
   assert.equal(firstLine(', Hyderabad'), 'Looking around the area')
   assert.equal(firstLine('Somewhere near the old clock tower'), 'Looking around the area')
+})
+
+test('a plan made from a card says which, and what is looked for first', () => {
+  const books = { ...evening, card: cardOf('one_book_each') }
+  assert.equal(waitTitle(books), 'Setting up One Book Each')
+  const first = (area) => waitLines({ ...books, area })[0]
+  assert.equal(first('Banjara Hills, Hyderabad'), 'Looking for a good bookshop near Banjara Hills')
+  assert.equal(first('500034'), 'Looking for a good bookshop in the area')
+  assert.equal(first(null), 'Looking for a good bookshop near you')
+  // It has two stops at least, whatever the planner was last set to.
+  assert.equal(waitLines({ ...books, stops: 1 })[2], 'Working out the way between stops')
+  // The Blind Order goes to no special place.
+  const blind = { ...evening, card: cardOf('blind_order') }
+  assert.equal(waitLines(blind)[0], 'Looking around Banjara Hills')
 })
 
 test('a position with no name is where you are', () => {

@@ -28,6 +28,7 @@ import { useGiftWrap } from '../hooks/useGiftWrap'
 import { ReportSheet } from '../components/ReportSheet'
 import { useJournal } from '../hooks/useJournal'
 import { useQuestHints } from '../hooks/useQuestHints'
+import { CardRule } from '../components/CardRule'
 import { ChangePlanSheet } from '../components/ChangePlanSheet'
 import { CoachMark } from '../components/CoachMark'
 import { PageBackBar } from '../components/PageBackBar'
@@ -59,8 +60,9 @@ import { OCCASION_LABELS } from '../lib/occasions'
 import { QUEST_HINTS, QUEST_HINTS_REPLAY_ORDER } from '../lib/onboarding'
 import { onPanelStep } from '../lib/panelHistory'
 import { type PlanChange, shortfallMessage } from '../lib/planOptions'
+import { CardNotPlayableError, companyOf, moveText, ruleText } from '../lib/questCards'
 import { MAX_STOPS, stopLine } from '../lib/questBuild'
-import { recordQuestPlaces } from '../lib/questHistory'
+import { placesToAvoid, recordQuestPlaces } from '../lib/questHistory'
 import { makeQuestShareUrl, readQuestFromLocationHash } from '../lib/questShare'
 import {
   readEditedQuest,
@@ -125,12 +127,14 @@ function makeQuestTextSummary(quest: Quest, url: string): string {
   // The title and the notes can be anyone's words: no links from them in chat.
   const stops = quest.stops
     .map((stop, index) => {
-      const why = withoutLinks(stopLine(stop))
+      const why = moveText(quest, index) ?? withoutLinks(stopLine(stop))
       return `${index + 1}. ${stop.place.name}${why && ` - ${why}`}`
     })
     .join('\n')
+  const rule = ruleText(quest)
+  const kind = companyOf(quest) ?? `${quest.occasion} quest`
 
-  return `${withoutLinks(quest.title)}\n${quest.occasion} quest · ${lengthText(quest)}\n\n${stops}\n\nPlan yours at ${url}`
+  return `${withoutLinks(quest.title)}\n${kind} · ${lengthText(quest)}${rule ? `\n${rule}` : ''}\n\n${stops}\n\nPlan yours at ${url}`
 }
 
 function nextPaint(): Promise<void> {
@@ -796,10 +800,14 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
       const nextQuest = await generateQuest({
         ...generationRequest,
         variety_seed: Math.floor(Math.random() * 2 ** 31),
+        // The place a card is about is the best one around, so without these
+        // it was the same museum at every shuffle.
+        ...(generationRequest.card && { exclude_place_ids: placesToAvoid([quest]) }),
       })
       track('quest_reshuffled', {
         occasion: generationRequest.occasion,
         budget: generationRequest.cost_estimate,
+        ...(generationRequest.card && { card: generationRequest.card }),
       })
       if (pageEntry() !== here) return
       recordQuestPlaces(nextQuest)
@@ -844,7 +852,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
     } catch (err) {
       // "Try again" would be wrong at the limit: trying at once fails again.
       showToast(
-        err instanceof TooManyQuestsError
+        err instanceof TooManyQuestsError || err instanceof CardNotPlayableError
           ? err.message
           : "Couldn't shuffle the plan — try again.",
       )
@@ -883,6 +891,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
         track('quest_plan_change_empty', {
           occasion: nextRequest.occasion,
           budget: nextRequest.cost_estimate,
+          ...(nextRequest.card && { card: nextRequest.card }),
         })
         setRedrawError(
           "We couldn't find places for that plan here. Try another time of day or budget.",
@@ -896,6 +905,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
         changed: changed.join('+'),
         stops_requested: wanted,
         stop_count: nextQuest.stops.length,
+        ...(nextRequest.card && { card: nextRequest.card }),
       })
       recordQuestPlaces(nextQuest)
       localStorage.setItem(`quest_${nextQuest.id}`, JSON.stringify(nextQuest))
@@ -917,7 +927,8 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
         },
         replace: onPanelStep(),
       })
-      const fresh = changed.includes('occasion')
+      // A card's quest is never called a Date or a Friends plan.
+      const fresh = changed.includes('occasion') && !nextRequest.card
         ? `Here's your ${OCCASION_LABELS[nextRequest.occasion]} plan.`
         : "Here's your new plan."
       showToast(wasSaved ? `${fresh} Saved has this one now.` : fresh, {
@@ -1466,7 +1477,11 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                   {totalEstimateLabel}/person
                 </span>
               )}
-              <span className="qp-chip qp-chip--occasion">{quest.occasion}</span>
+              <span
+                className={`qp-chip qp-chip--occasion${quest.card ? ' qp-chip--company' : ''}`}
+              >
+                {companyOf(quest) ?? quest.occasion}
+              </span>
             </span>
             {generationRequest && !preview && (
               <span className="qp-shuffle-anchor">
@@ -1476,19 +1491,24 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
                   data-hint="changeplan"
                   onClick={openChangePlan}
                   aria-haspopup="dialog"
-                  title="Switch the occasion, time, budget or number of stops without starting over"
+                  title={
+                    quest.card
+                      ? "Switch the time, the budget or who's playing without starting over"
+                      : 'Switch the occasion, time, budget or number of stops without starting over'
+                  }
                 >
                   ✏️ Change plan
                 </button>
                 {hint === 'changeplan' && (
                   <CoachMark
                     placement="below"
-                    title="Different mood?"
+                    title={quest.card ? 'Different day?' : 'Different mood?'}
                     onDismiss={() => dismissHint('changeplan')}
                     reveal={replaying}
                   >
-                    Change plan switches the occasion, time or budget. Same
-                    area, no starting over.
+                    Change plan switches the{' '}
+                    {quest.card ? "time, the budget or who's playing" : 'occasion, time or budget'}.
+                    Same area, no starting over.
                   </CoachMark>
                 )}
               </span>
@@ -1576,6 +1596,7 @@ export function QuestPage({ preview = false }: { preview?: boolean }) {
             <span aria-hidden>✦</span> made by {quest.created_by}
           </p>
         )}
+        <CardRule quest={quest} />
         {quest.narrative && <QuestIntro key={quest.id} text={quest.narrative} />}
         {daysNotice && (
           <p

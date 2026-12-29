@@ -85,12 +85,12 @@ export function TourSheet({
         <p className="swap-sheet-eyebrow">How it works</p>
         <div className="tour-step">
           <h2 id="tour-title" className="tour-step-title">
-            Pick a mood, get a plan
+            Pick a quest, or build one
           </h2>
           <p className="tour-step-body">
-            Choose an occasion and an area. We line up a few stops with
-            timings, travel between them and a rough budget. Any stop you
-            don't fancy, you can change.
+            Tap a card and tell us where. Or build your own from a mood and a
+            budget. Either way you get real places, with timings and the travel
+            between them. Any stop you don't fancy, you can change.
           </p>
         </div>
         <button
